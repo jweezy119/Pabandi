@@ -7,7 +7,11 @@ import { SupportWidget } from './SupportWidget';
 import { ModeToggle } from './ModeToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { useAuthStore } from '../store/authStore';
-import { WalletModal } from './WalletModal';
+// Wallet UI pulls in Solana + wallet-connect SDKs. Keep it out of first paint;
+// it is only needed after the user opens the wallet modal.
+const WalletModal = React.lazy(() =>
+  import('./WalletModal').then((m) => ({ default: m.WalletModal })),
+);
 import { useWalletModal } from '../hooks/useWalletModal';
 import { ModeTransitionOverlay } from './ModeTransitionOverlay';
 import { PageTransition } from './PageTransition';
@@ -151,7 +155,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Global Overlays */}
-      <WalletModal />
+      <React.Suspense fallback={null}>
+        <WalletModal />
+      </React.Suspense>
       <ModeTransitionOverlay />
     </div>
   );
