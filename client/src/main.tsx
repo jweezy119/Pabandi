@@ -6,7 +6,16 @@ import { QueryClient, QueryClientProvider } from 'react-query';
 import App from './App';
 import AuthHydrationGate from './components/AuthHydrationGate';
 import './i18n';
-import { PrivyProvider } from './components/PrivyProvider';
+// Privy is optional and heavy. Only fetch it when a real app id is configured;
+// otherwise render children directly and keep its chunk out of first paint.
+const LazyPrivyProvider = React.lazy(() =>
+  import('./components/PrivyProvider').then((m) => ({ default: m.PrivyProvider })),
+);
+const privyAppId = import.meta.env.VITE_PRIVY_APP_ID;
+const PrivyGate: React.ComponentType<{ children: React.ReactNode }> =
+  typeof privyAppId === 'string' && privyAppId.length === 25
+    ? LazyPrivyProvider
+    : ({ children }) => <>{children}</>;
 // Root boundary. Deliberately the OUTERMOST element inside StrictMode: it has to sit above
 // the router, the auth gate and every provider, because a throw in any of those — or in any of
 // the ~258 lazy route chunks — currently unmounts the entire tree and leaves a blank page with
@@ -54,13 +63,15 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <PrivyProvider>
-          <BrowserRouter>
-            <AuthHydrationGate>
-              <App />
-            </AuthHydrationGate>
-          </BrowserRouter>
-        </PrivyProvider>
+        <React.Suspense fallback={<div className="min-h-dvh-shell bg-[var(--bg-main)]" />}>
+          <PrivyGate>
+            <BrowserRouter>
+              <AuthHydrationGate>
+                <App />
+              </AuthHydrationGate>
+            </BrowserRouter>
+          </PrivyGate>
+        </React.Suspense>
       </QueryClientProvider>
     </AppErrorBoundary>
   </React.StrictMode>
