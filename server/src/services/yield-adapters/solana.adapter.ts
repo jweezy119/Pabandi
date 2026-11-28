@@ -7,11 +7,10 @@ import {
 } from '@solana/web3.js';
 import bs58 from 'bs58';
 import {
-  getAssociatedTokenAddress,
-  createAssociatedTokenAccountInstruction,
+  deriveAssociatedTokenAddress,
+  createAtaInstruction,
   createTransferInstruction,
-  getAccount,
-} from '@solana/spl-token';
+} from '../../utils/solana';
 import { logger } from '../../utils/logger';
 import type { YieldAdapter } from './types';
 
@@ -66,17 +65,17 @@ export class SolanaYieldAdapter implements YieldAdapter {
 
   async deposit(amount: number, escrowId: string): Promise<void> {
     const payer = loadPayer();
-    const ownerAta = await getAssociatedTokenAddress(USDC_MINT, payer.publicKey);
-    const vaultAta = await getAssociatedTokenAddress(USDC_MINT, VAULT_OWNER);
+    const ownerAta = await deriveAssociatedTokenAddress(USDC_MINT, payer.publicKey);
+    const vaultAta = await deriveAssociatedTokenAddress(USDC_MINT, VAULT_OWNER);
 
     const tx = new Transaction();
     // Ensure the payer has a USDC token account before transferring into the vault.
     tx.add(
-      createAssociatedTokenAccountInstruction(
+      createAtaInstruction(
         payer.publicKey,
-        ownerAta,
         payer.publicKey,
         USDC_MINT,
+        ownerAta,
       ),
     );
     // Transfer `amount` USDC from the payer's ATA into the yield vault.
@@ -85,7 +84,7 @@ export class SolanaYieldAdapter implements YieldAdapter {
         ownerAta,
         vaultAta,
         payer.publicKey,
-        Math.round(amount * 10 ** USDC_DECIMALS),
+        BigInt(Math.round(amount * 10 ** USDC_DECIMALS)),
       ),
     );
 
@@ -109,15 +108,15 @@ export class SolanaYieldAdapter implements YieldAdapter {
 
     const payer = loadPayer();
     const authority = loadAuthority();
-    const vaultAta = await getAssociatedTokenAddress(USDC_MINT, VAULT_OWNER);
-    const ownerAta = await getAssociatedTokenAddress(USDC_MINT, payer.publicKey);
+    const vaultAta = await deriveAssociatedTokenAddress(USDC_MINT, VAULT_OWNER);
+    const ownerAta = await deriveAssociatedTokenAddress(USDC_MINT, payer.publicKey);
 
     // Read the vault's actual on-chain balance before redeeming, so the
     // reported principal reflects real token movements where possible.
     let onChainPrincipal = principal;
     try {
-      const vaultAccount = await getAccount(this.connection, vaultAta);
-      onChainPrincipal = Number(vaultAccount.amount) / 10 ** USDC_DECIMALS;
+      const vaultBalance = await this.connection.getTokenAccountBalance(vaultAta);
+      onChainPrincipal = Number(vaultBalance.value.amount) / 10 ** USDC_DECIMALS;
     } catch (err) {
       logger.warn(
         '[SolanaYield] could not read vault ATA for escrow %s: %s',
@@ -133,7 +132,7 @@ export class SolanaYieldAdapter implements YieldAdapter {
         vaultAta,
         ownerAta,
         VAULT_AUTHORITY,
-        Math.round((principal + yieldAmount) * 10 ** USDC_DECIMALS),
+        BigInt(Math.round((principal + yieldAmount) * 10 ** USDC_DECIMALS)),
       ),
     );
 

@@ -3,10 +3,10 @@ import { Connection, PublicKey, Transaction } from '@solana/web3.js';
 import {
   TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
-  createAssociatedTokenAccountIdempotentInstruction,
-  createTransferCheckedInstruction,
-  getAssociatedTokenAddress,
-} from '@solana/spl-token';
+  deriveAssociatedTokenAddress,
+  createAtaInstruction,
+  createTransferInstruction,
+} from '../utils/solana';
 import { optionalAuthenticate, AuthRequest } from '../middleware/auth.middleware';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
@@ -233,18 +233,8 @@ router.post('/transfer/build', optionalAuthenticate, async (req: AuthRequest, re
       return res.status(400).json({ success: false, error: 'Transfer amount is too small' });
     }
 
-    const fromAta = await getAssociatedTokenAddress(
-      cfg.mint,
-      fromPubkey,
-      false,
-      cfg.tokenProgramId
-    );
-    const toAta = await getAssociatedTokenAddress(
-      cfg.mint,
-      toPubkey,
-      false,
-      cfg.tokenProgramId
-    );
+    const fromAta = await deriveAssociatedTokenAddress(cfg.mint, fromPubkey, cfg.tokenProgramId);
+    const toAta = await deriveAssociatedTokenAddress(cfg.mint, toPubkey, cfg.tokenProgramId);
 
     const connection = new Connection(SOLANA_RPC_URL, 'confirmed');
     const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
@@ -255,22 +245,15 @@ router.post('/transfer/build', optionalAuthenticate, async (req: AuthRequest, re
     });
 
     tx.add(
-      createAssociatedTokenAccountIdempotentInstruction(
-        fromPubkey,
-        toAta,
-        toPubkey,
-        cfg.mint,
-        cfg.tokenProgramId
-      ),
-      createTransferCheckedInstruction(
+      createAtaInstruction(fromPubkey, toPubkey, cfg.mint, toAta, cfg.tokenProgramId, true),
+      createTransferInstruction(
         fromAta,
-        cfg.mint,
         toAta,
         fromPubkey,
         rawUnits,
+        cfg.tokenProgramId,
+        cfg.mint,
         cfg.decimals,
-        [],
-        cfg.tokenProgramId
       )
     );
 
