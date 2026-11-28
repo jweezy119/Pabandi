@@ -3,14 +3,18 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  Transaction,
+  TransactionInstruction,
   VersionedTransaction,
 } from '@solana/web3.js';
 import {
   TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
-  getAssociatedTokenAddressSync,
-} from '@solana/spl-token';
-import * as anchor from '@coral-xyz/anchor';
+  deriveAssociatedTokenAddress,
+  buildAnchorInstruction,
+  accountMeta,
+  u16Le,
+} from '../utils/solana';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { webacyRiskService } from './webacyRisk.service';
@@ -51,13 +55,6 @@ const connection = new Connection(
   'confirmed'
 );
 
-const provider = new anchor.AnchorProvider(
-  connection,
-  new anchor.Wallet(oracleKeypair || Keypair.generate()),
-  { commitment: 'confirmed' }
-);
-const program = new anchor.Program(IDL as anchor.Idl, provider);
-
 function deriveProtocolConfigPDA(): PublicKey {
   return PublicKey.findProgramAddressSync([Buffer.from('protocol_config')], PROGRAM_ID)[0];
 }
@@ -72,6 +69,20 @@ function deriveEscrowPDAs(reservationId: string, customerWallet: PublicKey) {
     PROGRAM_ID
   );
   return { escrowStatePDA, vaultTokenPDA };
+}
+
+/** Send an oracle-signed instruction and wait for confirmation. */
+async function sendOracleTransaction(ix: TransactionInstruction): Promise<string> {
+  if (!oracleKeypair) throw new Error('Oracle Keypair not configured on backend.');
+  const { blockhash } = await connection.getLatestBlockhash('confirmed');
+  const tx = new Transaction({
+    feePayer: oracleKeypair.publicKey,
+    recentBlockhash: blockhash,
+  }).add(ix);
+  tx.sign(oracleKeypair);
+  const signature = await connection.sendRawTransaction(tx.serialize());
+  await connection.confirmTransaction(signature, 'confirmed');
+  return signature;
 }
 
 function resolveTokenProgramId(mintAddressStr: string): PublicKey {
@@ -190,37 +201,33 @@ export const solanaEscrowService = {
     const protocolConfigPDA = deriveProtocolConfigPDA();
     const { escrowStatePDA, vaultTokenPDA } = deriveEscrowPDAs(reservationId, customerWallet);
 
-    const businessTokenAccount = getAssociatedTokenAddressSync(
+    const businessTokenAccount = await deriveAssociatedTokenAddress(
       mintAddress,
       businessWallet,
-      false,
       tokenProgramId
     );
-    const treasuryTokenAccount = getAssociatedTokenAddressSync(
+    const treasuryTokenAccount = await deriveAssociatedTokenAddress(
       mintAddress,
       TREASURY_WALLET,
-      false,
       tokenProgramId
     );
 
     logger.info(`[Escrow Oracle] Triggering Release for ${reservationId} (${SOLANA_CLUSTER})...`);
 
     try {
-      const tx = await (program.methods as any)
-        .releaseEscrow()
-        .accounts({
-          oracleTrigger: oracleKeypair.publicKey,
-          protocolConfig: protocolConfigPDA,
-          customer: customerWallet,
-          mint: mintAddress,
-          escrowState: escrowStatePDA,
-          vaultTokenAccount: vaultTokenPDA,
-          businessTokenAccount,
-          treasuryTokenAccount,
-          tokenProgram: tokenProgramId,
-        })
-        .signers([oracleKeypair])
-        .rpc();
+      // Built directly instead of through Anchor: same discriminator + accounts.
+      const ix = buildAnchorInstruction(PROGRAM_ID, 'release_escrow', [
+        accountMeta(oracleKeypair.publicKey, true),
+        accountMeta(protocolConfigPDA),
+        accountMeta(customerWallet, false, true),
+        accountMeta(mintAddress),
+        accountMeta(escrowStatePDA, false, true),
+        accountMeta(vaultTokenPDA, false, true),
+        accountMeta(businessTokenAccount, false, true),
+        accountMeta(treasuryTokenAccount, false, true),
+        accountMeta(tokenProgramId),
+      ]);
+      const tx = await sendOracleTransaction(ix);
 
       logger.info(`[Escrow Oracle] Released funds. Tx: ${tx}`);
       return tx;
@@ -255,41 +262,35 @@ export const solanaEscrowService = {
     const protocolConfigPDA = deriveProtocolConfigPDA();
     const { escrowStatePDA, vaultTokenPDA } = deriveEscrowPDAs(reservationId, customerWallet);
 
-    const businessTokenAccount = getAssociatedTokenAddressSync(
+    const businessTokenAccount = await deriveAssociatedTokenAddress(
       mintAddress,
       businessWallet,
-      false,
       tokenProgramId
     );
-    const customerTokenAccount = getAssociatedTokenAddressSync(
+    const customerTokenAccount = await deriveAssociatedTokenAddress(
       mintAddress,
       customerWallet,
-      false,
       tokenProgramId
     );
-    const treasuryTokenAccount = getAssociatedTokenAddressSync(
+    const treasuryTokenAccount = await deriveAssociatedTokenAddress(
       mintAddress,
       TREASURY_WALLET,
-      false,
       tokenProgramId
     );
 
-    const tx = await (program.methods as any)
-      .resolveDispute(businessBps)
-      .accounts({
-        oracleTrigger: oracleKeypair.publicKey,
-        protocolConfig: protocolConfigPDA,
-        customer: customerWallet,
-        mint: mintAddress,
-        escrowState: escrowStatePDA,
-        vaultTokenAccount: vaultTokenPDA,
-        businessTokenAccount,
-        customerTokenAccount,
-        treasuryTokenAccount,
-        tokenProgram: tokenProgramId,
-      })
-      .signers([oracleKeypair])
-      .rpc();
+    const ix = buildAnchorInstruction(PROGRAM_ID, 'resolve_dispute', [
+      accountMeta(oracleKeypair.publicKey, true),
+      accountMeta(protocolConfigPDA),
+      accountMeta(customerWallet, false, true),
+      accountMeta(mintAddress),
+      accountMeta(escrowStatePDA, false, true),
+      accountMeta(vaultTokenPDA, false, true),
+      accountMeta(businessTokenAccount, false, true),
+      accountMeta(customerTokenAccount, false, true),
+      accountMeta(treasuryTokenAccount, false, true),
+      accountMeta(tokenProgramId),
+    ], u16Le(businessBps));
+    const tx = await sendOracleTransaction(ix);
 
     logger.info(`[Escrow Oracle] Resolved dispute (${businessBps} bps). Tx: ${tx}`);
     return tx;
@@ -308,31 +309,29 @@ export const solanaEscrowService = {
     const tokenProgramId = resolveTokenProgramId(mintAddressStr);
 
     const { escrowStatePDA, vaultTokenPDA } = deriveEscrowPDAs(reservationId, customerWallet);
-    const customerTokenAccount = getAssociatedTokenAddressSync(
+    const customerTokenAccount = await deriveAssociatedTokenAddress(
       mintAddress,
       customerWallet,
-      false,
       tokenProgramId
     );
 
     logger.info(`[Escrow Oracle] Building refund tx for ${reservationId} (customer must sign)...`);
 
     try {
-      const tx = await (program.methods as any)
-        .refundEscrow()
-        .accounts({
-          customer: customerWallet,
-          mint: mintAddress,
-          escrowState: escrowStatePDA,
-          vaultTokenAccount: vaultTokenPDA,
-          customerTokenAccount,
-          tokenProgram: tokenProgramId,
-        })
-        .transaction();
+      const ix = buildAnchorInstruction(PROGRAM_ID, 'refund_escrow', [
+        accountMeta(customerWallet, true, true),
+        accountMeta(mintAddress),
+        accountMeta(escrowStatePDA, false, true),
+        accountMeta(vaultTokenPDA, false, true),
+        accountMeta(customerTokenAccount, false, true),
+        accountMeta(tokenProgramId),
+      ]);
 
       const { blockhash } = await connection.getLatestBlockhash('confirmed');
-      tx.feePayer = customerWallet;
-      tx.recentBlockhash = blockhash;
+      const tx = new Transaction({
+        feePayer: customerWallet,
+        recentBlockhash: blockhash,
+      }).add(ix);
 
       const serialized = Buffer.from(
         tx.serialize({ requireAllSignatures: false, verifySignatures: false })
