@@ -14,11 +14,11 @@ describe('raw Anchor-compatible escrow instructions', () => {
   });
 
   it('encodes u16 args little-endian for resolve_dispute', () => {
-    expect(Array.from(u16Le(4321))).toEqual([0x10, 0xe1]);
+    expect(Array.from(u16Le(4321))).toEqual([0xe1, 0x10]);
     const expected = createHash('sha256').update('global:resolve_dispute').digest().subarray(0, 8);
     const programId = new PublicKey('EUSLC8q2b2SezvMQFhvU98EFrWkEasTdvrjqdJgYn2qc');
     const ix = buildAnchorInstruction(programId, 'resolve_dispute', [], u16Le(4321));
     expect(Array.from(ix.data.slice(0, 8))).toEqual(Array.from(expected));
-    expect(Array.from(ix.data.slice(8))).toEqual([0x10, 0xe1]);
+    expect(Array.from(ix.data.slice(8))).toEqual([0xe1, 0x10]);
   });
 });
