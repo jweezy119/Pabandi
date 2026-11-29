@@ -1,5 +1,13 @@
 -- Add missing columns
-ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS "createdBy" TEXT;
+-- The Project table is created by the runtime bootstrap (sql/*.sql), not by
+-- this migration chain. Guard the ALTER so a fresh `migrate deploy` can pass.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'Project') THEN
+    ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS "createdBy" TEXT;
+  END IF;
+END
+$$;
 
 -- New tables
 CREATE TABLE IF NOT EXISTS "AgentIteration" (
