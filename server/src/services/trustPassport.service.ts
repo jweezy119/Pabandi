@@ -18,10 +18,10 @@ import { logger } from '../utils/logger';
 import { COLD_START_SCORE, clampReliabilityScore } from '../config/trust-weights';
 import { webacyRiskService, type WebacyWalletRiskResult } from './webacyRisk.service';
 
-async function safeScreenPassportWallet(walletAddress?: string | null): Promise<WebacyWalletRiskResult | null> {
+async function safeScreenPassportWallet(walletAddress?: string | null, passportId?: string): Promise<WebacyWalletRiskResult | null> {
   if (!walletAddress || !walletAddress.trim()) return null;
   try {
-    return await webacyRiskService.screenSolanaWallet(walletAddress);
+    return await webacyRiskService.screenSolanaWallet(walletAddress, undefined, { passportId });
   } catch (err: any) {
     logger.debug?.(`[TrustPassport] Skipping on-chain wallet screen for "${walletAddress}": ${err?.message || err}`);
     return null;
@@ -247,7 +247,7 @@ export class TrustPassportService {
 
     // Increment claims count (someone looked) and capture the new value
     const updated = await prisma.trustPassport.update({ where: { id: p.id }, data: { claimsCount: { increment: 1 } } });
-    const onchainRisk = await safeScreenPassportWallet(p.walletAddress);
+    const onchainRisk = await safeScreenPassportWallet(p.walletAddress, p.id);
 
     return {
       public: true,

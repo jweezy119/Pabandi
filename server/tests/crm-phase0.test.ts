@@ -182,6 +182,20 @@ describe('CRM inline editing, preview and API docs', () => {
     }
   });
 
+  it('persists wallet screening against CRM clients', () => {
+    const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
+    expect(schema).toContain('model WalletScreening');
+    const webacy = src('services/webacyRisk.service.ts');
+    expect(webacy).toMatch(/walletScreening\.create/);
+    const routes = src('routes/crm.routes.ts');
+    expect(routes).toMatch(/clients\/:id\/screen-wallet/);
+    const panel = readFileSync(
+      resolve(__dirname, '../../client/src/pages/crm/components/ClientWalletScreenPanel.tsx'),
+      'utf8',
+    );
+    expect(panel).toMatch(/Screen on-chain/);
+  });
+
   it('supports quote acceptance and bulk deal/task/tag actions', () => {
     const publicQuote = src('routes/publicQuote.routes.ts');
     expect(publicQuote).toMatch(/\/accept/);
