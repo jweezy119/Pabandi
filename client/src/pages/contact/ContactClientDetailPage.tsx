@@ -6,6 +6,7 @@ import ClientSidebar from '../crm/components/ClientSidebar';
 import ClientTimeline from '../crm/components/ClientTimeline';
 import { NotesCommentsPanel } from '../crm/components/NotesCommentsPanel';
 import { ClientTagsPanel } from '../crm/components/ClientTagsPanel';
+import { ClientWalletScreenPanel } from '../crm/components/ClientWalletScreenPanel';
 import { Modal } from '../../components/primitives/Modal';
 import { Input } from '../../components/primitives/Input';
 // TrustPanel was removed from this page: it fetched /trust/passports/:id, an
@@ -250,6 +251,7 @@ export default function ContactClientDetailPage() {
               <TrustScoreBreakdown clientId={id!} />
               <ClientTimeline activities={activities} deals={deals} invoices={invoices} jobs={jobs} notes={client.notes} files={files} />
               {id && <ClientTagsPanel clientId={id} />}
+              {id && <ClientWalletScreenPanel clientId={id} />}
               {id && <NotesCommentsPanel clientId={id} />}
               {activities.some((a: any) => a.type === 'MEETING') && (
                 <Card className="p-4">

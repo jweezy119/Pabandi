@@ -16,6 +16,7 @@ import { emitCrmEvent } from '../services/crmAutomation.service';
 import { redactFields } from '../middleware/fieldAccess';
 import { mintTrustDisclosure } from '../trust/disclosure.service';
 import { collectClientSignals, explainScore } from '../services/trust-core.service';
+import { webacyRiskService } from '../services/webacyRisk.service';
 
 /**
  * Contact OS CRM API.
@@ -356,6 +357,34 @@ router.get('/clients/:id/explain-score', async (req: AuthRequest, res: Response,
     const { signals } = await collectClientSignals(client.id);
     const factors = signals ? explainScore(signals) : [];
     ok(res, { score: Number(client.reliabilityScore || 0), factors, sampleSize: signals ? 1 : 0 });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/clients/:id/screen-wallet', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const client = await prisma.crmClient.findFirst({
+      where: { id: req.params.id, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+      select: { id: true, passportId: true },
+    });
+    if (!client) throw new CustomError('Client not found', 404);
+    const passport = client.passportId
+      ? await prisma.trustPassport.findUnique({ where: { id: client.passportId }, select: { id: true, walletAddress: true } })
+      : null;
+    if (!passport?.walletAddress) throw new CustomError('This client has no on-chain wallet to screen', 400);
+    const result = await webacyRiskService.screenSolanaWallet(
+      passport.walletAddress,
+      req.body?.bypassCache ? { bypassCache: true } : undefined,
+      { clientId: client.id, passportId: passport.id },
+    );
+    const history = await prisma.walletScreening.findMany({
+      where: { clientId: client.id },
+      orderBy: { checkedAt: 'desc' },
+      take: 10,
+    });
+    ok(res, { result, history });
   } catch (e) {
     next(e);
   }

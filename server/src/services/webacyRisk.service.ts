@@ -1,6 +1,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { LRUCache } from 'lru-cache';
 import { logger } from '../utils/logger';
+import { prisma } from '../utils/database';
 
 export type WebacyRiskBand = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | 'UNKNOWN';
 export type WebacyCheckStatus = 'ok' | 'unconfigured' | 'unavailable';
@@ -283,6 +284,26 @@ async function fetchFromWebacy(
   }
 }
 
+/** Keep a screening result next to the CRM record that depends on it. */
+function persistScreening(
+  result: WebacyWalletRiskResult,
+  context?: { clientId?: string; passportId?: string },
+): void {
+  if (!context?.clientId && !context?.passportId) return;
+  void prisma.walletScreening.create({
+    data: {
+      walletAddress: result.walletAddress,
+      clientId: context.clientId || null,
+      passportId: context.passportId || null,
+      riskBand: result.riskBand,
+      score: result.overallRisk,
+      details: result as any,
+    },
+  }).catch((error) => {
+    logger.warn(`[Webacy] could not persist screening for ${result.walletAddress}: ${error instanceof Error ? error.message : String(error)}`);
+  });
+}
+
 export const webacyRiskService = {
   /**
    * Screen a Solana wallet address using Webacy Risk Intelligence.
@@ -290,7 +311,17 @@ export const webacyRiskService = {
    */
   async screenSolanaWallet(
     walletAddress: string,
-    options?: { bypassCache?: boolean }
+    options?: { bypassCache?: boolean },
+    context?: { clientId?: string; passportId?: string },
+  ): Promise<WebacyWalletRiskResult> {
+    const result = await this.screenSolanaWalletInner(walletAddress, options);
+    persistScreening(result, context);
+    return result;
+  },
+
+  async screenSolanaWalletInner(
+    walletAddress: string,
+    options?: { bypassCache?: boolean },
   ): Promise<WebacyWalletRiskResult> {
     const normalizedWallet = validateSolanaAddress(walletAddress);
     const config = getConfig();
