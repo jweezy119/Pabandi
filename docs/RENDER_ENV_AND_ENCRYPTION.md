@@ -57,7 +57,12 @@ Go to **Contact OS → Email & Calendar**:
 
 These are encrypted with `ENCRYPTION_KEY` and never returned by the API.
 
-For **Google Gmail/Calendar OAuth2** (no app password), set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REDIRECT_URI` on the API service (and the ID/secret on the worker so it can refresh tokens). Add `https://pabandi.onrender.com/api/v1/channels/oauth/callback` as an authorised redirect URI in Google Cloud. Then use **One-tap Google connect** in the settings page. Microsoft OAuth is not implemented yet.
+**Google is optional and off by default.** The settings page only shows Google connect when `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` are configured. If you cannot or do not want to use Google, ignore those variables entirely:
+
+- Use any IMAP/CalDAV provider with an app password in the forms above.
+- Or push inbound email/meetings to `POST /api/v1/channels/ingest` with HMAC-SHA256 over the raw body using `CHANNEL_INGEST_SECRET`, sent as `x-pabandi-signature`. The webhook only needs `businessId`, `customerId` (or `clientId`), `channel` (`EMAIL` or `CALENDAR`) and `body`.
+
+If you do want Google later, set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REDIRECT_URI` on the API service (plus the ID/secret on the worker for token refresh), and register the callback URL in Google Cloud. Microsoft OAuth is not implemented.
 
 Use **Sync now** to test immediately, then watch logs for `[ChannelSync]`.
 

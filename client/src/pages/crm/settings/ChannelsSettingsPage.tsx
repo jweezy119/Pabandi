@@ -11,6 +11,7 @@ export function ChannelsSettingsPage() {
   const [calendar, setCalendar] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [oauthAccounts, setOauthAccounts] = useState<any[]>([]);
+  const [oauthConfigured, setOauthConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const businessId = localStorage.getItem('businessId') || '';
@@ -23,16 +24,18 @@ export function ChannelsSettingsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [m, c, inbox, oauth] = await Promise.all([
+      const [m, c, inbox, oauth, oauthConfig] = await Promise.all([
         fetch(`${API_BASE}/api/v1/channels/mail`, { headers: headers() }),
         fetch(`${API_BASE}/api/v1/channels/calendar`, { headers: headers() }),
         fetch(`${API_BASE}/api/v1/channels/${businessId}/messages?channel=EMAIL`, { headers: headers() }),
         fetch(`${API_BASE}/api/v1/channels/oauth/accounts`, { headers: headers() }),
+        fetch(`${API_BASE}/api/v1/channels/oauth/config`, { headers: headers() }),
       ]);
       if (m.ok) setMail((await m.json()).data);
       if (c.ok) setCalendar((await c.json()).data);
       if (inbox.ok) setMessages((await inbox.json()).data || []);
       if (oauth.ok) setOauthAccounts((await oauth.json()).data || []);
+      if (oauthConfig.ok) setOauthConfigured(Boolean((await oauthConfig.json()).data?.configured));
     } catch {
       setError('Could not load channel settings.');
     }
@@ -106,6 +109,7 @@ export function ChannelsSettingsPage() {
           </Card>
         </div>
 
+        {oauthConfigured && (
         <Card className="space-y-3">
           <h2 className="font-bold text-[var(--warm-ink)]">One-tap Google connect</h2>
           <p className="text-sm text-[var(--soft-stone)]">No app passwords. Gmail and Calendar tokens are encrypted at rest.</p>
@@ -140,6 +144,17 @@ export function ChannelsSettingsPage() {
               ))}
             </div>
           )}
+        </Card>
+        )}
+
+        <Card className="space-y-3">
+          <h2 className="font-bold text-[var(--warm-ink)]">Other providers</h2>
+          <p className="text-sm text-[var(--soft-stone)]">
+            Any IMAP/CalDAV provider works with an app password in the forms above. You can also push
+            inbound email or meetings to <code className="text-xs">{API_BASE}/api/v1/channels/ingest</code>{' '}
+            signed with <code className="text-xs">CHANNEL_INGEST_SECRET</code> (HMAC-SHA256 in{' '}
+            <code className="text-xs">x-pabandi-signature</code>). No Google account required.
+          </p>
         </Card>
 
         <Card className="space-y-3">

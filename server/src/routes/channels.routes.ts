@@ -168,6 +168,13 @@ router.post('/ingest', async (req: Request, res: Response, next: NextFunction) =
 
 const OAUTH_PROVIDERS: OAuthProvider[] = ['google_gmail', 'google_calendar'];
 
+/** Lets the settings page hide Google connect when credentials are absent. */
+router.get('/oauth/config', authenticate, (_req: AuthRequest, res: Response) => {
+  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '';
+  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || '';
+  res.json({ success: true, data: { configured: Boolean(clientId && clientSecret) } });
+});
+
 router.get('/oauth/:provider/start', authenticate, (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const provider = String(req.params.provider) as OAuthProvider;
