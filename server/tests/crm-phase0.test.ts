@@ -182,6 +182,19 @@ describe('CRM inline editing, preview and API docs', () => {
     }
   });
 
+  it('replaces the quotes stub with real records and a public estimate view', () => {
+    const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
+    expect(schema).toContain('model CrmQuote');
+    const routes = src('routes/crm.routes.ts');
+    expect(routes).not.toMatch(/stub: true/);
+    expect(routes).toMatch(/router\.get\('\/quotes'/);
+    expect(routes).toMatch(/router\.post\('\/quotes'/);
+    const publicRoute = src('routes/publicQuote.routes.ts');
+    expect(publicRoute).toMatch(/quoteRef/);
+    const app = readFileSync(resolve(__dirname, '../../client/src/App.tsx'), 'utf8');
+    expect(app).toMatch(/path="\/p\/quote\/:quoteRef"/);
+  });
+
   it('provides a metadata layer for custom objects, fields and records', () => {
     const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
     for (const model of ['CrmObjectDefinition', 'CrmFieldDefinition', 'CrmCustomRecord', 'CrmBuilderProgress']) {

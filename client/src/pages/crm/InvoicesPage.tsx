@@ -126,7 +126,7 @@ export default function InvoicesPage() {
 
       if (res.data?.success) {
         const quoteRef = res.data.data?.quote?.quoteRef || res.data.data?.escrow?.referenceId || '';
-        const fullUrl = `https://pabandi.com/p/estimate/${quoteRef}`;
+        const fullUrl = `${window.location.origin}/p/quote/${quoteRef}`;
         setQuoteCreatedUrl(fullUrl);
         loadQuotes();
       }

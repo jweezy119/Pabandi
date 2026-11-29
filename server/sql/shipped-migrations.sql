@@ -518,3 +518,25 @@ CREATE TABLE IF NOT EXISTS "CrmOAuthAccount" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "CrmOAuthAccount_businessId_provider_key" ON "CrmOAuthAccount"("businessId", "provider");
 CREATE INDEX IF NOT EXISTS "CrmOAuthAccount_provider_idx" ON "CrmOAuthAccount"("provider");
+
+CREATE TABLE IF NOT EXISTS "CrmQuote" (
+  "id" TEXT NOT NULL,
+  "businessId" TEXT,
+  "serviceBusinessId" TEXT,
+  "clientId" TEXT,
+  "quoteRef" TEXT NOT NULL,
+  "title" TEXT NOT NULL,
+  "description" TEXT,
+  "totalAmount" DOUBLE PRECISION NOT NULL,
+  "currency" TEXT NOT NULL DEFAULT 'USD',
+  "depositPercentage" DOUBLE PRECISION NOT NULL DEFAULT 50,
+  "milestones" JSONB,
+  "status" TEXT NOT NULL DEFAULT 'DRAFT',
+  "publicUrl" TEXT,
+  "acceptedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "CrmQuote_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "CrmQuote_quoteRef_key" ON "CrmQuote"("quoteRef");
+CREATE INDEX IF NOT EXISTS "CrmQuote_serviceBusinessId_createdAt_idx" ON "CrmQuote"("serviceBusinessId", "createdAt");
