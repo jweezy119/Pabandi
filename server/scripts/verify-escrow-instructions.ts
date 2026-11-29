@@ -59,6 +59,18 @@ const EXPECTED: Record<string, ExpectedAccount[]> = {
     ['customerTokenAccount', false, true],
     ['tokenProgram', false, false],
   ],
+  issue_attestation: [
+    ['wallet', false, false],
+    ['oracle', true, true],
+    ['protocolConfig', false, false],
+    ['attestation', false, true],
+    ['systemProgram', false, false],
+  ],
+  revoke_attestation: [
+    ['oracle', true, false],
+    ['protocolConfig', false, false],
+    ['attestation', false, true],
+  ],
 };
 
 const camel = (name: string) => name.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
@@ -111,9 +123,11 @@ for (const [instructionName, expected] of Object.entries(EXPECTED)) {
   check(`${instructionName}: flags match built instruction`, ix.keys.every((meta, i) =>
     meta.isSigner === expected[i][1] && meta.isWritable === expected[i][2],
   ));
-  check(`${instructionName}: token program is SPL Token`, ix.keys.some((meta) =>
-    meta.pubkey.equals(TOKEN_PROGRAM_ID),
-  ));
+  if (expected.some(([name]) => name === 'tokenProgram')) {
+    check(`${instructionName}: token program is SPL Token`, ix.keys.some((meta) =>
+      meta.pubkey.equals(TOKEN_PROGRAM_ID),
+    ));
+  }
 }
 
 // The oracle verifier pins this value; a change requires updating both places.

@@ -464,6 +464,45 @@ pub mod pabandi_escrow {
 
         Ok(())
     }
+
+    /// Issue an oracle-signed trust attestation for a wallet. One PDA per
+    /// (wallet, event type, reference), so retries are naturally idempotent.
+    pub fn issue_attestation(
+        ctx: Context<IssueAttestation>,
+        event_type: [u8; 24],
+        reference_id: [u8; 64],
+        score: u8,
+    ) -> Result<()> {
+        require!(score <= 100, ErrorCode::InvalidTrustScore);
+        let attestation = &mut ctx.accounts.attestation;
+        attestation.wallet = ctx.accounts.wallet.key();
+        attestation.event_type = event_type;
+        attestation.reference_id = reference_id;
+        attestation.score = score;
+        attestation.issued_at = Clock::get()?.unix_timestamp;
+        attestation.revoked = false;
+        attestation.authority = ctx.accounts.oracle.key();
+        attestation.bump = ctx.bumps.attestation;
+
+        emit!(TrustAttestationIssued {
+            wallet: attestation.wallet,
+            score,
+            issued_at: attestation.issued_at,
+        });
+        Ok(())
+    }
+
+    /// Revoke an attestation. Only the configured oracle may do so.
+    pub fn revoke_attestation(ctx: Context<RevokeAttestation>) -> Result<()> {
+        let attestation = &mut ctx.accounts.attestation;
+        require!(!attestation.revoked, ErrorCode::AlreadyRevoked);
+        attestation.revoked = true;
+        emit!(TrustAttestationRevoked {
+            wallet: attestation.wallet,
+            revoked_at: Clock::get()?.unix_timestamp,
+        });
+        Ok(())
+    }
 }
 
 // ─── Contexts ───────────────────────────────────────────────────────────────
@@ -744,6 +783,68 @@ pub struct ProtocolConfig {
     pub bump: u8,
 }
 
+#[derive(Accounts)]
+pub struct IssueAttestation<'info> {
+    /// CHECK: The wallet is only used as a PDA seed and stored on the account.
+    pub wallet: UncheckedAccount<'info>,
+    #[account(
+        mut,
+        constraint = oracle.key() == protocol_config.oracle @ ErrorCode::UnauthorizedOracle
+    )]
+    pub oracle: Signer<'info>,
+
+    #[account(
+        seeds = [b"protocol_config"],
+        bump = protocol_config.bump
+    )]
+    pub protocol_config: Box<Account<'info, ProtocolConfig>>,
+
+    #[account(
+        init,
+        payer = oracle,
+        space = 8 + TrustAttestationAccount::INIT_SPACE,
+        seeds = [b"attestation", wallet.key().as_ref()],
+        bump
+    )]
+    pub attestation: Box<Account<'info, TrustAttestationAccount>>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RevokeAttestation<'info> {
+    #[account(
+        constraint = oracle.key() == protocol_config.oracle @ ErrorCode::UnauthorizedOracle
+    )]
+    pub oracle: Signer<'info>,
+
+    #[account(
+        seeds = [b"protocol_config"],
+        bump = protocol_config.bump
+    )]
+    pub protocol_config: Box<Account<'info, ProtocolConfig>>,
+
+    #[account(
+        mut,
+        seeds = [b"attestation", attestation.wallet.as_ref()],
+        bump = attestation.bump
+    )]
+    pub attestation: Box<Account<'info, TrustAttestationAccount>>,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct TrustAttestationAccount {
+    pub wallet: Pubkey,
+    pub event_type: [u8; 24],
+    pub reference_id: [u8; 64],
+    pub score: u8,
+    pub issued_at: i64,
+    pub revoked: bool,
+    pub authority: Pubkey,
+    pub bump: u8,
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum EscrowStatus {
     Active,
@@ -804,6 +905,8 @@ pub enum ErrorCode {
     UnauthorizedAdmin,
     #[msg("Caller is not the authorized protocol oracle.")]
     UnauthorizedOracle,
+    #[msg("Attestation has already been revoked.")]
+    AlreadyRevoked,
     #[msg("Caller is not a party to this escrow.")]
     UnauthorizedParty,
     #[msg("Treasury token account does not belong to the configured protocol treasury.")]
@@ -861,4 +964,17 @@ pub struct DisputeResolved {
 pub struct EscrowRefunded {
     pub reservation_id: String,
     pub refund_amount: u64,
+}
+
+#[event]
+pub struct TrustAttestationIssued {
+    pub wallet: Pubkey,
+    pub score: u8,
+    pub issued_at: i64,
+}
+
+#[event]
+pub struct TrustAttestationRevoked {
+    pub wallet: Pubkey,
+    pub revoked_at: i64,
 }

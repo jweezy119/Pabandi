@@ -14,12 +14,15 @@ const findUniquePassport = vi.fn();
 const updatePassport = vi.fn();
 const findUniqueClient = vi.fn();
 const invoiceFindFirst = vi.fn();
+const trustEventFindFirst = vi.fn();
+const trustEventCreate = vi.fn();
 
 vi.mock('../src/utils/database', () => ({
   prisma: {
     trustPassport: { findUnique: findUniquePassport, update: updatePassport },
     crmClient: { findUnique: findUniqueClient },
     invoice: { findFirst: invoiceFindFirst },
+    trustEvent: { findFirst: trustEventFindFirst, create: trustEventCreate },
   },
 }));
 
@@ -27,7 +30,7 @@ vi.mock('../src/services/email.service', () => ({
   emailService: { sendTrustScoreChanged: vi.fn() },
 }));
 
-vi.mock('../src/services/onchain-attestation.service', () => ({
+vi.mock('../src/services/trustOnchain.service', () => ({
   writeAttestation: vi.fn(async () => undefined),
 }));
 
@@ -43,6 +46,8 @@ beforeEach(() => {
   findUniquePassport.mockReset().mockResolvedValue(null);
   updatePassport.mockReset().mockResolvedValue({});
   findUniqueClient.mockReset().mockResolvedValue(null);
+  trustEventFindFirst.mockReset().mockResolvedValue(null);
+  trustEventCreate.mockReset().mockResolvedValue({});
   invoiceFindFirst.mockReset().mockResolvedValue(null);
 });
 
