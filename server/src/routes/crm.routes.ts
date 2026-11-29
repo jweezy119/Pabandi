@@ -14,6 +14,8 @@ import { CLIENT_STATUSES, DEAL_STAGES, STAGE_PROBABILITY } from '../domain/crm';
 import { parseCsv, csvCell } from '../utils/csv';
 import { emitCrmEvent } from '../services/crmAutomation.service';
 import { redactFields } from '../middleware/fieldAccess';
+import { mintTrustDisclosure } from '../trust/disclosure.service';
+import { collectClientSignals, explainScore } from '../services/trust-core.service';
 
 /**
  * Contact OS CRM API.
@@ -306,15 +308,44 @@ router.get('/clients/:id/invoices', async (req: AuthRequest, res: Response, next
   }
 });
 
-// Stubs for AI client intelligence. The AI router can fill these later.
-router.get('/clients/:id/intelligence', (_req: AuthRequest, res: Response) => {
-  ok(res, { summary: null, signals: [], recommendations: [] });
+router.get('/clients/:id/explain-score', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const client = await prisma.crmClient.findFirst({
+      where: { id: req.params.id, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+      select: { id: true, reliabilityScore: true },
+    });
+    if (!client) throw new CustomError('Client not found', 404);
+    const { signals } = await collectClientSignals(client.id);
+    const factors = signals ? explainScore(signals) : [];
+    ok(res, { score: Number(client.reliabilityScore || 0), factors, sampleSize: signals ? 1 : 0 });
+  } catch (e) {
+    next(e);
+  }
 });
-router.get('/clients/:id/terms-recommendation', (_req: AuthRequest, res: Response) => {
-  ok(res, { terms: null, reason: null });
-});
-router.get('/clients/:id/explain-score', (_req: AuthRequest, res: Response) => {
-  ok(res, { score: null, factors: [] });
+
+router.post('/clients/:id/trust-disclosure', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const disclosure = await mintTrustDisclosure({
+      clientId: req.params.id,
+      serviceBusinessId: crm.businessId!,
+      audienceBusinessId: crm.businessId!,
+      baseUrl: process.env.API_PUBLIC_URL || process.env.APP_URL || 'https://pabandi.onrender.com',
+    });
+    await prisma.passportCredential.create({
+      data: {
+        jti: `${disclosure.band.id}-${Date.now()}`,
+        subjectId: req.params.id,
+        audienceId: crm.businessId,
+        kind: 'trust_disclosure',
+        expiresAt: new Date(disclosure.expiresAt),
+      },
+    }).catch(() => undefined);
+    ok(res, disclosure);
+  } catch (e) {
+    next(e);
+  }
 });
 
 router.post('/import/clients', async (req: AuthRequest, res: Response, next: NextFunction) => {

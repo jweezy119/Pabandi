@@ -1727,6 +1727,88 @@ model CrmWebhookDelivery {
   @@map("CrmWebhookDelivery")
 }
 
+/// An immutable off-chain trust fact. Idempotent on (eventType, referenceId).
+model TrustEvent {
+  id          String   @id @default(cuid())
+  eventType   String
+  passportId  String?
+  clientId    String?
+  referenceId String?
+  amount      Float?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@unique([eventType, referenceId])
+  @@index([passportId, createdAt])
+  @@map("TrustEvent")
+}
+
+/// A signed trust fact with an optional on-chain transaction signature.
+model TrustAttestation {
+  id          String    @id @default(cuid())
+  passportId  String
+  eventType   String
+  referenceId String
+  txSignature String?
+  network     String    @default("devnet")
+  explorerUrl String?
+  payload     Json?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([passportId, eventType, referenceId])
+  @@index([passportId, createdAt])
+  @@map("TrustAttestation")
+}
+
+/// Verifiable credential issuance record with revocation support.
+model PassportCredential {
+  id         String    @id @default(cuid())
+  jti        String    @unique
+  subjectId  String
+  audienceId String?
+  kind       String
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([subjectId, createdAt])
+  @@map("PassportCredential")
+}
+
+/// Wallet risk screening result, linked back to CRM records.
+model WalletScreening {
+  id            String   @id @default(cuid())
+  walletAddress String
+  clientId      String?
+  passportId    String?
+  riskBand      String
+  score         Float?
+  details       Json?
+  checkedAt     DateTime @default(now())
+
+  @@index([walletAddress, checkedAt])
+  @@index([clientId])
+  @@map("WalletScreening")
+}
+
+/// Agent Capability Passport issued by the PTP engine.
+model AgentPassport {
+  id         String    @id @default(cuid())
+  agentId    String
+  ownerUserId String?
+  passportId String    @unique
+  capabilities String[]
+  riskBand   String
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  credential Json?
+  createdAt  DateTime  @default(now())
+
+  @@index([agentId])
+  @@map("AgentPassport")
+}
+
 /// A milestone quote sent to a client. Stored as a real record so the CRM
 /// quote tab and the public estimate link are backed by the same data.
 model CrmQuote {

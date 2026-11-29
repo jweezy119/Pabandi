@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { emailService } from '../services/email.service';
-const writeAttestation = async (..._args: any[]) => null;
+import { writeAttestation } from '../services/trustOnchain.service';
 import { prisma } from '../utils/database';
 
 type TrustEventPayload = {
@@ -93,8 +93,36 @@ class TrustCore {
     const invoiceId = payload.invoiceId ?? null;
     const passportId = payload.passportId || payload.clientPassportId || null;
 
-    // Trust event recorded in log
-    console.log(`[TrustCore] emit ${eventType} for invoice=${invoiceId} passport=${passportId}`);
+    // Persist the fact before touching scores. Idempotent on the business
+    // reference so a retried webhook cannot move a score twice.
+    const referenceId = [payload.invoiceId, payload.jobId, payload.dealId, payload.bookingId, payload.taskId, payload.clientId]
+      .find((value): value is string => typeof value === 'string' && value.length > 0) || null;
+
+    let recorded = true;
+    const existing = referenceId
+      ? await prisma.trustEvent.findFirst({ where: { eventType, referenceId }, select: { id: true } })
+      : null;
+    if (existing) {
+      recorded = false;
+    } else {
+      try {
+        await prisma.trustEvent.create({
+          data: {
+            eventType,
+            passportId,
+            clientId: payload.clientId || null,
+            referenceId,
+            amount: payload.amount != null ? Number(payload.amount) : null,
+            metadata: (payload.metadata || {}) as any,
+          },
+        });
+      } catch (error: any) {
+        // A concurrent writer won the unique constraint: treat as already recorded.
+        if (error?.code === 'P2002') recorded = false;
+        else throw error;
+      }
+    }
+    console.info(`[TrustCore] emit ${eventType} for invoice=${invoiceId} passport=${passportId} recorded=${recorded}`);
 
     if (passportId) {
       await this.updateScopedScore(eventType, passportId);
@@ -122,7 +150,7 @@ class TrustCore {
       });
     }
 
-    return { recorded: true, eventType, invoiceId, passportId };
+    return { recorded, eventType, invoiceId, passportId };
   }
 
   private async updateScopedScore(eventType: string, passportId: string): Promise<void> {

@@ -304,6 +304,116 @@
       ]
     },
     {
+      "name": "issue_attestation",
+      "docs": [
+        "Issue an oracle-signed trust attestation for a wallet. One PDA per",
+        "(wallet, event type, reference), so retries are naturally idempotent."
+      ],
+      "discriminator": [
+        18,
+        115,
+        85,
+        100,
+        231,
+        31,
+        242,
+        143
+      ],
+      "accounts": [
+        {
+          "name": "wallet"
+        },
+        {
+          "name": "oracle",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "protocol_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "attestation",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  116,
+                  116,
+                  101,
+                  115,
+                  116,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "event_type",
+          "type": {
+            "array": [
+              "u8",
+              24
+            ]
+          }
+        },
+        {
+          "name": "reference_id",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        },
+        {
+          "name": "score",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "refund_escrow",
       "docs": [
         "Refunds the customer if the deadline passes and the escrow is still Active (not Released or Disputed)."
@@ -698,6 +808,85 @@
       ]
     },
     {
+      "name": "revoke_attestation",
+      "docs": [
+        "Revoke an attestation. Only the configured oracle may do so."
+      ],
+      "discriminator": [
+        12,
+        156,
+        103,
+        161,
+        194,
+        246,
+        211,
+        179
+      ],
+      "accounts": [
+        {
+          "name": "oracle",
+          "signer": true
+        },
+        {
+          "name": "protocol_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "attestation",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  116,
+                  116,
+                  101,
+                  115,
+                  116,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "attestation.wallet",
+                "account": "TrustAttestationAccount"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "update_config",
       "docs": [
         "Updates protocol governance parameters (admin-only; intended for Squads Multisig)."
@@ -803,6 +992,19 @@
         215,
         209
       ]
+    },
+    {
+      "name": "TrustAttestationAccount",
+      "discriminator": [
+        94,
+        173,
+        134,
+        39,
+        205,
+        101,
+        234,
+        254
+      ]
     }
   ],
   "events": [
@@ -883,6 +1085,32 @@
         195,
         199
       ]
+    },
+    {
+      "name": "TrustAttestationIssued",
+      "discriminator": [
+        75,
+        133,
+        73,
+        37,
+        123,
+        52,
+        37,
+        95
+      ]
+    },
+    {
+      "name": "TrustAttestationRevoked",
+      "discriminator": [
+        99,
+        117,
+        41,
+        10,
+        90,
+        146,
+        118,
+        10
+      ]
     }
   ],
   "errors": [
@@ -948,26 +1176,31 @@
     },
     {
       "code": 6012,
+      "name": "AlreadyRevoked",
+      "msg": "Attestation has already been revoked."
+    },
+    {
+      "code": 6013,
       "name": "UnauthorizedParty",
       "msg": "Caller is not a party to this escrow."
     },
     {
-      "code": 6013,
+      "code": 6014,
       "name": "InvalidTreasury",
       "msg": "Treasury token account does not belong to the configured protocol treasury."
     },
     {
-      "code": 6014,
+      "code": 6015,
       "name": "InvalidSplit",
       "msg": "Dispute split basis points must be <= 10000."
     },
     {
-      "code": 6015,
+      "code": 6016,
       "name": "ProtocolPaused",
       "msg": "Protocol is currently paused."
     },
     {
-      "code": 6016,
+      "code": 6017,
       "name": "MathOverflow",
       "msg": "Arithmetic overflow."
     }
@@ -1238,6 +1471,92 @@
           {
             "name": "paused",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TrustAttestationAccount",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "event_type",
+            "type": {
+              "array": [
+                "u8",
+                24
+              ]
+            }
+          },
+          {
+            "name": "reference_id",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "score",
+            "type": "u8"
+          },
+          {
+            "name": "issued_at",
+            "type": "i64"
+          },
+          {
+            "name": "revoked",
+            "type": "bool"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TrustAttestationIssued",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "score",
+            "type": "u8"
+          },
+          {
+            "name": "issued_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TrustAttestationRevoked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "revoked_at",
+            "type": "i64"
           }
         ]
       }

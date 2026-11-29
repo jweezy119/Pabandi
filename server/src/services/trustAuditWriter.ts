@@ -38,14 +38,15 @@ export class TrustAuditWriter {
     // To ensure strict chain, we get the last one in the buffer first.
     const lastInBuffer = this.buffer.slice().reverse().find(e => e.userId === entry.userId);
     if (lastInBuffer) {
-      previousHash = lastInBuffer.previousHash;
+      // Chain from the hash of the last buffered entry, not the hash it pointed at.
+      previousHash = lastInBuffer.currentHash;
     } else {
       const lastInDb = await prisma.trustAuditTrail.findFirst({
         where: { userId: entry.userId },
         orderBy: { createdAt: 'desc' },
       });
       if (lastInDb) {
-        previousHash = lastInDb.previousHash;
+        previousHash = lastInDb.currentHash;
       }
     }
 
@@ -71,6 +72,7 @@ export class TrustAuditWriter {
       weightUsed: entry.weightUsed || null,
       metadata: entry.metadata || {},
       previousHash,
+      currentHash,
       methodology: entry.methodology || "1.0.0",
     };
 

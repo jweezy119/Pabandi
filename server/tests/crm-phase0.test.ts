@@ -182,6 +182,23 @@ describe('CRM inline editing, preview and API docs', () => {
     }
   });
 
+  it('persists trust events and serves real attestations instead of stubs', () => {
+    const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
+    for (const model of ['TrustEvent', 'TrustAttestation', 'PassportCredential', 'WalletScreening', 'AgentPassport']) {
+      expect(schema).toContain(`model ${model}`);
+    }
+    const core = src('trust/trust-core.ts');
+    expect(core).toMatch(/trustEvent\.create/);
+    expect(core).not.toMatch(/const writeAttestation = async/);
+    const service = src('services/trustOnchain.service.ts');
+    expect(service).toMatch(/trustAttestation\.upsert/);
+    expect(service).toMatch(/issue_attestation/);
+    const routes = src('routes/trust.routes.ts');
+    expect(routes).not.toMatch(/getAttestationsForPassport = async \(_id/);
+    const index = src('routes/index.ts');
+    expect(index).toMatch(/agent-passport/);
+  });
+
   it('replaces the quotes stub with real records and a public estimate view', () => {
     const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
     expect(schema).toContain('model CrmQuote');

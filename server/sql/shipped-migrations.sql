@@ -540,3 +540,77 @@ CREATE TABLE IF NOT EXISTS "CrmQuote" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "CrmQuote_quoteRef_key" ON "CrmQuote"("quoteRef");
 CREATE INDEX IF NOT EXISTS "CrmQuote_serviceBusinessId_createdAt_idx" ON "CrmQuote"("serviceBusinessId", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "TrustEvent" (
+  "id" TEXT NOT NULL,
+  "eventType" TEXT NOT NULL,
+  "passportId" TEXT,
+  "clientId" TEXT,
+  "referenceId" TEXT,
+  "amount" DOUBLE PRECISION,
+  "metadata" JSONB,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "TrustEvent_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "TrustEvent_eventType_referenceId_key" ON "TrustEvent"("eventType", "referenceId");
+CREATE INDEX IF NOT EXISTS "TrustEvent_passportId_createdAt_idx" ON "TrustEvent"("passportId", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "TrustAttestation" (
+  "id" TEXT NOT NULL,
+  "passportId" TEXT NOT NULL,
+  "eventType" TEXT NOT NULL,
+  "referenceId" TEXT NOT NULL,
+  "txSignature" TEXT,
+  "network" TEXT NOT NULL DEFAULT 'devnet',
+  "explorerUrl" TEXT,
+  "payload" JSONB,
+  "revokedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "TrustAttestation_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "TrustAttestation_passportId_eventType_referenceId_key" ON "TrustAttestation"("passportId", "eventType", "referenceId");
+CREATE INDEX IF NOT EXISTS "TrustAttestation_passportId_createdAt_idx" ON "TrustAttestation"("passportId", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "PassportCredential" (
+  "id" TEXT NOT NULL,
+  "jti" TEXT NOT NULL,
+  "subjectId" TEXT NOT NULL,
+  "audienceId" TEXT,
+  "kind" TEXT NOT NULL,
+  "expiresAt" TIMESTAMP(3),
+  "revokedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "PassportCredential_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "PassportCredential_jti_key" ON "PassportCredential"("jti");
+CREATE INDEX IF NOT EXISTS "PassportCredential_subjectId_createdAt_idx" ON "PassportCredential"("subjectId", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "WalletScreening" (
+  "id" TEXT NOT NULL,
+  "walletAddress" TEXT NOT NULL,
+  "clientId" TEXT,
+  "passportId" TEXT,
+  "riskBand" TEXT NOT NULL,
+  "score" DOUBLE PRECISION,
+  "details" JSONB,
+  "checkedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "WalletScreening_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "WalletScreening_walletAddress_checkedAt_idx" ON "WalletScreening"("walletAddress", "checkedAt");
+CREATE INDEX IF NOT EXISTS "WalletScreening_clientId_idx" ON "WalletScreening"("clientId");
+
+CREATE TABLE IF NOT EXISTS "AgentPassport" (
+  "id" TEXT NOT NULL,
+  "agentId" TEXT NOT NULL,
+  "ownerUserId" TEXT,
+  "passportId" TEXT NOT NULL,
+  "capabilities" TEXT[],
+  "riskBand" TEXT NOT NULL,
+  "expiresAt" TIMESTAMP(3),
+  "revokedAt" TIMESTAMP(3),
+  "credential" JSONB,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "AgentPassport_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "AgentPassport_passportId_key" ON "AgentPassport"("passportId");
+CREATE INDEX IF NOT EXISTS "AgentPassport_agentId_idx" ON "AgentPassport"("agentId");

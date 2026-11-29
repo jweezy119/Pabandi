@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../utils/database';
-const getAttestationsForPassport = async (_id: string): Promise<any[]> => [];
+import { getAttestationsForPassport } from '../services/trustOnchain.service';
 
 const router = Router();
 // GET /api/v1/trust-profile/:passportId — public, no auth

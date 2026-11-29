@@ -111,6 +111,7 @@ const domainRoutes: [string, string][] = [
 
   // 7. Trust & Verification Domain
   ['/trust', './trust.routes'],
+  ['/agent-passport', './agentPassport.routes'],
   ['/trust-passport', './trustPassport.routes'],
   ['/trust-profile', './trustProfile.routes'],
   ['/passport', './passport.routes'],
