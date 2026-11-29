@@ -48,6 +48,13 @@ try {
 }
 
 try {
+  const publicQuoteRouter = require('./publicQuote.routes');
+  apiRouter.use('/public/quotes', publicQuoteRouter.default || publicQuoteRouter);
+} catch {
+  // Optional
+}
+
+try {
   const magicLinkRouter = require('./magicLink.routes');
   apiRouter.use('/public/magic', magicLinkRouter.default || magicLinkRouter);
 } catch {

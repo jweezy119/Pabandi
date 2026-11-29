@@ -1,5 +1,6 @@
 import { Router, Response, NextFunction } from 'express';
 import jwt, { Secret } from 'jsonwebtoken';
+import crypto from 'crypto';
 import { BusinessCategory, UserRole } from '@prisma/client';
 import { prisma } from '../utils/database';
 import { authenticate, AuthRequest } from '../middleware/auth.middleware';
@@ -2060,9 +2061,104 @@ router.delete('/views/:id', async (req: AuthRequest, res: Response, next: NextFu
   }
 });
 
-// ── Quotes (stub — no table yet) ────────────────────────────────────────────
+// ── Milestone quotes ────────────────────────────────────────────────────────
 
-router.get('/quotes', (_req: AuthRequest, res: Response) => ok(res, []));
-router.post('/quotes', (_req: AuthRequest, res: Response) => ok(res, { id: null, stub: true }));
+router.get('/quotes', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    ok(res, await prisma.crmQuote.findMany({
+      where: { OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/quotes/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const quote = await prisma.crmQuote.findFirst({
+      where: { id: req.params.id, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+    });
+    if (!quote) throw new CustomError('Quote not found', 404);
+    ok(res, quote);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/quotes', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const { clientId, title, description, totalAmount, currency, depositPercentage, milestones } = req.body ?? {};
+    const total = Number(totalAmount);
+    if (!String(title || '').trim() || !Number.isFinite(total) || total <= 0) {
+      throw new CustomError('title and a positive totalAmount are required', 400);
+    }
+    const quoteRef = `q_${crypto.randomBytes(8).toString('hex')}`;
+    const frontend = process.env.FRONTEND_URL || 'https://pabandi.com';
+    const quote = await prisma.crmQuote.create({
+      data: {
+        clientId: clientId ? String(clientId) : null,
+        quoteRef,
+        title: String(title).trim(),
+        description: description ? String(description) : null,
+        totalAmount: total,
+        currency: currency ? String(currency) : 'USD',
+        depositPercentage: Number.isFinite(Number(depositPercentage)) ? Number(depositPercentage) : 50,
+        milestones: Array.isArray(milestones) ? (milestones as any) : undefined,
+        publicUrl: `${frontend}/p/quote/${quoteRef}`,
+        businessId: crm.businessId,
+        serviceBusinessId: crm.businessId,
+      },
+    });
+    res.status(201).json({ success: true, data: { quote, publicUrl: quote.publicUrl } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.patch('/quotes/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const existing = await prisma.crmQuote.findFirst({
+      where: { id: req.params.id, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+      select: { id: true },
+    });
+    if (!existing) throw new CustomError('Quote not found', 404);
+    const patch: any = {};
+    for (const field of ['title', 'description', 'status', 'currency', 'publicUrl']) {
+      if (req.body?.[field] !== undefined) patch[field] = req.body[field] ? String(req.body[field]) : null;
+    }
+    if (req.body?.totalAmount !== undefined) {
+      const total = Number(req.body.totalAmount);
+      if (!Number.isFinite(total) || total <= 0) throw new CustomError('totalAmount must be positive', 400);
+      patch.totalAmount = total;
+    }
+    if (req.body?.milestones !== undefined && Array.isArray(req.body.milestones)) patch.milestones = req.body.milestones;
+    if (String(req.body?.status || '').toUpperCase() === 'ACCEPTED') patch.acceptedAt = new Date();
+    const quote = await prisma.crmQuote.update({ where: { id: existing.id }, data: patch });
+    ok(res, quote);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete('/quotes/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const existing = await prisma.crmQuote.findFirst({
+      where: { id: req.params.id, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+      select: { id: true },
+    });
+    if (!existing) throw new CustomError('Quote not found', 404);
+    await prisma.crmQuote.delete({ where: { id: existing.id } });
+    ok(res, { deleted: true });
+  } catch (e) {
+    next(e);
+  }
+});
 
 export default router;

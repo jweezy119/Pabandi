@@ -1020,7 +1020,7 @@ export const crmService = {
   disputeJobEscrow: (jobId: string) => apiClient.post(`/crm/jobs/${jobId}/escrow/dispute`),
   jobEscrow: (jobId: string) => apiClient.get(`/crm/jobs/${jobId}/escrow`),
   createQuote: (payload: {
-    clientId: string;
+    clientId?: string;
     title: string;
     description?: string;
     totalAmount: number;

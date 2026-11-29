@@ -1727,6 +1727,30 @@ model CrmWebhookDelivery {
   @@map("CrmWebhookDelivery")
 }
 
+/// A milestone quote sent to a client. Stored as a real record so the CRM
+/// quote tab and the public estimate link are backed by the same data.
+model CrmQuote {
+  id                String    @id @default(cuid())
+  businessId        String?
+  serviceBusinessId String?
+  clientId          String?
+  quoteRef          String    @unique
+  title             String
+  description       String?
+  totalAmount       Float
+  currency          String    @default("USD")
+  depositPercentage Float     @default(50)
+  milestones        Json?
+  status            String    @default("DRAFT")
+  publicUrl         String?
+  acceptedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([serviceBusinessId, createdAt])
+  @@map("CrmQuote")
+}
+
 /// OAuth2 tokens for provider-backed mail/calendar sync. Tokens are encrypted
 /// with ENCRYPTION_KEY and never returned by the API.
 model CrmOAuthAccount {
