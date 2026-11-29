@@ -59,7 +59,19 @@ These are encrypted with `ENCRYPTION_KEY` and never returned by the API. Gmail t
 
 Use **Sync now** to test immediately, then watch logs for `[ChannelSync]`.
 
-## 5. Verify after deploy
+## 5. Verify escrow instructions before an escrow release
+
+The server no longer uses Anchor; it builds escrow instructions directly. Check that the code still matches the checked-in IDL (and optionally probe the deployed program):
+
+```bash
+cd server
+npm run verify:escrow            # offline discriminator/account/signer check
+npm run verify:escrow -- --live  # also checks the program exists on SOLANA_RPC_URL
+```
+
+A non-zero exit means the IDL and `src/services/solana_escrow.service.ts` have drifted — do not release escrow changes until it is green.
+
+## 6. Verify after deploy
 
 ```bash
 curl -s https://pabandi.onrender.com/health | jq '{status, commitSha, schema}'

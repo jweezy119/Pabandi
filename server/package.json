@@ -29,6 +29,7 @@
     "list:tokens": "ts-node scripts/list-wallet-tokens.ts",
     "burn:lp": "ts-node scripts/burn-lp.ts",
     "verify:agent-surface": "tsx scripts/verify-agent-surface.ts",
+    "verify:escrow": "tsx scripts/verify-escrow-instructions.ts",
     "generate:manifests": "tsx scripts/generate-agent-manifests.ts",
     "generate:manifests:check": "tsx scripts/generate-agent-manifests.ts --check",
     "submit:registries": "tsx scripts/submit-mcp-registries.ts",
