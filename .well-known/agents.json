@@ -99,6 +99,46 @@
     {
       "name": "pabandi_get_booking_risk",
       "description": "Read the latest learned risk assessment (score, band, policy, factors) for a booking."
+    },
+    {
+      "name": "pabandi_agent_context",
+      "description": "Return this agent key's identity, resolved business tenant, scopes and remaining spend budget. Call first before CRM tools."
+    },
+    {
+      "name": "pabandi_crm_search",
+      "description": "Unified CRM search across clients, deals, tasks and quotes. Tenant is resolved from the API key."
+    },
+    {
+      "name": "pabandi_crm_get_client",
+      "description": "Full 360-degree client record: deals, invoices, activities and channel history."
+    },
+    {
+      "name": "pabandi_crm_upsert_client",
+      "description": "Create or update a CRM client by email or phone inside the key's tenant. Never accepts a tenant id."
+    },
+    {
+      "name": "pabandi_crm_upsert_deal",
+      "description": "Create a CRM deal with validated stage, value and probability."
+    },
+    {
+      "name": "pabandi_crm_add_task",
+      "description": "Create a follow-up task linked to a client or deal, with due date and priority."
+    },
+    {
+      "name": "pabandi_crm_log_activity",
+      "description": "Log a note, call, email or meeting against a client or deal."
+    },
+    {
+      "name": "pabandi_crm_create_quote",
+      "description": "Create a milestone quote with a public estimate link. Capped at $25,000 per call."
+    },
+    {
+      "name": "pabandi_crm_report",
+      "description": "Read tenant-scoped CRM aggregates: pipeline, revenue or activity."
+    },
+    {
+      "name": "pabandi_agent_audit",
+      "description": "Read this agent key's own action audit log to reconcile spend and refusals."
     }
   ],
   "payment": {

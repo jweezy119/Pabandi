@@ -4,7 +4,10 @@ import { logger } from '../utils/logger';
 import { AgentToolUser } from './agentTools.service';
 
 const KEY_PREFIX = 'pab_live_';
-const ALLOWED_SCOPES = ['directory', 'booking', 'trust', 'payout', 'proof', 'identity', '*'];
+const ALLOWED_SCOPES = [
+  'directory', 'booking', 'trust', 'payout', 'proof', 'identity',
+  'crm_read', 'crm_write', 'reports', 'audit', 'ai_generate', 'outreach', '*',
+];
 
 // Default spend limit for new agent keys (USD) - conservative for security
 const DEFAULT_SPEND_LIMIT_USD = 1000;

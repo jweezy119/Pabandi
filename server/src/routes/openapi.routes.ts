@@ -126,6 +126,27 @@ const spec = {
     '/agents/tools': {
       get: { summary: 'List MCP tools', responses: { 200: { description: 'Tool manifest' } } },
     },
+    '/agents/context': {
+      get: { summary: 'Resolve the agent key tenant, scopes and spend budget', security: [{ apiKey: [] }], responses: { 200: { description: 'Agent context' } } },
+    },
+    '/agents/crm/search': {
+      get: { summary: 'Tenant-scoped CRM search (crm_read)', security: [{ apiKey: [] }], parameters: [{ in: 'query', name: 'q', required: true, schema: { type: 'string', minLength: 2 } }], responses: { 200: { description: 'Results' } } },
+    },
+    '/agents/crm/clients': {
+      post: { summary: 'Create or update a client by email/phone (crm_write)', security: [{ apiKey: [] }], responses: { 201: { description: 'Client' } } },
+    },
+    '/agents/crm/clients/{id}': {
+      get: { summary: 'Full 360-degree client record (crm_read)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Client record' } } },
+    },
+    '/agents/crm/tasks': {
+      post: { summary: 'Create a follow-up task (crm_write)', security: [{ apiKey: [] }], responses: { 201: { description: 'Task' } } },
+    },
+    '/agents/crm/reports/{kind}': {
+      get: { summary: 'Tenant CRM aggregates (reports)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'kind', required: true, schema: { type: 'string', enum: ['pipeline', 'revenue', 'activity'] } }], responses: { 200: { description: 'Report' } } },
+    },
+    '/agents/audit': {
+      get: { summary: 'Read this key’s own action audit log (audit)', security: [{ apiKey: [] }], responses: { 200: { description: 'Audit rows' } } },
+    },
   },
 };
 

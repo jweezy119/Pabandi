@@ -7,6 +7,28 @@ import { TOOL_SCOPES } from '../src/services/agentScopes.service';
 const src = (rel: string) => readFileSync(resolve(__dirname, '../src', rel), 'utf8');
 
 describe('AI-backed MCP tools', () => {
+  it('exposes tenant-safe CRM tools with dedicated scopes', () => {
+    const names = TOOLS.map((t) => t.name);
+    for (const name of [
+      'pabandi_agent_context', 'pabandi_crm_search', 'pabandi_crm_get_client',
+      'pabandi_crm_upsert_client', 'pabandi_crm_upsert_deal', 'pabandi_crm_add_task',
+      'pabandi_crm_log_activity', 'pabandi_crm_create_quote', 'pabandi_crm_report',
+      'pabandi_agent_audit',
+    ]) {
+      expect(names, `${name} should be listed`).toContain(name);
+      expect(TOOL_SCOPES[name], `${name} must have a scope`).toBeDefined();
+    }
+    const server = src('mcp/pabandiMcpServer.ts');
+    for (const name of ['pabandi_crm_upsert_client', 'pabandi_crm_create_quote']) {
+      expect(server).toContain(`'${name}'`);
+    }
+    expect(server).toMatch(/TOOL_RATE_LIMITS/);
+    const auth = src('middleware/agentAuth.middleware.ts');
+    expect(auth).toMatch(/businessId: owner\.business\?\.id/);
+    const adapter = src('services/agentCrmTools.service.ts');
+    expect(adapter).toMatch(/never from an agent-supplied businessId/i);
+  });
+
   it('exposes the already-implemented AI capabilities as scoped tools', () => {
     for (const name of [
       'pabandi_ai_status',
