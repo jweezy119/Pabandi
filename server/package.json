@@ -63,7 +63,6 @@
     "asynckit": "^0.5.0",
     "axios": "^1.15.1",
     "bcryptjs": "^2.4.3",
-    "bigint-buffer": "^1.1.5",
     "bignumber.js": "^11.1.5",
     "bloom-filters": "^3.0.4",
     "bn.js": "^5.2.0",
@@ -114,7 +113,7 @@
     "tweetnacl": "^1.0.3",
     "twilio": "^6.0.2",
     "undici": "^8.12.3",
-    "uuid": "^8.3.2",
+    "uuid": "^11.1.1",
     "winston": "^3.19.0",
     "zod": "^4.6.7"
   },
@@ -145,7 +144,7 @@
     "vitest": "^4.1.11"
   },
   "overrides": {
-    "uuid": "^8.3.2",
+    "uuid": "$uuid",
     "zod": "$zod"
   }
 }

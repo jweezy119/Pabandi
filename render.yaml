@@ -103,6 +103,13 @@ services:
         generateValue: true
       - key: ENABLE_CHANNEL_SYNC
         value: "false"
+      # Google OAuth2 for Gmail/Calendar channel sync.
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_OAUTH_REDIRECT_URI
+        value: "https://pabandi.onrender.com/api/v1/channels/oauth/callback"
       # DIRECT_URL is not needed for Supabase (it's not a Render-managed DB).
       # Remove the fromDatabase block — Supabase is external to Render.
       - key: COURTLISTENER_API_KEY
@@ -201,6 +208,10 @@ services:
         sync: false
       - key: ENABLE_CHANNEL_SYNC
         value: "true"
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
       - key: DATABASE_URL
         sync: false
       # DIRECT_URL not needed for Supabase (external to Render).
