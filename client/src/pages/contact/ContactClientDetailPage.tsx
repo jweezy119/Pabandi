@@ -42,6 +42,7 @@ export default function ContactClientDetailPage() {
   const [deals, setDeals] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
   const [files, setFiles] = useState<any[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   const [showActivityModal, setShowActivityModal] = useState(false);
   const [shareState, setShareState] = useState<'copied' | 'failed' | null>(null);
@@ -50,6 +51,26 @@ export default function ContactClientDetailPage() {
   useEffect(() => {
     if (id) fetchClientAllData();
   }, [id]);
+
+  async function handleFileUpload(file: File) {
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('clientId', id!);
+      const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/files/upload`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getAuthToken()}` },
+        body: form,
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Upload failed');
+      await fetchClientAllData();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function fetchClientAllData() {
     setLoading(true);
@@ -290,6 +311,20 @@ export default function ContactClientDetailPage() {
         {activeTab === 'Files' && (
           <div className="p-4 bg-white rounded-2xl shadow-sm border border-[rgba(191,179,163,0.3)]">
             <h2 className="text-xl font-bold clay-heading mb-4">Files</h2>
+            <label className="mb-4 inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-[var(--clay)] px-4 text-sm font-semibold text-[var(--pab-on-accent)]">
+              {uploading ? 'Uploading…' : 'Upload file (max 10 MB)'}
+              <input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx"
+                className="hidden"
+                disabled={uploading || !id}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleFileUpload(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
             {files.length === 0 ? <EmptyState icon="attach_file" title="No Files" description="No files uploaded." /> : (
               <div className="space-y-3">
                 {files.map(f => (

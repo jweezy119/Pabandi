@@ -1529,6 +1529,9 @@ model CrmFile {
   id                String   @id @default(cuid())
   name              String
   url               String
+  mimeType          String?
+  size              Int?
+  uploadedById      String?
   clientId          String?
   businessId        String?
   serviceBusinessId String?
