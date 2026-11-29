@@ -89,6 +89,16 @@ httpServer.listen(parsedPort, '0.0.0.0', async () => {
       logger.info('[ChannelSync] scheduled every 5 minutes');
     }
 
+    // CRM due-date reminders (hourly). Deduped per task per day in the service.
+    cron.schedule('0 * * * *', async () => {
+      try {
+        const { sendTaskReminders } = await import('./services/taskReminder.service');
+        await sendTaskReminders();
+      } catch (e: any) {
+        logger.warn(`[TaskReminderCron] Error: ${e.message}`);
+      }
+    });
+
     // Invoice overdue check
     cron.schedule('0 9 * * *', async () => {
       try {

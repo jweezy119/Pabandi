@@ -1450,7 +1450,7 @@ router.get('/tasks', async (req: AuthRequest, res: Response, next: NextFunction)
     const priority = req.query.priority ? String(req.query.priority) : undefined;
     if (priority) where.priority = priority;
     const tasks = await prisma.crmTask.findMany({ where, orderBy: { createdAt: 'desc' } });
-    ok(res, tasks);
+    ok(res, tasks.map((task) => redactFields(crm.role, crm.isOwner, 'task', task as any)));
   } catch (e) {
     next(e);
   }
@@ -1510,7 +1510,7 @@ router.get('/tasks/:id', async (req: AuthRequest, res: Response, next: NextFunct
       where: { id: req.params.id, OR: [{ businessId }, { serviceBusinessId: businessId }] },
     });
     if (!task) throw new CustomError('Task not found', 404);
-    ok(res, task);
+    ok(res, redactFields(crm.role, crm.isOwner, 'task', task as any));
   } catch (e) {
     next(e);
   }
@@ -2268,11 +2268,12 @@ router.delete('/views/:id', async (req: AuthRequest, res: Response, next: NextFu
 router.get('/quotes', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const crm = requireCrmContext(req);
-    ok(res, await prisma.crmQuote.findMany({
+    const quotes = await prisma.crmQuote.findMany({
       where: { OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
       orderBy: { createdAt: 'desc' },
       take: 100,
-    }));
+    });
+    ok(res, quotes.map((quote) => redactFields(crm.role, crm.isOwner, 'quote', quote as any)));
   } catch (e) {
     next(e);
   }
@@ -2285,7 +2286,7 @@ router.get('/quotes/:id', async (req: AuthRequest, res: Response, next: NextFunc
       where: { id: req.params.id, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
     });
     if (!quote) throw new CustomError('Quote not found', 404);
-    ok(res, quote);
+    ok(res, redactFields(crm.role, crm.isOwner, 'quote', quote as any));
   } catch (e) {
     next(e);
   }
