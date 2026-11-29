@@ -5,7 +5,7 @@ import { Chip } from '../../../components/primitives/Chip';
 const PAGE_SIZE = 25;
 
 export function TaskList({
-  tasks, onToggleTask, onTaskClick, onDeleteTask,
+  tasks, onToggleTask, onTaskClick, onDeleteTask, onBulkStatus,
 }: {
   tasks: any[];
   onToggleTask: (id: string, completed: boolean) => void;
@@ -15,12 +15,37 @@ export function TaskList({
    * rendered dead — a control that cannot work is worse than an absent one.
    */
   onDeleteTask?: (id: string) => void;
+  onBulkStatus?: (ids: string[], status: string) => void | Promise<void>;
 }) {
   // The CRM API returns unbounded task arrays. Rendering hundreds of rows on a
   // phone is the single biggest source of jank on the tasks screen.
   const [visible, setVisible] = useState(PAGE_SIZE);
+  const [selected, setSelected] = useState<string[]>([]);
   useEffect(() => setVisible(PAGE_SIZE), [tasks.length]);
   const shown = tasks.slice(0, visible);
+
+  const bulkBar = onBulkStatus && selected.length > 0 && (
+    <div className="mb-3 flex items-center gap-2 rounded-xl bg-[var(--warm-sand)]/40 p-2">
+      <span className="text-xs text-[var(--soft-stone)]">{selected.length} selected</span>
+      <select
+        aria-label="Set status for selected tasks"
+        defaultValue=""
+        onChange={async (e) => {
+          if (!e.target.value) return;
+          await onBulkStatus(selected, e.target.value);
+          setSelected([]);
+          e.target.value = '';
+        }}
+        className="min-h-[44px] rounded-lg border border-[var(--warm-sand)] bg-white px-2 text-sm touch-target"
+      >
+        <option value="">Set status…</option>
+        <option value="TODO">Todo</option>
+        <option value="IN_PROGRESS">In progress</option>
+        <option value="DONE">Done</option>
+      </select>
+      <button onClick={() => setSelected([])} className="min-h-[44px] px-2 text-xs text-[var(--soft-stone)]">Clear</button>
+    </div>
+  );
 
   const toggleButton = (task: any) => (
     <button
@@ -38,6 +63,7 @@ export function TaskList({
 
   return (
     <>
+      {bulkBar}
       {/* Phone: compact cards. A 6-column table is unreadable at 360px. */}
       <div className="space-y-3 md:hidden">
         {shown.map((task) => (
@@ -48,6 +74,16 @@ export function TaskList({
             onClick={() => onTaskClick(task.id)}
           >
             <div className="flex items-start gap-3 p-4">
+              {onBulkStatus && (
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${task.title}`}
+                  checked={selected.includes(task.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => setSelected((prev) => prev.includes(task.id) ? prev.filter((id) => id !== task.id) : [...prev, task.id])}
+                  className="mt-3"
+                />
+              )}
               <div onClick={(e) => e.stopPropagation()}>{toggleButton(task)}</div>
               <div className="flex-1 min-w-0">
                 <div className={`font-medium text-[var(--warm-ink)] ${task.completed ? 'line-through opacity-60' : ''}`}>
@@ -81,6 +117,7 @@ export function TaskList({
         <table className="mobile-table w-full text-left text-sm whitespace-nowrap">
           <thead>
             <tr className="border-b border-[var(--warm-sand)] text-[var(--soft-stone)]">
+              {onBulkStatus && <th className="px-4 py-3 w-12"><input type="checkbox" aria-label="Select all tasks" checked={selected.length === shown.length && shown.length > 0} onChange={(e) => setSelected(e.target.checked ? shown.map((t: any) => t.id) : [])} /></th>}
               <th className="px-4 py-3 font-medium w-12">Status</th>
               <th className="px-4 py-3 font-medium">Title</th>
               <th className="px-4 py-3 font-medium">Client / Deal</th>
@@ -93,6 +130,16 @@ export function TaskList({
           <tbody className="divide-y divide-[var(--warm-sand)]/50">
             {shown.map((task) => (
               <tr key={task.id} className="hover:bg-[var(--warm-sand)]/20 cursor-pointer" onClick={() => onTaskClick(task.id)}>
+                {onBulkStatus && (
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${task.title}`}
+                      checked={selected.includes(task.id)}
+                      onChange={() => setSelected((prev) => prev.includes(task.id) ? prev.filter((id) => id !== task.id) : [...prev, task.id])}
+                    />
+                  </td>
+                )}
                 <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                   {toggleButton(task)}
                 </td>

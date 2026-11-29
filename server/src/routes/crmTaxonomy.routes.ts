@@ -96,6 +96,33 @@ router.delete('/tags/:entityType/:entityId/:tagId', async (req: AuthRequest, res
   } catch (e) { next(e); }
 });
 
+/** Attach a tag to many clients at once. */
+router.post('/clients/bulk-tag', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    const tagId = String(req.body?.tagId || '');
+    if (ids.length === 0 || !tagId) throw new CustomError('ids and tagId are required', 400);
+    if (ids.length > 200) throw new CustomError('maximum 200 clients per bulk action', 400);
+    const tag = await prisma.tag.findFirst({ where: { id: tagId, ...scope(crm.businessId!) }, select: { id: true } });
+    if (!tag) throw new CustomError('Tag not found', 404);
+    const clients = await prisma.crmClient.findMany({
+      where: { id: { in: ids }, ...scope(crm.businessId!) },
+      select: { id: true },
+    });
+    await prisma.crmTagging.createMany({
+      data: clients.map((client) => ({
+        tagId,
+        entityType: 'client',
+        entityId: client.id,
+        businessId: crm.businessId,
+      })),
+      skipDuplicates: true,
+    });
+    res.json({ success: true, data: { tagged: clients.length } });
+  } catch (e) { next(e); }
+});
+
 // ── Segments (saved filter sets) ────────────────────────────────────────────
 
 router.get('/segments', async (req: AuthRequest, res: Response, next: NextFunction) => {

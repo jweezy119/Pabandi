@@ -96,6 +96,20 @@ export function ContactTasksPage() {
     }
   };
 
+  const handleBulkStatus = async (ids: string[], status: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/crm/tasks/bulk`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({ ids, status }),
+      });
+      if (!res.ok) throw new Error('Bulk update failed');
+      await loadData();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const handleToggleTask = async (id: string, currentCompleted: boolean) => {
     try {
       await fetch(`${API_BASE}/api/v1/crm/tasks/${id}?businessId=${businessId}`, {
@@ -225,6 +239,7 @@ export function ContactTasksPage() {
                 onToggleTask={handleToggleTask}
                 onTaskClick={openEditTask}
                 onDeleteTask={handleDeleteTask}
+                onBulkStatus={handleBulkStatus}
               />
             )}
             {view === 'BOARD' && <TaskBoard tasks={tasks} onTaskClick={openEditTask} />}

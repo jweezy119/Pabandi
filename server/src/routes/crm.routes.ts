@@ -10,7 +10,7 @@ import { logger } from '../utils/logger';
 import { checkAvailabilityWindow, assertNoConflict } from '../services/crm.service';
 import * as jobService from '../services/job.service';
 import { createInvoice } from '../services/invoice.service';
-import { CLIENT_STATUSES, DEAL_STAGES, STAGE_PROBABILITY } from '../domain/crm';
+import { CLIENT_STATUSES, DEAL_STAGES, STAGE_PROBABILITY, TASK_STATUSES } from '../domain/crm';
 import { parseCsv, csvCell } from '../utils/csv';
 import { emitCrmEvent } from '../services/crmAutomation.service';
 import { redactFields } from '../middleware/fieldAccess';
@@ -1106,6 +1106,26 @@ router.post('/deals', async (req: AuthRequest, res: Response, next: NextFunction
   }
 });
 
+// Bulk stage change for deals. Registered before /deals/:id so "bulk" is not an id.
+router.patch('/deals/bulk', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    const stage = String(req.body?.stage || '');
+    if (ids.length === 0 || !(DEAL_STAGES as readonly string[]).includes(stage)) {
+      throw new CustomError('ids and a valid stage are required', 400);
+    }
+    if (ids.length > 200) throw new CustomError('maximum 200 deals per bulk action', 400);
+    const result = await prisma.crmDeal.updateMany({
+      where: { id: { in: ids }, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+      data: { stage, closedAt: stage === 'WON' || stage === 'LOST' ? new Date() : null },
+    });
+    ok(res, { updated: result.count });
+  } catch (e) {
+    next(e);
+  }
+});
+
 router.get('/deals/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const crm = requireCrmContext(req);
@@ -1403,6 +1423,25 @@ router.post('/tasks', async (req: AuthRequest, res: Response, next: NextFunction
     });
     emitCrmEvent(businessId, 'task', 'created', task as unknown as Record<string, any>);
     ok(res, task);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.patch('/tasks/bulk', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    const status = String(req.body?.status || '');
+    if (ids.length === 0 || !(TASK_STATUSES as readonly string[]).includes(status)) {
+      throw new CustomError('ids and a valid status are required', 400);
+    }
+    if (ids.length > 200) throw new CustomError('maximum 200 tasks per bulk action', 400);
+    const result = await prisma.crmTask.updateMany({
+      where: { id: { in: ids }, OR: [{ businessId: crm.businessId }, { serviceBusinessId: crm.businessId }] },
+      data: { status },
+    });
+    ok(res, { updated: result.count });
   } catch (e) {
     next(e);
   }
