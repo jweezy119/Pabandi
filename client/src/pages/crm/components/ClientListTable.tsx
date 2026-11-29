@@ -23,6 +23,8 @@ export interface ClientListTableProps {
   onPreview?: (client: ClientListTableRow) => void;
   /** Inline auto-save for row fields. Omitted means read-only cells. */
   onInlineUpdate?: (client: ClientListTableRow, patch: Record<string, unknown>) => Promise<void> | void;
+  /** Custom fields flagged showInList are rendered as extra columns. */
+  customFields?: Array<{ id: string; name: string; label?: string; showInList?: boolean }>;
   /** Takes the id, not the row: the confirm dialog is keyed by id. */
   onDelete?: (id: string) => void;
   onBulkDelete?: (ids: string[]) => void | Promise<void>;
@@ -47,7 +49,7 @@ export interface ClientListTableProps {
 }
 
 export default function ClientListTable({
-  clients, onEdit, onPreview, onInlineUpdate, onDelete, onBulkDelete, onBulkStatus, query, pagination, onQueryChange,
+  clients, onEdit, onPreview, onInlineUpdate, onDelete, onBulkDelete, onBulkStatus, customFields = [], query, pagination, onQueryChange,
 }: ClientListTableProps) {
   const serverDriven = Boolean(onQueryChange);
   const [search, setSearch] = useState('');
@@ -61,6 +63,7 @@ export default function ClientListTable({
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const itemsPerPage = 10;
+  const listCustomFields = customFields.filter((field) => field.showInList);
 
   /**
    * Sorting asks the server for the column's order rather than reordering the page.
@@ -233,6 +236,9 @@ export default function ClientListTable({
               </th>
               {columns.includes('name') && <th className="p-4 text-sm font-semibold text-[var(--warm-ink)] cursor-pointer" onClick={() => toggleSort('name')}>Name {sortCol === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</th>}
               {columns.includes('company') && <th className="p-4 text-sm font-semibold text-[var(--warm-ink)] cursor-pointer" onClick={() => toggleSort('company')}>Company {sortCol === 'company' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</th>}
+              {listCustomFields.map((field) => (
+                <th key={field.id} className="p-4 text-sm font-semibold text-[var(--warm-ink)]">{field.label || field.name}</th>
+              ))}
               {columns.includes('contact') && <th className="p-4 text-sm font-semibold text-[var(--warm-ink)] cursor-pointer" onClick={() => toggleSort('contact')}>Contact {sortCol === 'contact' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</th>}
               {columns.includes('status') && <th className="p-4 text-sm font-semibold text-[var(--warm-ink)]">Status</th>}
               {columns.includes('ltv') && <th className="p-4 text-sm font-semibold text-[var(--warm-ink)] text-right cursor-pointer" onClick={() => toggleSort('ltv')}>LTV {sortCol === 'ltv' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</th>}
@@ -262,6 +268,11 @@ export default function ClientListTable({
                   </td>
                 )}
                 {columns.includes('company') && <td className="p-4 text-[var(--soft-stone)] text-sm">{client.company || '—'}</td>}
+                {listCustomFields.map((field) => (
+                  <td key={field.id} className="p-4 text-sm text-[var(--warm-ink)]">
+                    {String((client as any).customData?.[field.name] ?? '—')}
+                  </td>
+                ))}
                 {columns.includes('contact') && (
                   <td className="p-4 text-[var(--soft-stone)] text-sm">
                     <div>{client.email || '—'}</div>

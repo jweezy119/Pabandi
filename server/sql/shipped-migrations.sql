@@ -614,3 +614,42 @@ CREATE TABLE IF NOT EXISTS "AgentPassport" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "AgentPassport_passportId_key" ON "AgentPassport"("passportId");
 CREATE INDEX IF NOT EXISTS "AgentPassport_agentId_idx" ON "AgentPassport"("agentId");
+
+ALTER TABLE "crm_clients" ADD COLUMN IF NOT EXISTS "companyId" TEXT;
+
+CREATE TABLE IF NOT EXISTS "Tag" (
+  "id" TEXT NOT NULL,
+  "businessId" TEXT,
+  "serviceBusinessId" TEXT,
+  "name" TEXT NOT NULL,
+  "color" TEXT NOT NULL DEFAULT '#C97B5A',
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "Tag_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "Tag_serviceBusinessId_name_key" ON "Tag"("serviceBusinessId", "name");
+
+CREATE TABLE IF NOT EXISTS "CrmTagging" (
+  "id" TEXT NOT NULL,
+  "tagId" TEXT NOT NULL,
+  "entityType" TEXT NOT NULL,
+  "entityId" TEXT NOT NULL,
+  "businessId" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "CrmTagging_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "CrmTagging_tagId_entityType_entityId_key" ON "CrmTagging"("tagId", "entityType", "entityId");
+CREATE INDEX IF NOT EXISTS "CrmTagging_entityType_entityId_idx" ON "CrmTagging"("entityType", "entityId");
+
+CREATE TABLE IF NOT EXISTS "Segment" (
+  "id" TEXT NOT NULL,
+  "businessId" TEXT,
+  "serviceBusinessId" TEXT,
+  "userId" TEXT,
+  "objectType" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "filters" JSONB,
+  "isShared" BOOLEAN NOT NULL DEFAULT false,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "Segment_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "Segment_serviceBusinessId_objectType_idx" ON "Segment"("serviceBusinessId", "objectType");
