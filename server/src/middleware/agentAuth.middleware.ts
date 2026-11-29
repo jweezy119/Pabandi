@@ -39,7 +39,10 @@ async function resolveAgentKey(req: Request) {
   await touchAgentKey(key.id);
   const owner = await prisma.user.findUnique({
     where: { id: key.ownerUserId },
-    select: { id: true, email: true, role: true, firstName: true, lastName: true, phone: true },
+    select: {
+      id: true, email: true, role: true, firstName: true, lastName: true, phone: true,
+      business: { select: { id: true } },
+    },
   });
 
   if (!owner) throw new CustomError('Agent key owner not found', 401);
@@ -51,6 +54,7 @@ async function resolveAgentKey(req: Request) {
     firstName: owner.firstName,
     lastName: owner.lastName,
     phone: owner.phone ?? undefined,
+    businessId: owner.business?.id,
     agentKeyId: key.id,
     agentId: key.agentId ?? undefined,
     scopes: key.scopes,

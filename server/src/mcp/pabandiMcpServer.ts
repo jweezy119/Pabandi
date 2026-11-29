@@ -264,6 +264,122 @@ export const TOOLS: McpTool[] = [
       required: ['bookingId'],
     },
   },
+  {
+    name: 'pabandi_agent_context',
+    description: 'Return this agent key\'s identity, resolved business tenant, scopes and remaining spend budget. Call first before CRM tools.',
+    requiresAuth: true,
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'pabandi_crm_search',
+    description: 'Unified CRM search across clients, deals, tasks and quotes. Tenant is resolved from the API key.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { q: { type: 'string', minLength: 2 } },
+      required: ['q'],
+    },
+  },
+  {
+    name: 'pabandi_crm_get_client',
+    description: 'Full 360-degree client record: deals, invoices, activities and channel history.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { clientId: { type: 'string' } },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'pabandi_crm_upsert_client',
+    description: 'Create or update a CRM client by email or phone inside the key\'s tenant. Never accepts a tenant id.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' },
+        status: { type: 'string', enum: ['ACTIVE', 'AT_RISK', 'VIP', 'INACTIVE'] },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'pabandi_crm_upsert_deal',
+    description: 'Create a CRM deal with validated stage, value and probability.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' }, value: { type: 'number' }, stage: { type: 'string' },
+        clientId: { type: 'string' }, expectedCloseDate: { type: 'string' }, notes: { type: 'string' },
+      },
+      required: ['title', 'value'],
+    },
+  },
+  {
+    name: 'pabandi_crm_add_task',
+    description: 'Create a follow-up task linked to a client or deal, with due date and priority.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' }, description: { type: 'string' }, dueDate: { type: 'string' },
+        priority: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'] },
+        status: { type: 'string', enum: ['TODO', 'IN_PROGRESS', 'DONE'] },
+        clientId: { type: 'string' }, dealId: { type: 'string' }, assignedTo: { type: 'string' },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'pabandi_crm_log_activity',
+    description: 'Log a note, call, email or meeting against a client or deal.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['NOTE', 'CALL', 'EMAIL', 'MEETING'] },
+        description: { type: 'string' }, clientId: { type: 'string' }, dealId: { type: 'string' },
+      },
+      required: ['description'],
+    },
+  },
+  {
+    name: 'pabandi_crm_create_quote',
+    description: 'Create a milestone quote with a public estimate link. Capped at $25,000 per call.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' }, totalAmount: { type: 'number' }, clientId: { type: 'string' },
+        depositPercentage: { type: 'number' }, currency: { type: 'string' },
+        milestones: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['title', 'totalAmount'],
+    },
+  },
+  {
+    name: 'pabandi_crm_report',
+    description: 'Read tenant-scoped CRM aggregates: pipeline, revenue or activity.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['pipeline', 'revenue', 'activity'] },
+        startDate: { type: 'string' }, endDate: { type: 'string' },
+      },
+      required: ['kind'],
+    },
+  },
+  {
+    name: 'pabandi_agent_audit',
+    description: 'Read this agent key\'s own action audit log to reconcile spend and refusals.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'number', maximum: 100 } },
+    },
+  },
 ];
 
 export function initializeResult(clientProtocolVersion?: string) {
@@ -295,7 +411,43 @@ const KEY_REQUIRED_TOOLS = new Set([
   'pabandi_refund_booking',
   'pabandi_request_payout',
   'pabandi_book_auto_repair',
+  'pabandi_crm_upsert_client',
+  'pabandi_crm_upsert_deal',
+  'pabandi_crm_add_task',
+  'pabandi_crm_log_activity',
+  'pabandi_crm_create_quote',
 ]);
+
+/** Per-key MCP budgets. /mcp has no Express rate limiter, so enforce here. */
+const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
+  pabandi_crm_search: { max: 60, windowMs: 60_000 },
+  pabandi_crm_get_client: { max: 60, windowMs: 60_000 },
+  pabandi_crm_upsert_client: { max: 10, windowMs: 60_000 },
+  pabandi_crm_upsert_deal: { max: 10, windowMs: 60_000 },
+  pabandi_crm_add_task: { max: 20, windowMs: 60_000 },
+  pabandi_crm_log_activity: { max: 10, windowMs: 60_000 },
+  pabandi_crm_create_quote: { max: 5, windowMs: 60_000 },
+  pabandi_crm_report: { max: 30, windowMs: 60_000 },
+  pabandi_agent_audit: { max: 30, windowMs: 60_000 },
+  pabandi_ai_classify: { max: 10, windowMs: 60_000 },
+  pabandi_ai_concierge: { max: 10, windowMs: 60_000 },
+};
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function allowToolCall(keyId: string, toolName: string): boolean {
+  const limit = TOOL_RATE_LIMITS[toolName];
+  if (!limit) return true;
+  const bucketKey = `${keyId}:${toolName}`;
+  const now = Date.now();
+  const bucket = rateBuckets.get(bucketKey);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(bucketKey, { count: 1, resetAt: now + limit.windowMs });
+    return true;
+  }
+  if (bucket.count >= limit.max) return false;
+  bucket.count += 1;
+  return true;
+}
 
 export async function callTool(name: string, args: Record<string, unknown>, user?: AgentToolUser) {
   const tool = TOOLS.find((t) => t.name === name);
@@ -312,6 +464,12 @@ export async function callTool(name: string, args: Record<string, unknown>, user
   if (KEY_REQUIRED_TOOLS.has(name) && !user?.agentKeyId) {
     return {
       content: [{ type: 'text', text: JSON.stringify({ error: 'An agent API key is required for this tool.' }) }],
+      isError: true,
+    };
+  }
+  if (user?.agentKeyId && !allowToolCall(user.agentKeyId, name)) {
+    return {
+      content: [{ type: 'text', text: JSON.stringify({ error: `Rate limit exceeded for ${name}` }) }],
       isError: true,
     };
   }

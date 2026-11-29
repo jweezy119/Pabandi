@@ -10,6 +10,7 @@ import { agentTools } from '../services/agentTools.service';
 import { createAgentKey, listAgentKeys, revokeAgentKey } from '../services/agentKeys.service';
 import { getPaidProofByPublicId, listPaidProofsForWorker } from '../services/paidProof.service';
 import { webacyRiskService } from '../services/webacyRisk.service';
+import { agentCrmTools } from '../services/agentCrmTools.service';
 
 const router = Router();
 
@@ -204,6 +205,92 @@ router.get('/paid/:publicId', optionalAgentAuth, async (req: AuthRequest, res: R
 router.get('/workers/me/paid', authenticateAgent, requireScopes('proof'), async (req: AuthRequest, res: Response) => {
   try {
     res.json({ success: true, data: await listPaidProofsForWorker(req.user!.id) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+// ── Tenant-safe CRM agent surface ──────────────────────────────────────────
+// All routes resolve the business from the key owner; never trust a businessId
+// supplied by the agent.
+
+router.get('/context', authenticateAgent, requireAgentKey, (req: AuthRequest, res: Response) => {
+  res.json({ success: true, data: agentCrmTools.context(req.user as any) });
+});
+
+router.get('/crm/search', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await agentCrmTools.search(req.user as any, String(req.query.q || '')) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/crm/clients/:id', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const client = await agentCrmTools.getClient(req.user as any, req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Client not found' });
+    res.json({ success: true, data: client });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/crm/clients', authenticateAgent, requireAgentKey, requireScopes('crm_write'), optionalAgentHmac, requireIdempotency, async (req: AuthRequest, res: Response) => {
+  try {
+    res.status(201).json({ success: true, data: await agentCrmTools.upsertClient(req.user as any, req.body || {}) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/crm/deals', authenticateAgent, requireAgentKey, requireScopes('crm_write'), optionalAgentHmac, requireIdempotency, async (req: AuthRequest, res: Response) => {
+  try {
+    res.status(201).json({ success: true, data: await agentCrmTools.upsertDeal(req.user as any, req.body || {}) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/crm/tasks', authenticateAgent, requireAgentKey, requireScopes('crm_write'), optionalAgentHmac, requireIdempotency, async (req: AuthRequest, res: Response) => {
+  try {
+    res.status(201).json({ success: true, data: await agentCrmTools.addTask(req.user as any, req.body || {}) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/crm/activities', authenticateAgent, requireAgentKey, requireScopes('crm_write'), optionalAgentHmac, requireIdempotency, async (req: AuthRequest, res: Response) => {
+  try {
+    res.status(201).json({ success: true, data: await agentCrmTools.logActivity(req.user as any, req.body || {}) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/crm/quotes', authenticateAgent, requireAgentKey, requireScopes('crm_write'), optionalAgentHmac, requireIdempotency, async (req: AuthRequest, res: Response) => {
+  try {
+    res.status(201).json({ success: true, data: await agentCrmTools.createQuote(req.user as any, req.body || {}) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/crm/reports/:kind', authenticateAgent, requireAgentKey, requireScopes('reports'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await agentCrmTools.report(
+      req.user as any, req.params.kind,
+      req.query.startDate ? String(req.query.startDate) : undefined,
+      req.query.endDate ? String(req.query.endDate) : undefined,
+    ) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/audit', authenticateAgent, requireAgentKey, requireScopes('audit'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await agentCrmTools.audit(req.user as any, Number(req.query.limit || 50)) });
   } catch (error: any) {
     res.status(400).json({ success: false, error: error.message });
   }

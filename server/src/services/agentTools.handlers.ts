@@ -2,6 +2,7 @@ import { AgentToolUser, agentTools } from './agentTools.service';
 import { getPaidProofByPublicId, listPaidProofsForWorker } from './paidProof.service';
 import { webacyRiskService } from './webacyRisk.service';
 import { autoRepairService } from './autoRepair.service';
+import { agentCrmTools } from './agentCrmTools.service';
 import { aiProviderStatus } from './ai/aiProvider.router';
 import { aiNlpService } from './ai.nlp.service';
 import { runConcierge } from './concierge.service';
@@ -110,4 +111,19 @@ export const agentToolHandlers: Record<string, Handler> = {
       take: 5,
     });
   },
+  pabandi_agent_context: async (_args, user) => agentCrmTools.context(user as any),
+  pabandi_crm_search: async (args, user) => agentCrmTools.search(user as any, String(args.q || '')),
+  pabandi_crm_get_client: async (args, user) => agentCrmTools.getClient(user as any, String(args.clientId || '')),
+  pabandi_crm_upsert_client: async (args, user) => agentCrmTools.upsertClient(user as any, args),
+  pabandi_crm_upsert_deal: async (args, user) => agentCrmTools.upsertDeal(user as any, args),
+  pabandi_crm_add_task: async (args, user) => agentCrmTools.addTask(user as any, args),
+  pabandi_crm_log_activity: async (args, user) => agentCrmTools.logActivity(user as any, args),
+  pabandi_crm_create_quote: async (args, user) => agentCrmTools.createQuote(user as any, args),
+  pabandi_crm_report: async (args, user) => agentCrmTools.report(
+    user as any,
+    String(args.kind || ''),
+    args.startDate ? String(args.startDate) : undefined,
+    args.endDate ? String(args.endDate) : undefined,
+  ),
+  pabandi_agent_audit: async (args, user) => agentCrmTools.audit(user as any, Number(args.limit || 50)),
 };

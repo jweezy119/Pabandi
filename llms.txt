@@ -69,6 +69,16 @@ curl -X POST https://pabandi.onrender.com/mcp \
 | `pabandi_ai_classify` | Classify a customer message into intent, language and confidence using the internal NLP model chain (with deterministic fallback). | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_ai_concierge` | Natural-language business discovery: returns a ranked proposal with trust/escrow framing and alternatives. Read-only — it never books or moves funds. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_get_booking_risk` | Read the latest learned risk assessment (score, band, policy, factors) for a booking. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_agent_context` | Return this agent key's identity, resolved business tenant, scopes and remaining spend budget. Call first before CRM tools. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_search` | Unified CRM search across clients, deals, tasks and quotes. Tenant is resolved from the API key. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_get_client` | Full 360-degree client record: deals, invoices, activities and channel history. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_upsert_client` | Create or update a CRM client by email or phone inside the key's tenant. Never accepts a tenant id. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_upsert_deal` | Create a CRM deal with validated stage, value and probability. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_add_task` | Create a follow-up task linked to a client or deal, with due date and priority. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_log_activity` | Log a note, call, email or meeting against a client or deal. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_create_quote` | Create a milestone quote with a public estimate link. Capped at $25,000 per call. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_report` | Read tenant-scoped CRM aggregates: pipeline, revenue or activity. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_agent_audit` | Read this agent key's own action audit log to reconcile spend and refusals. | agent key / user | `POST /mcp` (tools/call) |
 <!-- END GENERATED TOOLS -->
 
 ## Agent REST API
