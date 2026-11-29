@@ -34,6 +34,7 @@
     "generate:manifests:check": "tsx scripts/generate-agent-manifests.ts --check",
     "submit:registries": "tsx scripts/submit-mcp-registries.ts",
     "test": "vitest run",
+    "test:integration": "bash scripts/run-integration-tests.sh",
     "test:watch": "vitest",
     "sync:agent-docs": "tsx scripts/sync-agent-docs.ts",
     "compile:strict": "prisma generate && tsc && node scripts/build-assets.js",
