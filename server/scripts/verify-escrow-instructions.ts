@@ -132,7 +132,13 @@ async function main() {
     const connection = new Connection(rpc, 'confirmed');
     try {
       const info = await connection.getAccountInfo(PROGRAM_ID);
-      check(`program deployed on ${rpc}`, Boolean(info), PROGRAM_ID.toBase58());
+      check(
+        `program deployed on ${rpc}`,
+        Boolean(info),
+        info
+          ? PROGRAM_ID.toBase58()
+          : `${PROGRAM_ID.toBase58()} not found — deploy contracts/solana/pabandi_escrow to this cluster or set SOLANA_ESCROW_PROGRAM_ID to the deployed program`,
+      );
     } catch (error) {
       check(`program probe on ${rpc}`, false, error instanceof Error ? error.message : String(error));
     }
