@@ -1,6 +1,12 @@
 import { PublicKey, SystemProgram, TransactionInstruction } from '@solana/web3.js';
+import IDL from '../utils/pabandi_escrow.json';
 
-const ESCROW_PROGRAM_ID = new PublicKey('6ebgdhyUV7zEHqRmpnaPguWQPYJu9Vq4dpFs79VduTjG');
+// One program id for the client, server and Rust program. The old client-only
+// id never matched the deployed escrow program, so its instructions could not
+// possibly be accepted on-chain.
+const ESCROW_PROGRAM_ID = new PublicKey(
+  (import.meta.env.VITE_SOLANA_ESCROW_PROGRAM_ID as string | undefined) || (IDL as any).address,
+);
 const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 
 interface InitializeEscrowAccounts {
@@ -8,6 +14,7 @@ interface InitializeEscrowAccounts {
   business: PublicKey;
   mint: PublicKey;
   customerTokenAccount: PublicKey;
+  protocolConfig: PublicKey;
   escrowState: PublicKey;
   vaultTokenAccount: PublicKey;
   oracle: PublicKey;
@@ -62,15 +69,20 @@ export async function buildInitializeEscrowInstruction(
       key(accounts.business, false, false),
       key(accounts.mint, false, false),
       key(accounts.customerTokenAccount, false, true),
+      key(accounts.protocolConfig, false, false),
       key(accounts.escrowState, false, true),
       key(accounts.vaultTokenAccount, false, true),
-      key(accounts.oracle, true, true),
+      key(accounts.oracle, true, false),
       key(SystemProgram.programId, false, false),
       key(TOKEN_PROGRAM_ID, false, false),
       key(new PublicKey('SysvarRent111111111111111111111111111111111'), false, false),
     ],
     data,
   });
+}
+
+export function deriveProtocolConfigPDA(): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from('protocol_config')], ESCROW_PROGRAM_ID)[0];
 }
 
 export function deriveBusinessPubkey(businessId: string): PublicKey {

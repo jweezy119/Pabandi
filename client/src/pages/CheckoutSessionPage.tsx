@@ -11,6 +11,7 @@ import { getAssociatedTokenAddress } from '../lib/solanaToken';
 import {
   buildInitializeEscrowInstruction,
   deriveBusinessPubkey,
+  deriveProtocolConfigPDA,
   ESCROW_PROGRAM_ID,
 } from '../lib/escrowInstruction';
 
@@ -130,6 +131,7 @@ export const CheckoutSessionPage = () => {
           business: deriveBusinessPubkey(session.business.id),
           mint: mintPubkey,
           customerTokenAccount,
+          protocolConfig: deriveProtocolConfigPDA(),
           escrowState: escrowStatePDA,
           vaultTokenAccount: vaultTokenPDA,
           oracle: oraclePubkey,
