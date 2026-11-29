@@ -1727,6 +1727,28 @@ model CrmWebhookDelivery {
   @@map("CrmWebhookDelivery")
 }
 
+/// OAuth2 tokens for provider-backed mail/calendar sync. Tokens are encrypted
+/// with ENCRYPTION_KEY and never returned by the API.
+model CrmOAuthAccount {
+  id           String    @id @default(cuid())
+  businessId   String
+  provider     String
+  email        String?
+  accessToken  String
+  refreshToken String?
+  expiresAt    DateTime?
+  scope        String?
+  enabled      Boolean   @default(true)
+  lastSyncAt   DateTime?
+  lastError    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([businessId, provider])
+  @@index([provider])
+  @@map("CrmOAuthAccount")
+}
+
 /// A reusable object blueprint. Built-ins have businessId = null; owners can
 /// publish their own setup for other businesses to use in one tap.
 model CrmBlueprintTemplate {

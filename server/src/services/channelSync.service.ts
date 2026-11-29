@@ -3,6 +3,7 @@ import { createDAVClient } from 'tsdav';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { decrypt } from '../utils/encryption';
+import { syncAllOAuthAccounts } from './oauthAccount.service';
 
 /**
  * Provider-backed sync for the CRM channel layer.
@@ -180,4 +181,5 @@ export async function syncAllChannels(): Promise<void> {
   ]);
   for (const account of mail) await syncMailAccount(account.id);
   for (const account of calendars) await syncCalendarAccount(account.id);
+  await syncAllOAuthAccounts();
 }
