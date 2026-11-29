@@ -131,6 +131,7 @@ const domainRoutes: [string, string][] = [
   ['/crm', './crm.routes'],
   // Guided metadata builder: custom objects, fields, records and the game layer.
   ['/crm/builder', './crmBuilder.routes'],
+  ['/crm/taxonomy', './crmTaxonomy.routes'],
   // Team and API-key pages previously called endpoints that were never mounted.
   ['/team', './team.routes'],
   ['/api-keys', './apiKeys.routes'],

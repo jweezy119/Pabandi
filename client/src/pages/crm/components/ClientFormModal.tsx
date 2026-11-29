@@ -19,6 +19,7 @@ interface ClientForm {
   email: string;
   phone: string;
   company: string;
+  companyId: string;
   notes: string;
   status: string;
   customData: Record<string, unknown>;
@@ -36,6 +37,7 @@ interface ClientFormModalProps {
   onClose: () => void;
   onSave: (form: ClientForm) => void;
   customFields?: CustomField[];
+  companies?: Array<{ id: string; name: string }>;
 }
 
 /**
@@ -59,9 +61,9 @@ const STATUS_OPTIONS = CLIENT_STATUSES.map((value) => ({
     : '💤',
 }));
 
-export default function ClientFormModal({ client, onClose, onSave, customFields, error }: ClientFormModalProps) {
+export default function ClientFormModal({ client, onClose, onSave, customFields, companies = [], error }: ClientFormModalProps) {
   const [form, setForm] = useState<ClientForm>(client || {
-    id: '', name: '', email: '', phone: '', company: '', notes: '', status: 'ACTIVE', customData: {}
+    id: '', name: '', email: '', phone: '', company: '', companyId: '', notes: '', status: 'ACTIVE', customData: {}
   });
 
   /**
@@ -148,8 +150,24 @@ export default function ClientFormModal({ client, onClose, onSave, customFields,
         label="Company"
         value={form.company}
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleChange('company', e.target.value)}
-        hint="Only if they have one."
+        hint="Free text label for invoices and documents."
       />
+
+      {companies.length > 0 && (
+        <div className="space-y-1">
+          <label className="text-xs font-bold text-[var(--warm-ink)]">Link to a company record</label>
+          <select
+            value={form.companyId || ''}
+            onChange={(e) => handleChange('companyId', e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border border-[var(--warm-sand)] bg-white px-3 text-sm"
+          >
+            <option value="">Not linked</option>
+            {companies.map((company) => (
+              <option key={company.id} value={company.id}>{company.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <ClaySelect
         label="Status"

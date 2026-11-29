@@ -996,6 +996,7 @@ model CrmClient {
   phone             String?
   address           String?
   company           String?
+  companyId         String?
   notes             String?
   status            String    @default("ACTIVE")
   stage             String?   @default("LEAD")
@@ -1016,6 +1017,7 @@ model CrmClient {
   customData        Json?
 
   passport TrustPassport? @relation(fields: [passportId], references: [id])
+  companyRecord CrmCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   business Business?      @relation(fields: [businessId], references: [id])
   bookings Booking[]
   invoices Invoice[]
@@ -1920,10 +1922,57 @@ model CrmCompany {
   customData        Json?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
+  clients           CrmClient[]
 
   @@index([serviceBusinessId])
   @@index([name])
   @@map("CrmCompany")
+}
+
+/// Owner-defined labels that can be attached to any CRM entity.
+model Tag {
+  id                String       @id @default(cuid())
+  businessId        String?
+  serviceBusinessId String?
+  name              String
+  color             String       @default("#C97B5A")
+  createdAt         DateTime     @default(now())
+  taggings          CrmTagging[]
+
+  @@unique([serviceBusinessId, name])
+  @@index([serviceBusinessId])
+  @@map("Tag")
+}
+
+/// Join table between a Tag and a CRM record.
+model CrmTagging {
+  id         String   @id @default(cuid())
+  tagId      String
+  entityType String
+  entityId   String
+  businessId String?
+  createdAt  DateTime @default(now())
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([tagId, entityType, entityId])
+  @@index([entityType, entityId])
+  @@map("CrmTagging")
+}
+
+/// A saved filter set for a CRM object list — the "smart list" primitive.
+model Segment {
+  id                String   @id @default(cuid())
+  businessId        String?
+  serviceBusinessId String?
+  userId            String?
+  objectType        String
+  name              String
+  filters           Json?
+  isShared          Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  @@index([serviceBusinessId, objectType])
+  @@map("Segment")
 }
 
 /// Rich notes attached to a client or deal. Activities are events; notes are

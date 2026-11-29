@@ -40,6 +40,7 @@ export default function ContactClientsPage() {
   const [selectedClient, setSelectedClient] = useState<any>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
   const [customFields, setCustomFields] = useState<any[]>([]);
+  const [companies, setCompanies] = useState<Array<{ id: string; name: string }>>([]);
   const [showImportModal, setShowImportModal] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   // A failed delete used to be logged to the console and the dialog closed
@@ -61,6 +62,14 @@ export default function ContactClientsPage() {
         // Settings writes capitalized entity keys; older settings used lowercase.
         const fields = settings?.customFields?.Client ?? settings?.customFields?.client;
         if (Array.isArray(fields)) setCustomFields(fields);
+      }
+      try {
+        const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/companies`, {
+          headers: { Authorization: `Bearer ${getAuthToken()}` },
+        });
+        if (res.ok) setCompanies((await res.json()).data || []);
+      } catch {
+        // Company picker is optional; the free-text company field still works.
       }
     } catch (err) {
       console.error('Failed to fetch settings:', err);
@@ -302,6 +311,7 @@ export default function ContactClientsPage() {
             onDelete={(id: string) => { setDeleteError(null); setShowDeleteConfirm(id); }}
             onBulkDelete={handleBulkDeleteClients}
             onBulkStatus={handleBulkStatusClients}
+            customFields={customFields}
             onPreview={(client) => setPreviewId(client.id)}
             onInlineUpdate={handleInlineUpdate}
             query={listQuery}
@@ -321,6 +331,7 @@ export default function ContactClientsPage() {
             onClose={() => { setSaveError(null); setShowFormModal(false); }} 
             onSave={handleSaveClient} 
             customFields={customFields}
+            companies={companies}
             error={saveError}
           />
         </Modal>

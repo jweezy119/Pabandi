@@ -182,6 +182,22 @@ describe('CRM inline editing, preview and API docs', () => {
     }
   });
 
+  it('supports company links, tags, segments and showInList columns', () => {
+    const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
+    for (const model of ['Tag', 'CrmTagging', 'Segment']) expect(schema).toContain(`model ${model}`);
+    expect(schema).toMatch(/companyId\s+String\?/);
+    const index = src('routes/index.ts');
+    expect(index).toMatch(/crm\/taxonomy/);
+    const routes = src('routes/crm.routes.ts');
+    expect(routes).toMatch(/query\.tagId/);
+    expect(routes).toMatch(/query\.segmentId/);
+    const table = readFileSync(
+      resolve(__dirname, '../../client/src/pages/crm/components/ClientListTable.tsx'),
+      'utf8',
+    );
+    expect(table).toMatch(/showInList/);
+  });
+
   it('persists trust events and serves real attestations instead of stubs', () => {
     const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
     for (const model of ['TrustEvent', 'TrustAttestation', 'PassportCredential', 'WalletScreening', 'AgentPassport']) {

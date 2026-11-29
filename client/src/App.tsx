@@ -113,6 +113,7 @@ const CrmBuilderPage = lazy(() => import('./pages/crm/CrmBuilderPage').then((m) 
 const CustomObjectPage = lazy(() => import('./pages/crm/CustomObjectPage').then((m) => ({ default: m.CustomObjectPage })));
 const ChannelsSettingsPage = lazy(() => import('./pages/crm/settings/ChannelsSettingsPage').then((m) => ({ default: m.ChannelsSettingsPage })));
 const PublicQuotePage = lazy(() => import('./pages/public/PublicQuotePage').then((m) => ({ default: m.PublicQuotePage })));
+const TaxonomySettingsPage = lazy(() => import('./pages/crm/settings/TaxonomySettingsPage').then((m) => ({ default: m.TaxonomySettingsPage })));
 const ContactClientDetailPage = lazy(() => import('./pages/contact/ContactClientDetailPage'));
 const ContactDealsPage = lazy(() => import('./pages/contact/ContactDealsPage'));
 const ContactArbitrationPage = lazy(() => import('./pages/contact/ContactArbitrationPage'));
@@ -376,6 +377,7 @@ function AnimatedAppRoutes() {
           <Route path="contact/settings/api-keys" element={<ApiKeysPage />} />
           <Route path="contact/settings/automations" element={<BusinessGuard><AutomationPage /></BusinessGuard>} />
           <Route path="contact/settings/channels" element={<BusinessGuard><ChannelsSettingsPage /></BusinessGuard>} />
+          <Route path="contact/settings/tags" element={<BusinessGuard><TaxonomySettingsPage /></BusinessGuard>} />
           <Route path="contact/settings/webhooks" element={<WebhooksPage />} />
           {/* Was unguarded, so a personal-mode user could reach it by typing the URL
               while every other ContactOS route showed the mode gate. It enrolls a

@@ -138,6 +138,9 @@ router.get('/clients', async (req: AuthRequest, res: Response, next: NextFunctio
     const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25)));
     const search = String(req.query.search ?? '').trim();
     const status = req.query.status ? String(req.query.status) : undefined;
+    const tagId = req.query.tagId ? String(req.query.tagId) : undefined;
+    const companyFilter = req.query.companyId ? String(req.query.companyId) : undefined;
+    const segmentId = req.query.segmentId ? String(req.query.segmentId) : undefined;
     const sortBy = String(req.query.sortBy ?? 'createdAt');
     const sortOrder = req.query.sortOrder === 'asc' ? 'asc' : 'desc';
 
@@ -156,6 +159,38 @@ router.get('/clients', async (req: AuthRequest, res: Response, next: NextFunctio
           ],
         },
       ];
+    }
+
+    if (companyFilter) where.companyId = companyFilter;
+    if (tagId) {
+      const tagged = await prisma.crmTagging.findMany({
+        where: { tagId, entityType: 'client', OR: [{ businessId }, { businessId: null }] },
+        select: { entityId: true },
+      });
+      where.id = { in: tagged.map((t) => t.entityId) };
+    }
+    if (segmentId) {
+      const segment = await prisma.segment.findFirst({
+        where: {
+          id: segmentId,
+          objectType: 'client',
+          OR: [{ serviceBusinessId: businessId }, { userId: req.user!.id }, { isShared: true }],
+        },
+        select: { filters: true },
+      });
+      if (!segment) throw new CustomError('Segment not found', 404);
+      const filters = (segment.filters || {}) as Record<string, any>;
+      if (filters.status) where.status = String(filters.status);
+      if (filters.companyId) where.companyId = String(filters.companyId);
+      if (filters.stage) where.stage = String(filters.stage);
+      if (filters.search) {
+        where.AND = [...(where.AND || []), {
+          OR: [
+            { name: { contains: String(filters.search), mode: 'insensitive' } },
+            { email: { contains: String(filters.search), mode: 'insensitive' } },
+          ],
+        }];
+      }
     }
 
     const sortColumn = ['name', 'company', 'createdAt', 'totalSpent', 'status', 'lastJobAt'].includes(sortBy)
@@ -182,7 +217,7 @@ router.post('/clients', async (req: AuthRequest, res: Response, next: NextFuncti
   try {
     const crm = requireCrmContext(req);
     const businessId = crm.businessId!;
-    const { name, email, phone, address, company, notes, status, customData } = req.body ?? {};
+    const { name, email, phone, address, company, companyId, notes, status, customData } = req.body ?? {};
     if (!name || !String(name).trim()) throw new CustomError('name is required', 400);
 
     const client = await prisma.crmClient.create({
@@ -194,6 +229,7 @@ router.post('/clients', async (req: AuthRequest, res: Response, next: NextFuncti
         phone: phone ? String(phone) : '',
         address: address ? String(address) : '',
         company: company ? String(company) : null,
+        companyId: companyId ? String(companyId) : null,
         notes: notes ? String(notes) : null,
         status: status ? String(status) : 'ACTIVE',
         ...(customData && typeof customData === 'object' ? { customData: customData as any } : {}),
@@ -259,12 +295,13 @@ router.put('/clients/:id', async (req: AuthRequest, res: Response, next: NextFun
     if (!existing) throw new CustomError('Client not found', 404);
 
     const patch: any = {};
-    const { name, email, phone, address, company, notes, status, customData } = req.body ?? {};
+    const { name, email, phone, address, company, companyId, notes, status, customData } = req.body ?? {};
     if (name !== undefined) patch.name = String(name).trim();
     if (email !== undefined) patch.email = email ? String(email).trim().toLowerCase() : '';
     if (phone !== undefined) patch.phone = phone ? String(phone) : '';
     if (address !== undefined) patch.address = address ? String(address) : '';
     if (company !== undefined) patch.company = company ? String(company) : null;
+    if (companyId !== undefined) patch.companyId = companyId ? String(companyId) : null;
     if (notes !== undefined) patch.notes = notes ? String(notes) : null;
     if (status !== undefined) patch.status = String(status);
     if (customData !== undefined && typeof customData === 'object') patch.customData = customData;
