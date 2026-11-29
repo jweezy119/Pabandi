@@ -41,6 +41,7 @@ export default function ContactClientsPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
   const [customFields, setCustomFields] = useState<any[]>([]);
   const [companies, setCompanies] = useState<Array<{ id: string; name: string }>>([]);
+  const [tags, setTags] = useState<Array<{ id: string; name: string }>>([]);
   const [showImportModal, setShowImportModal] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   // A failed delete used to be logged to the console and the dialog closed
@@ -70,6 +71,14 @@ export default function ContactClientsPage() {
         if (res.ok) setCompanies((await res.json()).data || []);
       } catch {
         // Company picker is optional; the free-text company field still works.
+      }
+      try {
+        const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/taxonomy/tags`, {
+          headers: { Authorization: `Bearer ${getAuthToken()}` },
+        });
+        if (res.ok) setTags((await res.json()).data || []);
+      } catch {
+        // Bulk tagging is optional.
       }
     } catch (err) {
       console.error('Failed to fetch settings:', err);
@@ -243,6 +252,15 @@ export default function ContactClientsPage() {
     await fetchClients();
   }
 
+  async function handleBulkTag(ids: string[], tagId: string) {
+    const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/taxonomy/clients/bulk-tag`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+      body: JSON.stringify({ ids, tagId }),
+    });
+    if (!res.ok) throw new Error('Could not tag clients');
+  }
+
   /** Bulk delete: sequential, so one failure does not silently skip the rest. */
   async function handleBulkDeleteClients(ids: string[]) {
     const failures: string[] = [];
@@ -312,6 +330,8 @@ export default function ContactClientsPage() {
             onBulkDelete={handleBulkDeleteClients}
             onBulkStatus={handleBulkStatusClients}
             customFields={customFields}
+            tags={tags}
+            onBulkTag={handleBulkTag}
             onPreview={(client) => setPreviewId(client.id)}
             onInlineUpdate={handleInlineUpdate}
             query={listQuery}

@@ -182,6 +182,22 @@ describe('CRM inline editing, preview and API docs', () => {
     }
   });
 
+  it('supports quote acceptance and bulk deal/task/tag actions', () => {
+    const publicQuote = src('routes/publicQuote.routes.ts');
+    expect(publicQuote).toMatch(/\/accept/);
+    expect(publicQuote).toMatch(/ACCEPTED/);
+    const routes = src('routes/crm.routes.ts');
+    expect(routes).toMatch(/\/deals\/bulk/);
+    expect(routes).toMatch(/\/tasks\/bulk/);
+    const taxonomy = src('routes/crmTaxonomy.routes.ts');
+    expect(taxonomy).toMatch(/bulk-tag/);
+    const quotePage = readFileSync(
+      resolve(__dirname, '../../client/src/pages/public/PublicQuotePage.tsx'),
+      'utf8',
+    );
+    expect(quotePage).toMatch(/Accept estimate/);
+  });
+
   it('supports company links, tags, segments and showInList columns', () => {
     const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
     for (const model of ['Tag', 'CrmTagging', 'Segment']) expect(schema).toContain(`model ${model}`);

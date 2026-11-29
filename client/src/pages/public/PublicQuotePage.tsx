@@ -18,6 +18,7 @@ export function PublicQuotePage() {
   const { quoteRef } = useParams<{ quoteRef: string }>();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [accepting, setAccepting] = useState(false);
 
   useEffect(() => {
     const base = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
@@ -58,6 +59,30 @@ export function PublicQuotePage() {
           </div>
         )}
         <p className="text-xs text-[var(--soft-stone)]">Status: {quote.status}</p>
+        {['DRAFT', 'SENT'].includes(quote.status) && (
+          <button
+            type="button"
+            disabled={accepting}
+            onClick={async () => {
+              setAccepting(true);
+              try {
+                const base = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
+                const res = await fetch(`${base}/api/v1/public/quotes/${quote.quoteRef}/accept`, { method: 'POST' });
+                if (!res.ok) throw new Error(String(res.status));
+                const body = await res.json();
+                setQuote({ ...quote, status: body.data.status });
+              } catch {
+                setError('Could not accept this estimate. Please try again.');
+              } finally {
+                setAccepting(false);
+              }
+            }}
+            className="w-full min-h-[48px] rounded-xl bg-[var(--clay)] px-4 font-semibold text-[var(--pab-on-accent)] disabled:opacity-60"
+          >
+            {accepting ? 'Accepting…' : 'Accept estimate'}
+          </button>
+        )}
+        {error && <p className="text-sm text-[var(--dusty-rose)]">{error}</p>}
       </Card>
     </div>
   );

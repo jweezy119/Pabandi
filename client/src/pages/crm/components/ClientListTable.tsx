@@ -25,6 +25,8 @@ export interface ClientListTableProps {
   onInlineUpdate?: (client: ClientListTableRow, patch: Record<string, unknown>) => Promise<void> | void;
   /** Custom fields flagged showInList are rendered as extra columns. */
   customFields?: Array<{ id: string; name: string; label?: string; showInList?: boolean }>;
+  tags?: Array<{ id: string; name: string }>;
+  onBulkTag?: (ids: string[], tagId: string) => void | Promise<void>;
   /** Takes the id, not the row: the confirm dialog is keyed by id. */
   onDelete?: (id: string) => void;
   onBulkDelete?: (ids: string[]) => void | Promise<void>;
@@ -49,7 +51,7 @@ export interface ClientListTableProps {
 }
 
 export default function ClientListTable({
-  clients, onEdit, onPreview, onInlineUpdate, onDelete, onBulkDelete, onBulkStatus, customFields = [], query, pagination, onQueryChange,
+  clients, onEdit, onPreview, onInlineUpdate, onDelete, onBulkDelete, onBulkStatus, customFields = [], tags = [], onBulkTag, query, pagination, onQueryChange,
 }: ClientListTableProps) {
   const serverDriven = Boolean(onQueryChange);
   const [search, setSearch] = useState('');
@@ -196,6 +198,23 @@ export default function ClientListTable({
                   <option value="AT_RISK">At risk</option>
                   <option value="VIP">VIP</option>
                   <option value="INACTIVE">Inactive</option>
+                </select>
+              )}
+              {onBulkTag && tags.length > 0 && (
+                <select
+                  aria-label="Add tag to selected clients"
+                  className="min-h-[44px] rounded-lg border border-[var(--warm-sand)] bg-[var(--cream)] px-2 text-sm text-[var(--warm-ink)] touch-target"
+                  defaultValue=""
+                  onChange={async (e) => {
+                    const tagId = e.target.value;
+                    if (!tagId) return;
+                    await onBulkTag(selectedIds, tagId);
+                    setSelectedIds([]);
+                    e.target.value = '';
+                  }}
+                >
+                  <option value="">Add tag…</option>
+                  {tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
                 </select>
               )}
               {onBulkDelete && (

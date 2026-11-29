@@ -139,6 +139,17 @@ export default function ContactDealsPage() {
     await submitStageUpdate(dealId, newStage);
   }
 
+  async function bulkUpdateStage(ids: string[], stage: string) {
+    const baseUrl = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
+    const res = await fetch(`${baseUrl}/api/v1/crm/deals/bulk`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+      body: JSON.stringify({ ids, stage }),
+    });
+    if (!res.ok) throw new Error('Could not update deals');
+    await fetchDealsAndClients();
+  }
+
   async function submitStageUpdate(dealId: string, stage: string, reason?: string) {
     try {
       const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
@@ -186,7 +197,7 @@ export default function ContactDealsPage() {
         ) : viewMode === 'kanban' ? (
           <DealKanbanBoard STAGES={stages} deals={deals} onUpdateStage={handleUpdateStage} />
         ) : (
-          <DealListTable STAGES={stages} deals={deals} onUpdateStage={handleUpdateStage} />
+          <DealListTable STAGES={stages} deals={deals} onUpdateStage={handleUpdateStage} onBulkStage={bulkUpdateStage} />
         )}
 
         <CSVImportModal
