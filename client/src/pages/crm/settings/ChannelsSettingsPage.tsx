@@ -10,6 +10,7 @@ export function ChannelsSettingsPage() {
   const [mail, setMail] = useState<any>(null);
   const [calendar, setCalendar] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
+  const [oauthAccounts, setOauthAccounts] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const businessId = localStorage.getItem('businessId') || '';
@@ -22,14 +23,16 @@ export function ChannelsSettingsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [m, c, inbox] = await Promise.all([
+      const [m, c, inbox, oauth] = await Promise.all([
         fetch(`${API_BASE}/api/v1/channels/mail`, { headers: headers() }),
         fetch(`${API_BASE}/api/v1/channels/calendar`, { headers: headers() }),
         fetch(`${API_BASE}/api/v1/channels/${businessId}/messages?channel=EMAIL`, { headers: headers() }),
+        fetch(`${API_BASE}/api/v1/channels/oauth/accounts`, { headers: headers() }),
       ]);
       if (m.ok) setMail((await m.json()).data);
       if (c.ok) setCalendar((await c.json()).data);
       if (inbox.ok) setMessages((await inbox.json()).data || []);
+      if (oauth.ok) setOauthAccounts((await oauth.json()).data || []);
     } catch {
       setError('Could not load channel settings.');
     }
@@ -102,6 +105,42 @@ export function ChannelsSettingsPage() {
             {calendar?.lastError && <p className="text-xs text-[var(--dusty-rose)]">Last error: {calendar.lastError}</p>}
           </Card>
         </div>
+
+        <Card className="space-y-3">
+          <h2 className="font-bold text-[var(--warm-ink)]">One-tap Google connect</h2>
+          <p className="text-sm text-[var(--soft-stone)]">No app passwords. Gmail and Calendar tokens are encrypted at rest.</p>
+          <div className="flex flex-wrap gap-2">
+            {(['google_gmail', 'google_calendar'] as const).map((provider) => (
+              <a
+                key={provider}
+                href={`${API_BASE}/api/v1/channels/oauth/${provider}/start?businessId=${encodeURIComponent(businessId)}`}
+                className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--clay)] px-4 text-sm font-semibold text-[var(--pab-on-accent)]"
+              >
+                Connect {provider === 'google_gmail' ? 'Gmail' : 'Google Calendar'}
+              </a>
+            ))}
+          </div>
+          {oauthAccounts.length > 0 && (
+            <div className="space-y-1">
+              {oauthAccounts.map((account) => (
+                <div key={account.id} className="flex items-center justify-between rounded-xl bg-[var(--cream)] p-3 text-sm">
+                  <span className="text-[var(--warm-ink)]">
+                    {account.provider === 'google_gmail' ? 'Gmail' : 'Calendar'} · {account.email || 'Connected'}
+                    {account.lastError ? ` · ${account.lastError}` : ''}
+                  </span>
+                  <button
+                    onClick={async () => {
+                      await fetch(`${API_BASE}/api/v1/channels/oauth/${account.id}`, { method: 'DELETE', headers: headers() });
+                      await load();
+                    }}
+                    className="min-h-[40px] min-w-[40px] text-[var(--dusty-rose)]"
+                    aria-label="Disconnect"
+                  >✕</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
 
         <Card className="space-y-3">
           <div className="flex items-center justify-between">

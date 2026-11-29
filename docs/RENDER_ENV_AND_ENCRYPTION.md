@@ -55,7 +55,9 @@ Go to **Contact OS → Email & Calendar**:
 - **Mailbox:** email address, IMAP host/port, username, password/app password, optional SMTP host/port/user/password.
 - **Calendar:** CalDAV URL, username, password/app password.
 
-These are encrypted with `ENCRYPTION_KEY` and never returned by the API. Gmail typically needs an **app password**; providers that require OAuth2 are not supported by the Basic-auth path yet.
+These are encrypted with `ENCRYPTION_KEY` and never returned by the API.
+
+For **Google Gmail/Calendar OAuth2** (no app password), set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REDIRECT_URI` on the API service (and the ID/secret on the worker so it can refresh tokens). Add `https://pabandi.onrender.com/api/v1/channels/oauth/callback` as an authorised redirect URI in Google Cloud. Then use **One-tap Google connect** in the settings page. Microsoft OAuth is not implemented yet.
 
 Use **Sync now** to test immediately, then watch logs for `[ChannelSync]`.
 

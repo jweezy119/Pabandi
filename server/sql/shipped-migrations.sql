@@ -499,3 +499,22 @@ CREATE TABLE IF NOT EXISTS "CrmWebhookDelivery" (
 CREATE INDEX IF NOT EXISTS "CrmWebhookDelivery_endpointId_createdAt_idx" ON "CrmWebhookDelivery"("endpointId", "createdAt");
 
 ALTER TABLE "AgentApiKey" ADD COLUMN IF NOT EXISTS "hmacSecret" TEXT;
+
+CREATE TABLE IF NOT EXISTS "CrmOAuthAccount" (
+  "id" TEXT NOT NULL,
+  "businessId" TEXT NOT NULL,
+  "provider" TEXT NOT NULL,
+  "email" TEXT,
+  "accessToken" TEXT NOT NULL,
+  "refreshToken" TEXT,
+  "expiresAt" TIMESTAMP(3),
+  "scope" TEXT,
+  "enabled" BOOLEAN NOT NULL DEFAULT true,
+  "lastSyncAt" TIMESTAMP(3),
+  "lastError" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "CrmOAuthAccount_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "CrmOAuthAccount_businessId_provider_key" ON "CrmOAuthAccount"("businessId", "provider");
+CREATE INDEX IF NOT EXISTS "CrmOAuthAccount_provider_idx" ON "CrmOAuthAccount"("provider");

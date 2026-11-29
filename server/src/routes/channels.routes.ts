@@ -7,6 +7,14 @@ import { CustomError } from '../middleware/errorHandler';
 import { sendEmail } from '../services/email.service';
 import { encrypt } from '../utils/encryption';
 import { syncMailAccount, syncCalendarAccount } from '../services/channelSync.service';
+import {
+  buildAuthUrl,
+  completeOAuth,
+  publicAccount,
+  syncOAuthAccount,
+  verifyState,
+  type OAuthProvider,
+} from '../services/oauthAccount.service';
 
 const router = Router();
 
@@ -151,6 +159,69 @@ router.post('/ingest', async (req: Request, res: Response, next: NextFunction) =
     }
 
     res.status(201).json({ success: true, data: message });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ── Google OAuth2 (Gmail + Calendar) ───────────────────────────────────────
+
+const OAUTH_PROVIDERS: OAuthProvider[] = ['google_gmail', 'google_calendar'];
+
+router.get('/oauth/:provider/start', authenticate, (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const provider = String(req.params.provider) as OAuthProvider;
+    if (!OAUTH_PROVIDERS.includes(provider)) throw new CustomError('Unsupported OAuth provider', 400);
+    const businessId = String(req.query.businessId || '');
+    if (!businessId) throw new CustomError('businessId is required', 400);
+    void ownedBusiness(req, businessId).then(() => {
+      res.redirect(buildAuthUrl(businessId, provider));
+    }).catch(next);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/oauth/callback', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const state = verifyState(String(req.query.state || ''));
+    const code = String(req.query.code || '');
+    if (!code) throw new CustomError('Missing authorization code', 400);
+    await completeOAuth(state.businessId, state.provider, code);
+    const target = `${process.env.FRONTEND_URL || 'https://pabandi.com'}/contact/settings/channels?connected=${state.provider}`;
+    res.redirect(target);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/oauth/accounts', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const business = await prisma.business.findFirst({ where: { ownerId: req.user!.id }, select: { id: true } });
+    if (!business) return res.json({ success: true, data: [] });
+    const accounts = await prisma.crmOAuthAccount.findMany({ where: { businessId: business.id } });
+    res.json({ success: true, data: accounts.map(publicAccount) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete('/oauth/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const business = await prisma.business.findFirst({ where: { ownerId: req.user!.id }, select: { id: true } });
+    if (business) await prisma.crmOAuthAccount.deleteMany({ where: { id: req.params.id, businessId: business.id } });
+    res.json({ success: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/oauth/sync', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const business = await ownedBusiness(req, String(req.body?.businessId || ''));
+    const accounts = await prisma.crmOAuthAccount.findMany({ where: { businessId: business.id, enabled: true }, select: { id: true } });
+    for (const account of accounts) await syncOAuthAccount(account.id);
+    res.json({ success: true, data: { synced: accounts.length } });
   } catch (e) {
     next(e);
   }
