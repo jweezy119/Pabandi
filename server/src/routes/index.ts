@@ -11,8 +11,10 @@ export const apiRouter = Router();
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/auth/social', githubAuthRoutes);
 // Always-on API description; served here so it is not behind a lazy domain import.
-const openapiRoutes = require('./openapi.routes');
-apiRouter.use(openapiRoutes.default || openapiRoutes);
+// Static ESM import also works under Vitest, where a CommonJS require of a .ts
+// route file fails and takes every integration suite down before it starts.
+import openapiRoutes from './openapi.routes';
+apiRouter.use(openapiRoutes);
 
 // Helper for lazy loading domain routes to keep startup memory low (Render 512MB RAM constraint)
 function lazyRoute(router: Router, routePath: string, importPath: string) {
