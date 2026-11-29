@@ -375,3 +375,7 @@ CREATE TABLE IF NOT EXISTS "Segment" (
   CONSTRAINT "Segment_pkey" PRIMARY KEY ("id")
 );
 CREATE INDEX IF NOT EXISTS "Segment_serviceBusinessId_objectType_idx" ON "Segment"("serviceBusinessId", "objectType");
+
+ALTER TABLE "CrmFile" ADD COLUMN IF NOT EXISTS "mimeType" TEXT;
+ALTER TABLE "CrmFile" ADD COLUMN IF NOT EXISTS "size" INTEGER;
+ALTER TABLE "CrmFile" ADD COLUMN IF NOT EXISTS "uploadedById" TEXT;

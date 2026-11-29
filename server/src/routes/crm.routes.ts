@@ -1,6 +1,9 @@
 import { Router, Response, NextFunction } from 'express';
 import jwt, { Secret } from 'jsonwebtoken';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
 import { BusinessCategory, UserRole } from '@prisma/client';
 import { prisma } from '../utils/database';
 import { authenticate, AuthRequest } from '../middleware/auth.middleware';
@@ -17,6 +20,7 @@ import { redactFields } from '../middleware/fieldAccess';
 import { mintTrustDisclosure } from '../trust/disclosure.service';
 import { collectClientSignals, explainScore } from '../services/trust-core.service';
 import { webacyRiskService } from '../services/webacyRisk.service';
+import { getClientIntelligence, recommendTerms } from '../services/crmIntelligence.service';
 
 /**
  * Contact OS CRM API.
@@ -341,6 +345,28 @@ router.get('/clients/:id/invoices', async (req: AuthRequest, res: Response, next
       orderBy: { createdAt: 'desc' },
     });
     ok(res, invoices);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/clients/:id/intelligence', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const result = await getClientIntelligence(req.params.id, crm.businessId!);
+    if (!result) throw new CustomError('Client not found', 404);
+    ok(res, result);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/clients/:id/terms-recommendation', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    const result = await recommendTerms(req.params.id, crm.businessId!);
+    if (!result) throw new CustomError('Client not found', 404);
+    ok(res, result);
   } catch (e) {
     next(e);
   }
@@ -1603,6 +1629,46 @@ router.delete('/activities/:id', async (req: AuthRequest, res: Response, next: N
 });
 
 // ── Files ───────────────────────────────────────────────────────────────────
+
+const crmUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+});
+
+const ALLOWED_FILE_TYPES = new Set([
+  'application/pdf', 'image/png', 'image/jpeg', 'image/webp',
+  'text/plain', 'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+
+router.post('/files/upload', crmUpload.single('file'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!req.file) throw new CustomError('file is required', 400);
+    if (!ALLOWED_FILE_TYPES.has(req.file.mimetype)) throw new CustomError('Unsupported file type', 400);
+    const extension = path.extname(req.file.originalname || '').replace(/[^.\w]/g, '').slice(0, 10);
+    const safeName = `${crypto.randomUUID()}${extension}`;
+    const directory = path.join(__dirname, '..', '..', 'uploads', 'crm', crm.businessId!);
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, safeName), req.file.buffer);
+    const url = `/uploads/crm/${crm.businessId}/${safeName}`;
+    const file = await prisma.crmFile.create({
+      data: {
+        name: String(req.body?.name || req.file.originalname || 'Uploaded file').slice(0, 200),
+        url,
+        mimeType: req.file.mimetype,
+        size: req.file.size,
+        uploadedById: req.user!.id,
+        clientId: req.body?.clientId ? String(req.body.clientId) : null,
+        businessId: crm.businessId,
+        serviceBusinessId: crm.businessId,
+      },
+    });
+    res.status(201).json({ success: true, data: file });
+  } catch (e) {
+    next(e);
+  }
+});
 
 router.get('/files', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
