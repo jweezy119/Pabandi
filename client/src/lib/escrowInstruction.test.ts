@@ -13,6 +13,7 @@ describe('raw initialize_escrow instruction', () => {
         business: key(9),
         mint: key(2),
         customerTokenAccount: key(3),
+        protocolConfig: key(7),
         escrowState: key(4),
         vaultTokenAccount: key(5),
         oracle: key(6),
@@ -25,8 +26,8 @@ describe('raw initialize_escrow instruction', () => {
     expect(Array.from(ix.data.slice(0, 8))).toEqual(Array.from(expected));
     // 8 discriminator + 4 length + 9 string bytes + 1 u8 + 8 u64 + 8 i64
     expect(ix.data.length).toBe(8 + 4 + 9 + 1 + 8 + 8);
-    expect(ix.keys).toHaveLength(10);
+    expect(ix.keys).toHaveLength(11);
     expect(ix.keys[0].isSigner).toBe(true);
-    expect(ix.keys[6].isSigner).toBe(true);
+    expect(ix.keys[7].isSigner).toBe(true);
   });
 });

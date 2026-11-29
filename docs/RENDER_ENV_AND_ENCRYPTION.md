@@ -78,6 +78,14 @@ npm run verify:escrow -- --live  # also checks the program exists on SOLANA_RPC_
 
 A non-zero exit means the IDL and `src/services/solana_escrow.service.ts` have drifted — do not release escrow changes until it is green.
 
+The contract was validated locally with a Solana test validator (deployed program, discriminators and account metas all matched). Devnet still needs the program deployed and the deployer funded:
+
+```bash
+solana-test-validator --reset --ledger /tmp/solana-ledger --rpc-port 8899
+cd contracts/solana/pabandi_escrow && anchor build && anchor deploy --provider.cluster http://127.0.0.1:8899
+cd ../../server && SOLANA_RPC_URL=http://127.0.0.1:8899 npm run verify:escrow -- --live
+```
+
 ## 6. Verify after deploy
 
 ```bash
