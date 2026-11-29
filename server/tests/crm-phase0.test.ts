@@ -182,6 +182,22 @@ describe('CRM inline editing, preview and API docs', () => {
     }
   });
 
+  it('adds client intelligence, file uploads, reminders, RBAC and metadata API', () => {
+    const intelligence = src('services/crmIntelligence.service.ts');
+    expect(intelligence).toMatch(/getClientIntelligence/);
+    expect(intelligence).toMatch(/recommendTerms/);
+    const routes = src('routes/crm.routes.ts');
+    expect(routes).toMatch(/files\/upload/);
+    expect(routes).toMatch(/clients\/:id\/intelligence/);
+    expect(routes).toMatch(/redactFields\(crm\.role, crm\.isOwner, 'quote'/);
+    const reminders = src('services/taskReminder.service.ts');
+    expect(reminders).toMatch(/task_due/);
+    const meta = src('routes/meta.routes.ts');
+    expect(meta).toMatch(/meta\/objects|findObject/);
+    const index = src('routes/index.ts');
+    expect(index).toMatch(/'\/meta'/);
+  });
+
   it('persists wallet screening against CRM clients', () => {
     const schema = readFileSync(resolve(__dirname, '../prisma/schema.prisma'), 'utf8');
     expect(schema).toContain('model WalletScreening');

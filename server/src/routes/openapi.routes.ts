@@ -147,6 +147,13 @@ const spec = {
     '/agents/audit': {
       get: { summary: 'Read this key’s own action audit log (audit)', security: [{ apiKey: [] }], responses: { 200: { description: 'Audit rows' } } },
     },
+    '/meta/objects': {
+      get: { summary: 'Discover custom objects and their fields (generated schema)', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Object definitions' } } },
+    },
+    '/meta/objects/{name}/records': {
+      get: { summary: 'List records of a custom object', parameters: [{ in: 'path', name: 'name', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Records' } } },
+      post: { summary: 'Create a record in a custom object', parameters: [{ in: 'path', name: 'name', required: true, schema: { type: 'string' } }], responses: { 201: { description: 'Record' } } },
+    },
   },
 };
 

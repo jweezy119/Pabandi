@@ -9,7 +9,11 @@ import { UserRole } from '@prisma/client';
 const RESTRICTED: Record<string, string[]> = {
   client: ['email', 'phone', 'notes', 'customData'],
   deal: ['value', 'probability', 'notes', 'customData'],
-  task: ['customData'],
+  task: ['customData', 'description', 'assignedTo'],
+  quote: ['totalAmount', 'depositPercentage', 'milestones'],
+  note: ['body'],
+  comment: ['body'],
+  company: ['phone', 'address', 'customData'],
 };
 
 export function canSeeAllFields(role?: string, isOwner?: boolean): boolean {
