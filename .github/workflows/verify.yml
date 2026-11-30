@@ -186,6 +186,13 @@ jobs:
         working-directory: client
         run: npm ci --legacy-peer-deps
 
+      - name: Fail on high or critical client advisories
+        working-directory: client
+        # Moderate advisories are tracked separately because their fixes are
+        # major migrations (react-router 7, web3.js 3). A high/critical regression
+        # in a direct or transitive client package must block the build.
+        run: npm audit --audit-level=high
+
       - name: Run client tests
         working-directory: client
         # The client had no test runner at all — zero test files. That is why
@@ -211,17 +218,21 @@ jobs:
           BUILD_SHA: ${{ github.sha }}
         run: npm run build
 
-      - name: Assert no service worker is emitted
+      - name: Assert the offline service worker is emitted
         working-directory: client
-        # A precaching worker kept serving stale bundles after a deploy. It is
-        # disabled in vite.config.ts; this makes the guarantee explicit rather than
-        # dependent on someone remembering why.
+        # The worker is intentionally enabled for offline CRM writes, but it
+        # must use prompt-based updates and precache only the shell. Assert the
+        # artifact exists and that no heavy vendor chunk was precached.
         run: |
-          if [ -f dist/sw.js ]; then
-            echo "::error::dist/sw.js exists — the PWA worker is enabled again"
+          if [ ! -f dist/sw.js ]; then
+            echo "::error::dist/sw.js missing — offline mutation replay will not work"
             exit 1
           fi
-          echo "no service worker emitted"
+          if grep -q 'useWallets\|PrivyProvider\|walletconnect' dist/sw.js; then
+            echo "::error::service worker precaches a heavy vendor chunk"
+            exit 1
+          fi
+          echo "offline service worker emitted with a shell-only precache"
 
       - uses: actions/upload-artifact@v4
         with:
