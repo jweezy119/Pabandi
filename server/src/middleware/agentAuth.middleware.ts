@@ -29,8 +29,22 @@ export const agentMoneyRateLimiter = rateLimit({
   skip: (req: any) => !req.user?.agentKeyId,
 });
 
+export function extractAgentApiKey(req: Request): string | null {
+  const headerKey = req.header('x-api-key')?.trim();
+  if (headerKey) return headerKey;
+
+  const authHeader = req.header('authorization');
+  if (authHeader && /^bearer\s+/i.test(authHeader)) {
+    const token = authHeader.replace(/^bearer\s+/i, '').trim();
+    if (token.startsWith('pab_live_')) {
+      return token;
+    }
+  }
+  return null;
+}
+
 async function resolveAgentKey(req: Request) {
-  const rawKey = req.header('x-api-key');
+  const rawKey = extractAgentApiKey(req);
   if (!rawKey) return null;
 
   const key = await findAgentKeyByRaw(rawKey);
@@ -65,7 +79,7 @@ async function resolveAgentKey(req: Request) {
 
 export const authenticateAgent = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    if (req.header('x-api-key')) {
+    if (extractAgentApiKey(req)) {
       await resolveAgentKey(req);
       return next();
     }
@@ -77,7 +91,7 @@ export const authenticateAgent = async (req: Request, res: Response, next: NextF
 
 /**
  * Gates money-moving agent routes. `authenticateAgent` falls back to a normal
- * user JWT when no x-api-key is present; without this guard that JWT could call
+ * user JWT when no agent API key is present; without this guard that JWT could call
  * payout/escrow tools with no key, no scopes, no spend cap and no rate limit.
  */
 export const requireAgentKey = (req: Request, _res: Response, next: NextFunction) => {
@@ -89,7 +103,7 @@ export const requireAgentKey = (req: Request, _res: Response, next: NextFunction
 
 export const optionalAgentAuth = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    if (req.header('x-api-key')) {
+    if (extractAgentApiKey(req)) {
       await resolveAgentKey(req);
       return next();
     }

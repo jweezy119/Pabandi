@@ -1,17 +1,69 @@
 import { AgentToolUser } from '../services/agentTools.service';
 import { agentToolHandlers } from '../services/agentTools.handlers';
-import { userHasScope } from '../services/agentScopes.service';
+import { TOOL_SCOPES, userHasScope } from '../services/agentScopes.service';
+
+export interface McpToolAnnotations {
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+}
 
 export interface McpTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
   requiresAuth: boolean;
+  annotations?: McpToolAnnotations;
 }
 
 export const MCP_PROTOCOL_VERSION = '2025-06-18';
 
-export const TOOLS: McpTool[] = [
+const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
+  pabandi_list_businesses: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_get_business: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_create_booking: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  pabandi_get_booking: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_mark_checkin: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_release_escrow: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  pabandi_refund_booking: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  pabandi_verify_passport: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_screen_wallet: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  pabandi_request_payout: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  pabandi_get_payout_history: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_get_paid_proof: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_get_my_paid_proofs: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_get_identity: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_search_auto_repair: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_book_auto_repair: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  pabandi_check_shop_trust: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_ai_status: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_ai_classify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_ai_concierge: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_get_booking_risk: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_agent_context: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_get_client: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_upsert_client: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_upsert_deal: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_crm_add_task: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_crm_log_activity: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_crm_create_quote: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_crm_report: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_agent_audit: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_client_intelligence: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_recommend_terms: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_get_quote: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_accept_quote: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_meta_objects: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_meta_records: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_wallet_screening_history: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_agent_notifications: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_trust_attestation_verify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+};
+
+const RAW_TOOLS: McpTool[] = [
   {
     name: 'pabandi_list_businesses',
     description: 'List active businesses for booking, with optional city, category, search, and cursor pagination.',
@@ -488,6 +540,11 @@ export const TOOLS: McpTool[] = [
   },
 ];
 
+export const TOOLS: McpTool[] = RAW_TOOLS.map((tool) => ({
+  ...tool,
+  annotations: TOOL_ANNOTATIONS[tool.name] ?? { readOnlyHint: false, destructiveHint: false },
+}));
+
 export function initializeResult(clientProtocolVersion?: string) {
   return {
     protocolVersion: clientProtocolVersion || MCP_PROTOCOL_VERSION,
@@ -501,17 +558,17 @@ export function initializeResult(clientProtocolVersion?: string) {
     },
     instructions:
       'Pabandi is a booking, escrow, trust passport, and payout platform. ' +
-      'Call pabandi_search (or GET /.well-known/search?q=...) to find documentation and capabilities before crawling pages. ' +
-      'For tenant CRM work use pabandi_crm_client_intelligence, pabandi_crm_recommend_terms, pabandi_meta_objects and pabandi_meta_records — tenant is resolved from your key. ' +
-      'Authenticate with Authorization: Bearer <JWT> or x-api-key: <pab_live_...>. ' +
+      'Call tools/list to see the tools permitted for your API key, or pabandi_search (GET /.well-known/search?q=...) to find documentation before crawling pages. ' +
+      'For tenant CRM work use pabandi_crm_client_intelligence, pabandi_crm_recommend_terms, pabandi_meta_objects and pabandi_meta_records — tenant is resolved from your API key. ' +
+      'Authenticate with your agent API key via Authorization: Bearer <pab_live_...> or x-api-key: <pab_live_...>. ' +
       'Use pabandi_list_businesses and pabandi_get_business to find supply, ' +
       'pabandi_create_booking to reserve, pabandi_mark_checkin to record verified attendance, ' +
       'pabandi_release_escrow only after completion, pabandi_verify_passport to check behavioral trust, and pabandi_screen_wallet to check on-chain Solana wallet risk via Webacy. ' +
-      'Money-moving tools require a Bearer JWT from /api/v1/auth/login. Never report simulated escrow as settled.',
+      'Money-moving and CRM write tools require a scoped agent API key with an explicit spend limit — a plain user JWT is not sufficient. Never report simulated escrow as settled.',
   };
 }
 
-/** Tools that move money or send customer-facing SMS must use a scoped key. */
+/** Tools that move money, mutate CRM state, or send customer-facing SMS must use a scoped key. */
 const KEY_REQUIRED_TOOLS = new Set([
   'pabandi_create_booking',
   'pabandi_mark_checkin',
@@ -524,6 +581,7 @@ const KEY_REQUIRED_TOOLS = new Set([
   'pabandi_crm_add_task',
   'pabandi_crm_log_activity',
   'pabandi_crm_create_quote',
+  'pabandi_crm_accept_quote',
 ]);
 
 /** Per-key MCP budgets. /mcp has no Express rate limiter, so enforce here. */
@@ -570,30 +628,86 @@ function allowToolCall(keyId: string, toolName: string): boolean {
 export async function callTool(name: string, args: Record<string, unknown>, user?: AgentToolUser) {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) {
-    return { content: [{ type: 'text', text: JSON.stringify({ error: `Unknown tool: ${name}` }) }], isError: true };
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            code: 'UNKNOWN_TOOL',
+            error: `Unknown tool: ${name}`,
+            remediation: 'Call tools/list to discover available tools.',
+          }),
+        },
+      ],
+      isError: true,
+    };
   }
+  const requiredScopes = TOOL_SCOPES[name] ?? [];
   if (tool.requiresAuth && !user) {
     return {
-      content: [{ type: 'text', text: JSON.stringify({ error: 'Authentication required. Send Authorization: Bearer <JWT> or x-api-key.' }) }],
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            code: 'AUTH_REQUIRED',
+            error: 'Authentication required. Send Authorization: Bearer <pab_live_...> or x-api-key: <pab_live_...>.',
+            requiredScopes,
+            currentScopes: [],
+            remediation: 'Provide an agent API key via Authorization: Bearer <pab_live_...> or x-api-key header.',
+          }),
+        },
+      ],
       isError: true,
     };
   }
   // A bare JWT previously passed userHasScope() without any scope or spend cap.
   if (KEY_REQUIRED_TOOLS.has(name) && !user?.agentKeyId) {
     return {
-      content: [{ type: 'text', text: JSON.stringify({ error: 'An agent API key is required for this tool.' }) }],
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            code: 'AGENT_KEY_REQUIRED',
+            error: 'An agent API key is required for this tool.',
+            requiredScopes,
+            currentScopes: [],
+            remediation: `Generate a scoped agent API key with ${requiredScopes.join(', ') || 'appropriate'} scope via CRM Settings -> API Keys or POST /api/v1/agents/keys.`,
+          }),
+        },
+      ],
       isError: true,
     };
   }
   if (user?.agentKeyId && !allowToolCall(user.agentKeyId, name)) {
     return {
-      content: [{ type: 'text', text: JSON.stringify({ error: `Rate limit exceeded for ${name}` }) }],
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            code: 'RATE_LIMIT_EXCEEDED',
+            error: `Rate limit exceeded for ${name}`,
+            remediation: 'Wait for the 60-second rate-limit window to reset before retrying.',
+          }),
+        },
+      ],
       isError: true,
     };
   }
   if (user && !userHasScope(user, name)) {
+    const currentScopes = user.scopes ?? [];
     return {
-      content: [{ type: 'text', text: JSON.stringify({ error: `Agent key missing scope for ${name}` }) }],
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            code: 'MISSING_SCOPE',
+            error: `Agent key missing scope for ${name}`,
+            requiredScopes,
+            currentScopes,
+            remediation: `Generate a new API key with ${requiredScopes.join(' or ')} scope.`,
+          }),
+        },
+      ],
       isError: true,
     };
   }
@@ -603,7 +717,15 @@ export async function callTool(name: string, args: Record<string, unknown>, user
     return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: false };
   } catch (error: any) {
     return {
-      content: [{ type: 'text', text: JSON.stringify({ error: error?.message || 'Tool call failed' }) }],
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            code: 'TOOL_EXECUTION_ERROR',
+            error: error?.message || 'Tool call failed',
+          }),
+        },
+      ],
       isError: true,
     };
   }
@@ -635,8 +757,12 @@ export async function handleRpc(payload: any, user?: AgentToolUser) {
       return null;
     case 'ping':
       return { jsonrpc: '2.0', id, result: {} };
-    case 'tools/list':
-      return { jsonrpc: '2.0', id, result: { tools: TOOLS } };
+    case 'tools/list': {
+      const visibleTools = user?.agentKeyId
+        ? TOOLS.filter((tool) => userHasScope(user, tool.name))
+        : TOOLS;
+      return { jsonrpc: '2.0', id, result: { tools: visibleTools } };
+    }
     case 'tools/call': {
       const toolName = params?.name;
       const args = params?.arguments || {};

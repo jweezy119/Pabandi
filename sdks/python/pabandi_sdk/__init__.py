@@ -8,7 +8,7 @@ import requests
 class PabandiClient:
     """Minimal Pabandi Trust API client."""
 
-    def __init__(self, api_key: Optional[str] = None, base_url: str = "https://api.pabandi.com"):
+    def __init__(self, api_key: Optional[str] = None, base_url: str = "https://pabandi.onrender.com"):
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
 

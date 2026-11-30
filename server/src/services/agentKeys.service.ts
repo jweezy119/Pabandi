@@ -80,17 +80,20 @@ export async function createAgentKey(
     id: row.id,
     name: row.name,
     key: rawKey,
+    keyPrefix: `${rawKey.slice(0, 14)}...`,
+    isActive: true,
     hmacSecret,
     ownerUserId: row.ownerUserId,
     agentId: row.agentId,
     scopes: row.scopes,
     spendLimitUsd: row.spendLimitUsd,
+    spendUsedUsd: row.spendUsedUsd,
     createdAt: row.createdAt,
   };
 }
 
 export async function listAgentKeys(ownerUserId: string) {
-  return prisma.agentApiKey.findMany({
+  const rows = await prisma.agentApiKey.findMany({
     where: { ownerUserId, revokedAt: null },
     orderBy: { createdAt: 'desc' },
     select: {
@@ -102,9 +105,24 @@ export async function listAgentKeys(ownerUserId: string) {
       spendLimitUsd: true,
       spendUsedUsd: true,
       lastUsedAt: true,
+      revokedAt: true,
       createdAt: true,
     },
   });
+
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    keyPrefix: `${KEY_PREFIX}••••${row.id.slice(-4)}`,
+    isActive: row.revokedAt === null,
+    ownerUserId: row.ownerUserId,
+    agentId: row.agentId,
+    scopes: row.scopes,
+    spendLimitUsd: row.spendLimitUsd,
+    spendUsedUsd: row.spendUsedUsd,
+    lastUsedAt: row.lastUsedAt,
+    createdAt: row.createdAt,
+  }));
 }
 
 export async function revokeAgentKey(ownerUserId: string, keyId: string) {
@@ -129,6 +147,58 @@ export async function touchAgentKey(id: string) {
   await prisma.agentApiKey
     .update({ where: { id }, data: { lastUsedAt: new Date() } })
     .catch(() => {});
+}
+
+/**
+ * Atomically checks the agent key's spend limit and increments `spendUsedUsd`
+ * inside a single Prisma transaction so concurrent requests cannot race past
+ * `spendLimitUsd`. Returns true if spend was reserved (and should be released
+ * via `releaseAgentSpend` if the downstream operation fails).
+ */
+export async function reserveAgentSpend(user: AgentToolUser, amount: number): Promise<boolean> {
+  if (!user.agentKeyId || amount <= 0) return false;
+  const keyId = user.agentKeyId;
+
+  await prisma.$transaction(async (tx) => {
+    const key = await tx.agentApiKey.findUnique({ where: { id: keyId } });
+    if (!key) throw new Error('Agent API key not found');
+    if (key.revokedAt) throw new Error('Agent API key is revoked');
+
+    if (key.spendLimitUsd != null) {
+      const updated = await tx.agentApiKey.updateMany({
+        where: {
+          id: keyId,
+          revokedAt: null,
+          spendUsedUsd: { lte: key.spendLimitUsd - amount },
+        },
+        data: { spendUsedUsd: { increment: amount } },
+      });
+      if (updated.count === 0) {
+        throw new Error(
+          `Agent key spend limit exceeded (limit ${key.spendLimitUsd}, used ${key.spendUsedUsd}, requested ${amount})`
+        );
+      }
+    } else {
+      await tx.agentApiKey.update({
+        where: { id: keyId },
+        data: { spendUsedUsd: { increment: amount } },
+      });
+    }
+  });
+
+  return true;
+}
+
+export async function releaseAgentSpend(user: AgentToolUser, amount: number): Promise<void> {
+  if (!user.agentKeyId || amount <= 0) return;
+  await prisma.agentApiKey
+    .update({
+      where: { id: user.agentKeyId },
+      data: { spendUsedUsd: { decrement: amount } },
+    })
+    .catch((error) => {
+      logger.error('[AgentKeys] Failed to release reserved spend:', error?.message || error);
+    });
 }
 
 export async function assertAgentSpendAllowed(user: AgentToolUser, amount: number) {

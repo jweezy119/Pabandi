@@ -68,7 +68,11 @@ export function requireScopes(...required: string[]) {
     }
     res.status(403).json({
       success: false,
+      code: 'MISSING_SCOPE',
       error: `Agent key missing scope: ${required.join(' or ')}`,
+      requiredScopes: required,
+      currentScopes: scopes,
+      remediation: `Generate a new API key with ${required.join(' or ')} scope.`,
     });
   };
 }

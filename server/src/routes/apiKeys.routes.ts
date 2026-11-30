@@ -20,13 +20,23 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const name = String(req.body?.data?.name ?? req.body?.name ?? '').trim();
+    const payload = req.body?.data ?? req.body ?? {};
+    const name = String(payload.name ?? '').trim();
     if (!name) return res.status(400).json({ success: false, error: 'Key name is required' });
-    // Read-only CRM integration scope by default — no money-moving scopes, so
-    // no implicit unrestricted payout key can be created from a settings page.
+
+    const scopes = Array.isArray(payload.scopes) && payload.scopes.length > 0
+      ? payload.scopes.map((s: unknown) => String(s))
+      : ['directory', 'trust', 'proof'];
+
+    const spendLimitUsd =
+      payload.spendLimitUsd !== undefined && payload.spendLimitUsd !== null && payload.spendLimitUsd !== ''
+        ? Number(payload.spendLimitUsd)
+        : undefined;
+
     const key = await createAgentKey(req.user!.id, {
       name,
-      scopes: ['directory', 'trust', 'proof'],
+      scopes,
+      ...(spendLimitUsd !== undefined ? { spendLimitUsd } : {}),
     });
     res.status(201).json(key);
   } catch (e: any) {

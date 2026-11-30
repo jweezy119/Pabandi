@@ -53,7 +53,8 @@ function corsHeaders(origin?: string) {
   return {
     'Access-Control-Allow-Origin': origin || '*',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Payment, Mcp-Session-Id, Mcp-Protocol-Version',
+    'Access-Control-Allow-Headers':
+      'Content-Type, Authorization, X-Payment, X-Api-Key, X-Agent-Passport, X-Pabandi-Timestamp, X-Pabandi-Signature, X-Pabandi-Signed-Headers, Mcp-Session-Id, Mcp-Protocol-Version',
     'Access-Control-Expose-Headers': 'Mcp-Session-Id',
     'Access-Control-Max-Age': '86400',
   };
@@ -83,8 +84,16 @@ async function forward(req: Request, env: Env, payload: unknown, origin: string)
     // reject a request that does not.
     Accept: 'application/json, text/event-stream',
   };
-  // Forward caller credentials so the API — not the edge — decides authorization.
-  for (const h of ['authorization', 'x-payment', 'x-api-key', 'x-agent-passport']) {
+  // Forward caller credentials and HMAC signature headers so the API — not the edge — decides authorization.
+  for (const h of [
+    'authorization',
+    'x-payment',
+    'x-api-key',
+    'x-agent-passport',
+    'x-pabandi-timestamp',
+    'x-pabandi-signature',
+    'x-pabandi-signed-headers',
+  ]) {
     const v = req.headers.get(h);
     if (v) headers[h] = v;
   }
@@ -164,7 +173,7 @@ async function handleMCP(req: Request, env: Env): Promise<Response> {
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
             instructions:
-              'PabandiOS — trust and settlement for AI agents. Call pabandi_platform_discovery first to learn every tool, its access tier, and the endpoint that serves it. Paid tools return a JSON-RPC 402 error with an x402 payment requirement; satisfy it and retry the same call.',
+              'PabandiOS — trust and settlement for AI agents. Call tools/list to inspect the tools permitted for your API key, or pabandi_search to look up documentation. Authenticate with Authorization: Bearer <pab_live_...> or x-api-key: <pab_live_...>. Money-moving and CRM write tools require a scoped agent API key with an explicit spend limit.',
           }),
           200,
           origin,

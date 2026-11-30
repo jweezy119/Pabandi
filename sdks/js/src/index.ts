@@ -38,7 +38,7 @@ export class PabandiClient {
 
   constructor(options: PabandiClientOptions = {}) {
     this.apiKey = options.apiKey || '';
-    this.baseUrl = options.baseUrl || 'https://api.pabandi.com';
+    this.baseUrl = options.baseUrl || 'https://pabandi.onrender.com';
   }
 
   private async request(path: string, options: RequestInit = {}) {
