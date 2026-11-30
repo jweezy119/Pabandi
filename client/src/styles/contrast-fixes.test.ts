@@ -46,7 +46,7 @@ describe('readable text on every colour', () => {
   it('honours reduced motion for scroll and drawer transitions', () => {
     const sheet = css();
     expect(sheet).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
-    expect(sheet).toMatch(/html \{ scroll-behavior: auto !important; \}/);
+    expect(sheet).toMatch(/html, body, \.mobile-scroll[^{]*\{ scroll-behavior: auto !important; \}/);
     expect(sheet).toMatch(/\.pg-mobile-drawer \{[\s\S]*?animation: pg-drawer-in/);
   });
 

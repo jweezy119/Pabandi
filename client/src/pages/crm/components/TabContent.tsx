@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card, EmptyState, ClayBadge } from '../../../components/primitives';
+import { useVisibleRows } from '../../../hooks/useVisibleRows';
+import { LoadMoreButton } from '../../../components/primitives/LoadMoreButton';
 import { FiPhone, FiMail, FiMapPin, FiX, FiCheckCircle, FiAlertTriangle, FiInfo, FiAlertOctagon } from 'react-icons/fi';
 
 interface CrmClient {
@@ -174,6 +176,7 @@ function AlertsFeed({ alerts, onDismiss }: { alerts: Alert[]; onDismiss: (id: st
 }
 
 export default function TabContent({ activeTab, clients, alerts, onStageChange, onDismissAlert, loadAll }: TabContentProps) {
+  const visibleClients = useVisibleRows(clients, 25);
   return (
     <AnimatePresence mode="wait">
       {activeTab === 'kanban' && (
@@ -215,8 +218,8 @@ export default function TabContent({ activeTab, clients, alerts, onStageChange, 
               <EmptyState icon="groups" title="No Clients Yet" description="Add your first client to start tracking deals and revenue." actionLabel="Add Client" onAction={loadAll} />
             ) : (
               <div className="space-y-2.5">
-                {clients.map((client, i) => (
-                  <div key={client.id} className="flex items-center gap-4 p-4 rounded-xl bg-white border border-[rgba(191,179,163,0.2)] clay-card--interactive clay-table-row clay-rise" style={{ animationDelay: `${Math.min(i, 6) * 60}ms`, boxShadow: 'var(--shadow-soft)', cursor: 'pointer' }}
+                {visibleClients.shown.map((client, i) => (
+                  <div key={client.id} className="clay-list-row flex items-center gap-4 p-4 rounded-xl bg-white border border-[rgba(191,179,163,0.2)] clay-card--interactive clay-table-row clay-rise" style={{ animationDelay: `${Math.min(i, 6) * 60}ms`, boxShadow: 'var(--shadow-soft)', cursor: 'pointer' }}
                     onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-1px)'; (e.currentTarget as HTMLDivElement).style.boxShadow = 'var(--shadow-lift)'; (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(201, 123, 90, 0.3)'; }}
                     onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.transform = ''; (e.currentTarget as HTMLDivElement).style.boxShadow = 'var(--shadow-soft)'; (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(191, 179, 163, 0.2)'; }}
                   >
@@ -243,6 +246,7 @@ export default function TabContent({ activeTab, clients, alerts, onStageChange, 
                     </div>
                   </div>
                 ))}
+                <LoadMoreButton remaining={visibleClients.remaining} onClick={visibleClients.loadMore} />
               </div>
             )}
           </Card>

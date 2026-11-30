@@ -526,7 +526,7 @@ export default function DashboardLayout({
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative z-10">
         {/* Mobile header */}
         <div
-          className="lg:hidden flex-none sticky top-0 z-30 safe-area-top flex items-center justify-between px-4 py-3"
+          className="pab-fixed-chrome lg:hidden flex-none sticky top-0 z-30 safe-area-top flex items-center justify-between px-4 py-3"
           style={{
             background: 'rgba(10, 14, 28, 0.86)',
             backdropFilter: 'blur(18px)',
@@ -570,7 +570,7 @@ export default function DashboardLayout({
 
         {/* Mobile bottom tab bar */}
         <nav
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 safe-area-bottom"
+          className="pab-fixed-chrome lg:hidden fixed bottom-0 inset-x-0 z-40 safe-area-bottom"
           style={{
             height: 'var(--pab-mobile-nav-height)',
             background: 'rgba(10, 14, 28, 0.92)',

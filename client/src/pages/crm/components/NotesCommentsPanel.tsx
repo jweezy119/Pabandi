@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useVisibleRows } from '../../../hooks/useVisibleRows';
+import { LoadMoreButton } from '../../../components/primitives/LoadMoreButton';
 import { Button } from '../../../components/primitives/Button';
 import { getAuthToken } from '../../../utils/authToken';
 
@@ -48,6 +50,9 @@ export function NotesCommentsPanel({ clientId }: { clientId: string }) {
     }
   };
 
+  const visibleNotes = useVisibleRows(notes, 10);
+  const visibleComments = useVisibleRows(comments, 10);
+
   return (
     <div className="rounded-2xl border border-[var(--warm-sand)]/40 bg-[var(--cream)]/40 p-4 space-y-5">
       <h3 className="font-bold text-[var(--warm-ink)]">Notes & discussion</h3>
@@ -57,13 +62,14 @@ export function NotesCommentsPanel({ clientId }: { clientId: string }) {
         <p className="text-xs font-bold uppercase tracking-wider text-[var(--soft-stone)] mb-2">Notes</p>
         <div className="space-y-2">
           {notes.length === 0 && <p className="text-sm text-[var(--soft-stone)]">No notes yet.</p>}
-          {notes.map((n) => (
+          {visibleNotes.shown.map((n) => (
             <div key={n.id} className="rounded-xl bg-white/60 p-3">
               {n.title && <p className="font-semibold text-sm text-[var(--warm-ink)]">{n.title}</p>}
               <p className="text-sm text-[var(--warm-ink)] whitespace-pre-wrap">{n.body}</p>
               <p className="text-[11px] text-[var(--soft-stone)] mt-1">{n.authorName} · {new Date(n.createdAt).toLocaleString()}</p>
             </div>
           ))}
+          <LoadMoreButton remaining={visibleNotes.remaining} onClick={visibleNotes.loadMore} />
         </div>
         <textarea
           value={noteBody}
@@ -87,12 +93,13 @@ export function NotesCommentsPanel({ clientId }: { clientId: string }) {
         <p className="text-xs font-bold uppercase tracking-wider text-[var(--soft-stone)] mb-2">Discussion</p>
         <div className="space-y-2">
           {comments.length === 0 && <p className="text-sm text-[var(--soft-stone)]">No comments yet.</p>}
-          {comments.map((c) => (
+          {visibleComments.shown.map((c) => (
             <div key={c.id} className="rounded-xl bg-white/60 p-3">
               <p className="text-sm text-[var(--warm-ink)] whitespace-pre-wrap">{c.body}</p>
               <p className="text-[11px] text-[var(--soft-stone)] mt-1">{c.authorName} · {new Date(c.createdAt).toLocaleString()}</p>
             </div>
           ))}
+          <LoadMoreButton remaining={visibleComments.remaining} onClick={visibleComments.loadMore} />
         </div>
         <textarea
           value={commentBody}
