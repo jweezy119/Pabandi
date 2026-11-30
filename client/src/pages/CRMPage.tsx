@@ -163,7 +163,7 @@ export const CRMPage: React.FC = () => {
 
       {/* Content */}
       <div className="max-w-5xl mx-auto px-4 py-4 md:py-6">
-        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.danger + '15', color: tokens.color.danger, border: `1px solid ${tokens.color.danger}30` }}>{err}</div>}
+        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.dangerTint, color: tokens.color.danger, border: `1px solid ${tokens.color.dangerBorder}` }}>{err}</div>}
 
         {/* Overview */}
         {tab === 'overview' && (

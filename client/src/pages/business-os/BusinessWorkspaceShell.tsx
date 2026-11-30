@@ -1007,7 +1007,7 @@ const Chip = ({
       padding: '4px 10px',
       borderRadius: tokens.radius.full,
       border: `1px solid ${active ? tokens.color.primary : tokens.color.border}`,
-      background: active ? `${tokens.color.primary}1f` : 'transparent',
+      background: active ? tokens.color.primaryTint : 'transparent',
       color: active ? tokens.color.primary : tokens.color.textMuted,
       cursor: onClick ? 'pointer' : 'default',
     }}
@@ -1036,7 +1036,7 @@ const Btn = ({
       borderRadius: tokens.radius.sm,
       border:
         variant === 'ghost' ? `1px solid ${tokens.color.border}` : `1px solid ${tokens.color.primary}`,
-      background: variant === 'ghost' ? 'transparent' : `${tokens.color.primary}22`,
+      background: variant === 'ghost' ? 'transparent' : tokens.color.primaryTint,
       color: variant === 'ghost' ? tokens.color.textMuted : tokens.color.primary,
       cursor: disabled ? 'wait' : 'pointer',
       opacity: disabled ? 0.6 : 1,

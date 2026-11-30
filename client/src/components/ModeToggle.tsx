@@ -54,8 +54,8 @@ export function ModeToggle() {
       title={isBusiness ? 'Switch to Personal mode (Trust Passport, Wallet, Sessions)' : 'Switch to Business mode (CRM)'}
       className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-all"
       style={{
-        background: isBusiness ? 'var(--clay)' : 'var(--sage)',
-        color: 'white',
+        background: isBusiness ? 'var(--pab-accent)' : 'var(--sage)',
+        color: 'var(--pab-on-accent)',
         borderColor: isBusiness ? 'var(--clay)' : 'var(--sage)',
       }}
       whileTap={{ scale: 0.95 }}

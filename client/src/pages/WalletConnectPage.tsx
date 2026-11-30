@@ -185,9 +185,9 @@ export const WalletConnectPage: React.FC = () => {
           <div
             className="px-4 py-3 rounded-xl text-sm"
             style={{
-              background: tokens.color.danger + '15',
+              background: tokens.color.dangerTint,
               color: tokens.color.danger,
-              border: `1px solid ${tokens.color.danger}30`,
+              border: `1px solid ${tokens.color.dangerBorder}`,
             }}
           >
             {error}

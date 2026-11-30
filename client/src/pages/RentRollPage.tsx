@@ -64,7 +64,7 @@ export const RentRollPage: React.FC = () => {
           <Link to="/property-manager" className="text-sm text-[var(--clay)] hover:text-[var(--clay)]">← Back to CRM</Link>
         </div>
 
-        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.danger + '15', color: tokens.color.danger }}>{err}</div>}
+        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.dangerTint, color: tokens.color.danger }}>{err}</div>}
 
         {/* Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">

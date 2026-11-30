@@ -27,10 +27,12 @@ export function ClayButton({
   const reduced = useReducedMotion();
   const base =
     'inline-flex items-center justify-center px-4 py-2 rounded-xl font-medium disabled:opacity-50 disabled:cursor-not-allowed';
+  // Every variant uses a semantic pair from the active theme. The old
+  // `bg-slate-800 text-[var(--warm-ink)]` pair was ~1:1 in light mode.
   const variants = {
-    primary: 'bg-emerald-500 hover:bg-emerald-400 text-slate-900 shadow-sm shadow-emerald-500/20',
-    secondary: 'bg-slate-800 hover:bg-slate-700 text-[var(--warm-ink)] border border-slate-700',
-    danger: 'bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20',
+    primary: 'bg-[var(--pab-accent)] hover:brightness-105 text-[var(--pab-on-accent)] shadow-sm',
+    secondary: 'bg-[var(--pab-surface)] hover:bg-[var(--warm-sand)] text-[var(--pab-text)] border border-[var(--pab-border)]',
+    danger: 'bg-[var(--pab-danger)]/15 hover:bg-[var(--pab-danger)]/25 text-[var(--pab-tone-danger)] border border-[var(--pab-danger)]/30',
   } as const;
 
   return (

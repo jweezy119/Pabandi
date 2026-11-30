@@ -56,7 +56,7 @@ export function TrustStampsPanel({
     return (
       <div
         className="rounded-2xl border px-4 py-6 text-sm"
-        style={{ background: `${tokens.color.surface}66`, borderColor: `${tokens.color.border}88`, color: tokens.color.textDim }}
+        style={{ background: tokens.color.surfaceTint, borderColor: tokens.color.borderTint, color: tokens.color.textDim }}
       >
         {title} — loading...
       </div>
@@ -67,7 +67,7 @@ export function TrustStampsPanel({
     return (
       <div
         className="rounded-2xl border px-4 py-6 text-sm"
-        style={{ background: `${tokens.color.surface}66`, borderColor: `${tokens.color.border}88`, color: tokens.color.textDim }}
+        style={{ background: tokens.color.surfaceTint, borderColor: tokens.color.borderTint, color: tokens.color.textDim }}
       >
         <div className="font-semibold" style={{ color: tokens.color.text }}>
           {title}
@@ -80,15 +80,15 @@ export function TrustStampsPanel({
   return (
     <div
       className="rounded-2xl border overflow-hidden"
-      style={{ background: `${tokens.color.surface}66`, borderColor: `${tokens.color.border}88`, color: tokens.color.text }}
+      style={{ background: tokens.color.surfaceTint, borderColor: tokens.color.borderTint, color: tokens.color.text }}
     >
-      <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: `1px solid ${tokens.color.border}66` }}>
+      <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: `1px solid ${tokens.color.borderTint}` }}>
         <div className="text-sm font-semibold">{title}</div>
         <div className="text-xs font-mono" style={{ color: tokens.color.textDim }}>
           {effectiveScore} pts
         </div>
       </div>
-      <div className="divide-y" style={{ borderColor: `${tokens.color.border}55` }}>
+      <div className="divide-y" style={{ borderColor: tokens.color.borderTint }}>
         {mapped.map((stamp) => (
           <div key={stamp.id} className="flex items-center justify-between gap-4 px-4 py-3">
             <div className="flex flex-col">
