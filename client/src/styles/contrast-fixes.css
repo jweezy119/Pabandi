@@ -111,6 +111,42 @@ html[data-theme="light"] .pg-dashboard [class*="bg-white/"] {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
+   Mobile speed — skip layout/paint for off-screen rows and stop
+   compositing blurred chrome over a scrolling list.
+   ═══════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767px) {
+  /* Repeated CRM rows: the browser skips layout and paint until a row is
+     near the viewport. `contain-intrinsic-size` keeps the scrollbar stable. */
+  .clay-table-row,
+  .clay-list-row,
+  .clay-timeline-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 76px;
+  }
+
+  /* Staggered entrance animations on every row cost a layout pass per row.
+     Keep the first three (the visible ones) and drop the rest. */
+  .clay-rise[style*="animation-delay"],
+  .clay-delay-1,
+  .clay-delay-2,
+  .clay-delay-3,
+  .clay-delay-4,
+  .clay-delay-5,
+  .clay-delay-6 {
+    animation: none !important;
+  }
+
+  /* Fixed nav/header is opaque on phones: a blurred layer that recomposites
+     on every scroll frame is the most expensive thing in the shell. */
+  .pab-fixed-chrome {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--pab-surface) !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
    Smoothness — compositor-only motion, no double transforms.
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -141,7 +177,7 @@ a[role="button"]:not(:disabled):active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto !important; }
+  html, body, .mobile-scroll, .overflow-y-auto, .overflow-auto { scroll-behavior: auto !important; }
   .pg-mobile-drawer { animation: none; }
   button:not(:disabled):hover,
   a[role="button"]:not(:disabled):hover { translate: none; }

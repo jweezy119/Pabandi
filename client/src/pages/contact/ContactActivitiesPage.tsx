@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import DashboardLayout from '../../components/DashboardLayout';
 import { ClaySkeletonCard } from '../../components/primitives/ClaySkeleton';
 import { getAuthToken } from '../../utils/authToken';
+import { useVisibleRows } from '../../hooks/useVisibleRows';
+import { LoadMoreButton } from '../../components/primitives/LoadMoreButton';
 
 const navItems = [
   { path: '/contact/leads', label: 'Leads', icon: 'person_add' },
@@ -38,6 +40,8 @@ export default function ContactActivitiesPage() {
     fetchActivities();
   }, []);
 
+  const { shown, remaining, loadMore } = useVisibleRows(activities);
+
   return (
     <DashboardLayout osName="ContactOS" osIcon="C" osColor="clay" navItems={navItems}>
       <div className="space-y-6">
@@ -50,7 +54,7 @@ export default function ContactActivitiesPage() {
           </div>
         ) : (
           <div className="rounded-[var(--radius-card)] overflow-hidden" style={{ background: 'white', boxShadow: 'var(--shadow-soft)' }}>
-            {activities.map((act) => (
+            {shown.map((act) => (
               <div
                 key={act.id}
                 className="p-5 flex items-center gap-4"
@@ -72,6 +76,7 @@ export default function ContactActivitiesPage() {
                 </div>
               </div>
             ))}
+            <LoadMoreButton remaining={remaining} onClick={loadMore} />
           </div>
         )}
       </div>

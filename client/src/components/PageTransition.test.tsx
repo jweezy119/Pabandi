@@ -95,7 +95,9 @@ describe('useTelegramWebApp', () => {
       },
     };
 
-    render(<TelegramProbe />);
+    // The hook calls useNavigate(), so the probe needs a router even though
+    // this test only asserts that the desktop stub APIs are left untouched.
+    render(<MemoryRouter><TelegramProbe /></MemoryRouter>);
     expect(screen.getByTestId('tg-status').textContent).toBe('outside');
     expect(ready).not.toHaveBeenCalled();
     expect(expand).not.toHaveBeenCalled();

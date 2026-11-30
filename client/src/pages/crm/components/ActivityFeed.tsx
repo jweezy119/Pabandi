@@ -1,8 +1,12 @@
 import React from 'react';
 import { Card } from '../../../components/primitives/Card';
 import { Chip } from '../../../components/primitives/Chip';
+import { LoadMoreButton } from '../../../components/primitives/LoadMoreButton';
+import { useVisibleRows } from '../../../hooks/useVisibleRows';
 
 export function ActivityFeed({ activities, onToggleTask, onActivityClick }: { activities: any[], onToggleTask: (id: string, completed: boolean) => void, onActivityClick: (id: string) => void }) {
+  const { shown, remaining, loadMore } = useVisibleRows(activities);
+
   const getTypeIcon = (type: string) => {
     switch (type) {
       case 'CALL': return 'call';
@@ -15,7 +19,7 @@ export function ActivityFeed({ activities, onToggleTask, onActivityClick }: { ac
 
   return (
     <div className="space-y-3">
-      {activities.map(act => (
+      {shown.map(act => (
         <Card key={act.id} variant="default" padding="md" hover className="flex items-start gap-4 border border-[var(--warm-sand)]/60 cursor-pointer" onClick={() => onActivityClick(act.id)}>
           {act.type === 'TASK' ? (
             <button
@@ -75,6 +79,7 @@ export function ActivityFeed({ activities, onToggleTask, onActivityClick }: { ac
           </div>
         </Card>
       ))}
+      <LoadMoreButton remaining={remaining} onClick={loadMore} />
     </div>
   );
 }

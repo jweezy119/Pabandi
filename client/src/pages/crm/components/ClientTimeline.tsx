@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { Card, Chip } from '../../../components/primitives';
+import { LoadMoreButton } from '../../../components/primitives/LoadMoreButton';
+import { useVisibleRows } from '../../../hooks/useVisibleRows';
 
 export default function ClientTimeline({ activities, deals, invoices, jobs, notes, files }: any) {
   
@@ -20,12 +22,14 @@ export default function ClientTimeline({ activities, deals, invoices, jobs, note
     return events.sort((a, b) => b.date.getTime() - a.date.getTime());
   }, [activities, deals, invoices, jobs, notes, files]);
 
+  const { shown, remaining, loadMore } = useVisibleRows(timelineEvents);
+
   return (
     <Card hover={false} className="clay-rise">
       <h2 className="text-xl font-bold clay-heading mb-6">Activity Timeline</h2>
       <div className="space-y-6">
-        {timelineEvents.map((ev: any, idx) => (
-          <div key={`${ev.id}-${idx}`} className="relative pl-6 border-l-2 border-[var(--warm-sand)]">
+        {shown.map((ev: any, idx) => (
+          <div key={`${ev.id}-${idx}`} className="clay-timeline-row relative pl-6 border-l-2 border-[var(--warm-sand)]">
             <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-[var(--clay)] border-2 border-white shadow-sm" />
             
             <div className="bg-[var(--warm-sand)]/20 p-4 rounded-2xl border border-[rgba(191,179,163,0.3)]">
@@ -54,6 +58,7 @@ export default function ClientTimeline({ activities, deals, invoices, jobs, note
             </div>
           </div>
         ))}
+        <LoadMoreButton remaining={remaining} onClick={loadMore} />
         {timelineEvents.length === 0 && (
           <div className="text-sm text-[var(--soft-stone)] text-center py-4">No activity recorded yet.</div>
         )}

@@ -405,7 +405,7 @@ export default function Layout() {
       </div>
 
       {!isAuthPage && !isStandalone && (
-        <header className={`flex justify-between items-center w-full px-3 sm:px-6 min-h-[3.5rem] sm:min-h-[4rem] safe-area-top fixed top-0 z-40 border-b transition-all duration-300 ${scrolled ? 'bg-[var(--cream)]/88 backdrop-blur-xl border-[var(--soft-stone)]/30 shadow-sm' : 'bg-[var(--cream)]/70 backdrop-blur-xl border-[var(--soft-stone)]/20'}`}>
+        <header className={`pab-fixed-chrome flex justify-between items-center w-full px-3 sm:px-6 min-h-[3.5rem] sm:min-h-[4rem] safe-area-top fixed top-0 z-40 border-b transition-all duration-300 ${scrolled ? 'bg-[var(--cream)]/88 backdrop-blur-xl border-[var(--soft-stone)]/30 shadow-sm' : 'bg-[var(--cream)]/70 backdrop-blur-xl border-[var(--soft-stone)]/20'}`}>
           <div className="flex items-center gap-2 sm:gap-3">
             {isAuthenticated ? (
               <Link to={isOwnerOrAdmin ? '/dashboard' : '/profile'} className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[var(--clay)] text-[var(--warm-ink)] flex items-center justify-center text-xs sm:text-sm font-bold shrink-0 touch-target">
@@ -490,7 +490,7 @@ export default function Layout() {
       </main>
 
       {!isAuthPage && !isStandalone && (
-        <nav className="fixed bottom-0 inset-x-0 z-50 backdrop-blur-xl border-t border-[var(--pab-border)] md:hidden safe-area-pb" style={{ height: 'var(--pab-mobile-nav-height)', backgroundColor: 'var(--bg-surface)', boxShadow: '0 -4px 20px rgba(180, 130, 90, 0.08)' }} aria-label="Mobile navigation">
+        <nav className="pab-fixed-chrome fixed bottom-0 inset-x-0 z-50 backdrop-blur-xl border-t border-[var(--pab-border)] md:hidden safe-area-pb" style={{ height: 'var(--pab-mobile-nav-height)', backgroundColor: 'var(--bg-surface)', boxShadow: '0 -4px 20px rgba(180, 130, 90, 0.08)' }} aria-label="Mobile navigation">
           <div className="flex justify-around items-center h-full px-2 py-1 max-w-md mx-auto">
             <MobileTab to="/" icon="explore" label="Home" current={location.pathname === '/'} />
             <MobileTab to="/contact" icon="contacts" label="Contact" current={location.pathname.startsWith('/contact')} />
