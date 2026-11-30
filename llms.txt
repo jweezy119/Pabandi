@@ -112,6 +112,15 @@ curl --get https://pabandi.onrender.com/.well-known/search --data-urlencode "q=h
 | `pabandi_crm_create_quote` | Create a milestone quote with a public estimate link. Capped at $25,000 per call. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_crm_report` | Read tenant-scoped CRM aggregates: pipeline, revenue or activity. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_agent_audit` | Read this agent key's own action audit log to reconcile spend and refusals. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_client_intelligence` | Read a client's intelligence summary — canonical 0–100 score, band, stage, outstanding invoices, score factors, deal state and next actions. Tenant is resolved from the key owner; no client-supplied business id is accepted. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_recommend_terms` | Get deposit/terms guidance derived from the canonical reliability score. Read-only recommendation — it does not create or change a quote. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_get_quote` | Read one quote inside the agent key's tenant by its unguessable quoteRef. Includes status, totals, milestones and the public estimate URL. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_accept_quote` | Record a client's acceptance of a quote in this tenant. Status-only: never moves money. Already-accepted or cancelled quotes are rejected and the action is audited. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_meta_objects` | Discover the custom objects and field definitions configured in this tenant. Use before pabandi_meta_records. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_meta_records` | List records of a tenant custom object by its name, plural name or id. Maximum 100 records per call. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_wallet_screening_history` | Read persisted on-chain wallet screening results for a client in this tenant, newest first. Never screens a new wallet — use pabandi_screen_wallet for that. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_agent_notifications` | Read the authenticated agent owner's notifications (type, title, action URL, read state). Read-only; marking read stays in the user UI. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_trust_attestation_verify` | Verify a PTP trust attestation or agent passport offline using the published protocol rules. Verification only — issuance requires an authenticated owner. | auth | `POST /mcp` (tools/call) |
 <!-- END GENERATED TOOLS -->
 
 ## Agent REST API
