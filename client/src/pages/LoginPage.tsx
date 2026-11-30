@@ -24,6 +24,15 @@ const TelegramIcon = () => (
   </svg>
 );
 
+const MicrosoftIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 23 23" aria-hidden="true">
+    <rect x="1" y="1" width="10" height="10" fill="#F25022" />
+    <rect x="12" y="1" width="10" height="10" fill="#7FBA00" />
+    <rect x="1" y="12" width="10" height="10" fill="#00A4EF" />
+    <rect x="12" y="12" width="10" height="10" fill="#FFB900" />
+  </svg>
+);
+
 const WalletIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
@@ -130,6 +139,19 @@ export default function LoginPage() {
   const isAnyLoading = walletLoading || emailLoading || telegramLoading;
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState(searchParams.get('message') || '');
+  // The server owns this flag: Entra credentials are never baked into the
+  // client bundle, so no VITE_ variable is needed and it stays hidden unless
+  // a real app registration exists.
+  const [microsoftEnabled, setMicrosoftEnabled] = useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch(`${API_HOST}/api/v1/auth/social/microsoft/config`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (active) setMicrosoftEnabled(Boolean(data?.data?.enabled)); })
+      .catch(() => { if (active) setMicrosoftEnabled(false); });
+    return () => { active = false; };
+  }, []);
 
   const privyAppId = import.meta.env.VITE_PRIVY_APP_ID;
   const isPrivyConfigured = Boolean(privyAppId && typeof privyAppId === 'string' && privyAppId.length === 25);
@@ -161,6 +183,15 @@ export default function LoginPage() {
     const origin = encodeURIComponent(window.location.origin);
     const returnTo = encodeURIComponent(buildOnboardingUrl());
     window.location.href = `${API_HOST}/api/v1/auth/social/github?origin=${origin}&return_to=${returnTo}`;
+  };
+
+  // 1b. Microsoft Entra ID — fully independent of Google/Privy.
+  const handleMicrosoftAuth = () => {
+    const params = new URLSearchParams({
+      origin: window.location.origin,
+      return_to: buildOnboardingUrl(),
+    });
+    window.location.href = `${API_HOST}/api/v1/auth/social/microsoft?${params.toString()}`;
   };
 
   // 2. Telegram Authentication (Widget & WebApp / Mini App)
@@ -365,6 +396,19 @@ export default function LoginPage() {
             <GitHubIcon />
             <span>Continue with GitHub</span>
           </button>
+
+          {/* 1b. Continue with Microsoft — only when the server is configured */}
+          {microsoftEnabled && (
+            <button
+              type="button"
+              onClick={handleMicrosoftAuth}
+              disabled={isAnyLoading}
+              className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-[var(--pbn-border)] bg-[var(--pbn-surface)] px-4 py-3 text-sm font-semibold text-[var(--pbn-text)] transition-all hover:bg-[var(--pbn-surface-hover)] hover:border-[var(--pbn-border-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--pbn-accent)]/50 active:scale-[0.99] disabled:opacity-50"
+            >
+              <MicrosoftIcon />
+              <span>Continue with Microsoft</span>
+            </button>
+          )}
 
           {/* 2. Continue with Telegram (Native for AI agents & bots) */}
           <button

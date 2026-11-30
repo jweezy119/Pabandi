@@ -102,6 +102,13 @@ export interface ExpectedColumn {
  * is otherwise unanswerable from a column name.
  */
 export const EXPECTED_COLUMNS: ExpectedColumn[] = [
+  // Entra ID sign-in — the callback writes this column on every Microsoft login.
+  {
+    table: 'User',
+    column: 'microsoftId',
+    nullable: true,
+    purpose: 'Microsoft Entra sign-in: stable tenant:object identity for account linking',
+  },
   // rail-router / payment retry — ReconciliationMatch, added 20261010.
   {
     table: 'ReconciliationMatch',
