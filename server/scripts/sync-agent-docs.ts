@@ -89,8 +89,7 @@ for (const copy of SERVED_COPIES) {
 }
 
 // ── server.json manifest ─────────────────────────────────────────────────────
-const serverJson = JSON.parse(read('server.json'));
-serverJson.tools = (TOOLS as any[]).map((t) => {
+const buildManifestTools = () => (TOOLS as any[]).map((t) => {
   const reg = byMcpName.get(t.name);
   return {
     name: t.name,
@@ -99,9 +98,31 @@ serverJson.tools = (TOOLS as any[]).map((t) => {
     ...(reg?.access && reg.access !== 'public' ? { access: reg.access } : {}),
   };
 });
+
+const serverJson = JSON.parse(read('server.json'));
+serverJson.tools = buildManifestTools();
 write('server.json', JSON.stringify(serverJson, null, 2) + '\n');
 
-console.log(`synced ${(TOOLS as any[]).length} tools into llms.txt and server.json (API base: ${API_BASE})`);
+// The directories you actually submit to (Smithery, pay.sh, Cloudflare x402,
+// the worker, the launch kit and /.well-known/agents.json) are separate files
+// that used to be hand-maintained — new tools silently went missing there.
+// Regenerate them from the same TOOLS array as server.json.
+const OTHER_MANIFESTS = [
+  'mcp-worker/server.json',
+  'registry/smithery.json',
+  'registry/pay-sh.json',
+  'registry/cloudflare-x402.json',
+  '.well-known/agents.json',
+  'launch/mcp-manifest.json',
+];
+for (const rel of OTHER_MANIFESTS) {
+  if (!fs.existsSync(path.join(ROOT, rel))) continue;
+  const doc = JSON.parse(read(rel));
+  doc.tools = buildManifestTools();
+  write(rel, JSON.stringify(doc, null, 2) + '\n');
+}
+
+console.log(`synced ${(TOOLS as any[]).length} tools into llms.txt and all manifests (API base: ${API_BASE})`);
 for (const [mcpName, reg] of registryByName) {
   if (!mcpName) console.warn(`NOTE  registry entry ${reg.name} has no mcpName`);
 }

@@ -7,12 +7,14 @@ import { aiProviderStatus } from './ai/aiProvider.router';
 import { aiNlpService } from './ai.nlp.service';
 import { runConcierge } from './concierge.service';
 import { jevStatus } from './jev.service';
+import { searchAgentDocs } from './agentSearch.service';
 import { prisma } from '../utils/database';
 import { guardOutput, sanitizeUntrusted } from '../security/aiGuard';
 
 type Handler = (args: any, user?: AgentToolUser) => Promise<any>;
 
 export const agentToolHandlers: Record<string, Handler> = {
+  pabandi_search: (args) => searchAgentDocs(String(args.query || ''), Number(args.limit || 5)),
   pabandi_list_businesses: (args) => agentTools.listBusinesses(args),
   pabandi_get_business: (args) => agentTools.getBusinessById(String(args.businessId)),
   pabandi_create_booking: (args, user) => agentTools.createBookingForAgent(user as AgentToolUser, args),

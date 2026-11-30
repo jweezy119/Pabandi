@@ -126,6 +126,26 @@ const spec = {
     '/agents/tools': {
       get: { summary: 'List MCP tools', responses: { 200: { description: 'Tool manifest' } } },
     },
+    '/agents/search': {
+      get: {
+        summary: 'Search Pabandi docs and API surface (Cloudflare Search-for-Agents compatible); returns Markdown excerpts with sources',
+        parameters: [
+          { in: 'query', name: 'q', required: true, schema: { type: 'string', minLength: 2 } },
+          { in: 'query', name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 10, default: 5 } },
+        ],
+        responses: { 200: { description: 'Search response with Markdown and source results' }, 400: { description: 'Missing q' } },
+      },
+    },
+    '/.well-known/search': {
+      get: {
+        summary: 'Cloudflare-compatible Search for Agents endpoint; returns Markdown, not a generated answer',
+        parameters: [
+          { in: 'query', name: 'q', required: true, schema: { type: 'string', minLength: 2 } },
+          { in: 'query', name: 'limit', required: false, schema: { type: 'integer', minimum: 1, maximum: 10, default: 5 } },
+        ],
+        responses: { 200: { description: 'text/markdown excerpts with sources' }, 400: { description: 'Missing q' } },
+      },
+    },
     '/agents/context': {
       get: { summary: 'Resolve the agent key tenant, scopes and spend budget', security: [{ apiKey: [] }], responses: { 200: { description: 'Agent context' } } },
     },

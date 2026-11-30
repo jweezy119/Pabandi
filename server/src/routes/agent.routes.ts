@@ -11,8 +11,18 @@ import { createAgentKey, listAgentKeys, revokeAgentKey } from '../services/agent
 import { getPaidProofByPublicId, listPaidProofsForWorker } from '../services/paidProof.service';
 import { webacyRiskService } from '../services/webacyRisk.service';
 import { agentCrmTools } from '../services/agentCrmTools.service';
+import { searchAgentDocs } from '../services/agentSearch.service';
 
 const router = Router();
+
+// Public discovery search — mirrors /.well-known/search for agents that only
+// know the /api/v1/agents surface.
+const searchRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 // Strict rate limit for public wallet screening to protect Webacy free-tier API quota.
 const walletScreenRateLimiter = rateLimit({
@@ -24,6 +34,18 @@ const walletScreenRateLimiter = rateLimit({
     success: false,
     error: 'Too many wallet screening requests. Rate limit exceeded (30 req/min).',
   },
+});
+
+router.get('/search', searchRateLimiter, async (req: Request, res: Response) => {
+  try {
+    const query = String(req.query.q || '').trim();
+    if (!query) return res.status(400).json({ success: false, error: 'q is required' });
+    const result = await searchAgentDocs(query, Number(req.query.limit) || 5);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.json({ success: true, data: result });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, error: error.message });
+  }
 });
 
 router.get('/tools', (_req: Request, res: Response) => {
