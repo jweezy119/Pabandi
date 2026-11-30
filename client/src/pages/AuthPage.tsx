@@ -98,6 +98,15 @@ const UserIcon = () => (
   </svg>
 );
 
+const MicrosoftIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 23 23" aria-hidden="true">
+    <rect x="1" y="1" width="10" height="10" fill="#F25022" />
+    <rect x="12" y="1" width="10" height="10" fill="#7FBA00" />
+    <rect x="1" y="12" width="10" height="10" fill="#00A4EF" />
+    <rect x="12" y="12" width="10" height="10" fill="#FFB900" />
+  </svg>
+);
+
 const FieldError = ({ msg }: { msg: string }) => (
   <p className="mt-1.5 text-xs font-medium text-[var(--terracotta)]">{msg}</p>
 );
@@ -258,6 +267,18 @@ export default function AuthPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<string | null>(null);
+  // Hidden unless the API reports a configured Entra app registration.
+  const [microsoftEnabled, setMicrosoftEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const backendUrl = getBackendUrl();
+    fetch(`${backendUrl}/api/v1/auth/social/microsoft/config`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (active) setMicrosoftEnabled(Boolean(data?.data?.enabled)); })
+      .catch(() => { if (active) setMicrosoftEnabled(false); });
+    return () => { active = false; };
+  }, []);
   const { isAuthenticated, login, register, loginWithWallet } = useAuthStore();
   const navigate = useNavigate();
   const clearErrors = () => { setError(''); setFieldErrors({}); }
@@ -355,6 +376,20 @@ export default function AuthPage() {
     window.location.href = `${backendUrl}/api/v1/auth/social/github?${params.toString()}`;
   };
 
+  const handleMicrosoftAuth = () => {
+    setOauthLoading('microsoft');
+    const backendUrl = getBackendUrl();
+    const params = new URLSearchParams({
+      role,
+      origin: window.location.origin,
+      return_to:
+        safeInternalPath((location.state as { from?: string } | null)?.from) ||
+        safeInternalPath(searchParams.get('redirect')) ||
+        '/dashboard',
+    });
+    window.location.href = `${backendUrl}/api/v1/auth/social/microsoft?${params.toString()}`;
+  };
+
   const isSignup = mode === 'signup';
   const isBusiness = role === 'business';
 
@@ -411,7 +446,10 @@ export default function AuthPage() {
 
   const socialLogins = [
     { id: 'github', name: 'GitHub', icon: <GitHubIcon />, color: 'bg-[var(--warm-sand)] hover:bg-[var(--warm-sand)]', onClick: handleGitHubAuth },
-  ] as const;
+    ...(microsoftEnabled
+      ? [{ id: 'microsoft', name: 'Microsoft', icon: <MicrosoftIcon />, color: 'bg-[var(--warm-sand)] hover:bg-[var(--warm-sand)]', onClick: handleMicrosoftAuth }]
+      : []),
+  ];
 
   return (
     <div className="flex min-h-screen items-center justify-center relative overflow-hidden px-4 py-12" style={{ background: 'var(--cream)' }}>

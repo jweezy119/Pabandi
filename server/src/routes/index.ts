@@ -4,12 +4,14 @@ import { logger } from '../utils/logger';
 // Direct core routes
 import authRoutes from './auth.routes';
 import githubAuthRoutes from './githubAuth.routes';
+import microsoftAuthRoutes from './microsoftAuth.routes';
 
 export const apiRouter = Router();
 
 // Critical direct routes
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/auth/social', githubAuthRoutes);
+apiRouter.use('/auth/social', microsoftAuthRoutes);
 // Always-on API description; served here so it is not behind a lazy domain import.
 // Static ESM import also works under Vitest, where a CommonJS require of a .ts
 // route file fails and takes every integration suite down before it starts.

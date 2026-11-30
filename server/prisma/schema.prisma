@@ -166,6 +166,7 @@ model User {
   facebookId              String?       @unique
   githubId                String?       @unique
   telegramId              String?       @unique
+  microsoftId             String?       @unique
   resetToken              String?
   resetTokenExpires       DateTime?
   linkedinId              String?       @unique

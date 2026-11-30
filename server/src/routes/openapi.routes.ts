@@ -123,6 +123,15 @@ const spec = {
       get: { summary: 'List agent API keys', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Keys' } } },
       post: { summary: 'Create an agent API key', responses: { 201: { description: 'Created key (shown once)' } } },
     },
+    '/auth/social/microsoft/config': {
+      get: { summary: 'Whether Microsoft Entra sign-in is configured (button visibility)', responses: { 200: { description: '{ enabled, provider, tenantConfigured }' } } },
+    },
+    '/auth/social/microsoft': {
+      get: { summary: 'Start Microsoft Entra sign-in (PKCE + signed state)', responses: { 302: { description: 'Redirect to login.microsoftonline.com' }, 503: { description: 'Not configured' } } },
+    },
+    '/auth/social/microsoft/callback': {
+      get: { summary: 'Verify id_token and issue a Pabandi session', responses: { 302: { description: 'Redirect to the SPA callback with tokens' } } },
+    },
     '/agents/tools': {
       get: { summary: 'List MCP tools', responses: { 200: { description: 'Tool manifest' } } },
     },

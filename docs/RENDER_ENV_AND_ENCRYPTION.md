@@ -35,6 +35,7 @@ openssl rand -base64 48
 | `RESEND_API_KEY`, `EMAIL_FROM` | for outbound mail | `EMAIL_FROM` must be a verified sender domain. |
 | AI provider keys | optional | `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `POLLINATIONS_ENABLED`. |
 | `PTP_SIGNING_SECRET` | optional | Needed only for PTP attestations; absence no longer blocks boot. |
+| `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_OAUTH_REDIRECT_URI` | optional | Entra ID sign-in. The login button is hidden unless the app is configured. Uses PKCE + signed state; verifies the `id_token` against Microsoft's JWKS. |
 | `CLOUDFLARE_AI_SEARCH_MCP_URL` / `CLOUDFLARE_SEARCH_ENDPOINT` | optional | Cloudflare Search for Agents. When set, `/.well-known/search`, `pabandi_search` and `/api/v1/agents/search` proxy to the indexed Cloudflare instance. Without them a local index over llms.txt + openapi.yaml answers. HTTPS only; hosts must be `*.cloudflare.com` or `pabandi.com` unless `CLOUDFLARE_SEARCH_ALLOW_ANY_HOST=true`. |
 
 Render blueprint entries marked `generateValue: true` are only applied when the blueprint is synced. If this service is managed manually in the dashboard, copy the generated values there yourself.
@@ -63,7 +64,9 @@ These are encrypted with `ENCRYPTION_KEY` and never returned by the API.
 - Use any IMAP/CalDAV provider with an app password in the forms above.
 - Or push inbound email/meetings to `POST /api/v1/channels/ingest` with HMAC-SHA256 over the raw body using `CHANNEL_INGEST_SECRET`, sent as `x-pabandi-signature`. The webhook only needs `businessId`, `customerId` (or `clientId`), `channel` (`EMAIL` or `CALENDAR`) and `body`.
 
-If you do want Google later, set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REDIRECT_URI` on the API service (plus the ID/secret on the worker for token refresh), and register the callback URL in Google Cloud. Microsoft OAuth is not implemented.
+If you do want Google later, set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REDIRECT_URI` on the API service (plus the ID/secret on the worker for token refresh), and register the callback URL in Google Cloud.
+
+**Microsoft Entra sign-in is independent of Google and Privy.** Register an app in Entra with the redirect URI `https://pabandi.onrender.com/api/v1/auth/social/microsoft/callback`, then set `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` on the API service (all `sync: false` in Render). The login button appears only when `GET /api/v1/auth/social/microsoft/config` reports `enabled: true`. The flow uses PKCE and a signed state, verifies the `id_token` against Microsoft's JWKS, and refuses to auto-link by email unless the tenant is pinned or `email_verified` is asserted.
 
 Use **Sync now** to test immediately, then watch logs for `[ChannelSync]`.
 
