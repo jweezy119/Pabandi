@@ -225,6 +225,19 @@ export const TOOLS: McpTool[] = [
     },
   },
   {
+    name: 'pabandi_search',
+    description: 'Search Pabandi public documentation and API surface (Cloudflare Search-for-Agents compatible). Returns Markdown excerpts with source URLs and relevance scores — retrieved content, never a generated answer. Use this before crawling individual pages. The same index is available at /.well-known/search?q=...',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', minLength: 2, description: 'Keywords or a natural-language question' },
+        limit: { type: 'number', minimum: 1, maximum: 10, description: 'Max excerpts to return (default 5)' },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'pabandi_ai_status',
     description: 'Report which AI providers and the Jev decision engine are configured. Booleans only, never credentials — useful for agents deciding whether to request AI-backed work.',
     requiresAuth: false,
@@ -395,6 +408,7 @@ export function initializeResult(clientProtocolVersion?: string) {
     },
     instructions:
       'Pabandi is a booking, escrow, trust passport, and payout platform. ' +
+      'Call pabandi_search (or GET /.well-known/search?q=...) to find documentation and capabilities before crawling pages. ' +
       'Authenticate with Authorization: Bearer <JWT> or x-api-key: <pab_live_...>. ' +
       'Use pabandi_list_businesses and pabandi_get_business to find supply, ' +
       'pabandi_create_booking to reserve, pabandi_mark_checkin to record verified attendance, ' +
@@ -429,6 +443,7 @@ const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   pabandi_crm_create_quote: { max: 5, windowMs: 60_000 },
   pabandi_crm_report: { max: 30, windowMs: 60_000 },
   pabandi_agent_audit: { max: 30, windowMs: 60_000 },
+  pabandi_search: { max: 60, windowMs: 60_000 },
   pabandi_ai_classify: { max: 10, windowMs: 60_000 },
   pabandi_ai_concierge: { max: 10, windowMs: 60_000 },
 };

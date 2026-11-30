@@ -41,6 +41,27 @@ curl -X POST https://pabandi.onrender.com/mcp \
 ```
 
 
+## Search for Agents (Cloudflare-compatible)
+
+Use the search endpoint instead of crawling pages. It returns retrieved
+documentation excerpts in Markdown **with source URLs and relevance scores** —
+never a generated answer. This follows Cloudflare's Search for Agents contract:
+`GET /.well-known/search?q={query}` and the HTTP `QUERY` method with a
+`text/plain` body or `{"q": "..."}`.
+
+```bash
+curl --get https://pabandi.onrender.com/.well-known/search --data-urlencode "q=how do I verify webhook signatures"
+```
+
+- MCP tool: `pabandi_search`. REST twin: `GET /api/v1/agents/search?q=...`.
+- Discovery metadata: `GET /.well-known/search-metadata.json`.
+- Set `CLOUDFLARE_AI_SEARCH_MCP_URL` or `CLOUDFLARE_SEARCH_ENDPOINT` to proxy to
+  a Cloudflare AI Search instance. Without them, the local index over llms.txt
+  and openapi.yaml answers — the same bytes served at those URLs.
+- The HTML `<head>` advertises the endpoint via `agent:instructions`,
+  `agent:endpoint`, `agent:method` and `agent:documentation` meta tags.
+
+
 ### MCP Tools
 
 <!-- BEGIN GENERATED TOOLS -->
@@ -65,6 +86,7 @@ curl -X POST https://pabandi.onrender.com/mcp \
 | `pabandi_search_auto_repair` | Search US auto repair shops by zip code / location and service type (e.g. "brakes"). Returns shops, ML Trust Scores (Fair Price & Communication), and next available bay. | auth | `POST /mcp` (tools/call) |
 | `pabandi_book_auto_repair` | Book an auto repair order on behalf of a car owner. Decodes the vehicle VIN via NHTSA, creates a RepairOrder (isBookedByAgent: true), runs the AI Fair-Price Guardrail, and triggers an SMS Magic Link for the owner to approve & fund the deposit. Requires an agent API key with booking scope. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_check_shop_trust` | Check an auto repair shop's ML-calculated Pabandi Trust Score including Fair Price Score, Communication Score, and verified inspection proof metrics. | auth | `POST /mcp` (tools/call) |
+| `pabandi_search` | Search Pabandi public documentation and API surface (Cloudflare Search-for-Agents compatible). Returns Markdown excerpts with source URLs and relevance scores — retrieved content, never a generated answer. Use this before crawling individual pages. The same index is available at /.well-known/search?q=... | auth | `POST /mcp` (tools/call) |
 | `pabandi_ai_status` | Report which AI providers and the Jev decision engine are configured. Booleans only, never credentials — useful for agents deciding whether to request AI-backed work. | auth | `POST /mcp` (tools/call) |
 | `pabandi_ai_classify` | Classify a customer message into intent, language and confidence using the internal NLP model chain (with deterministic fallback). | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_ai_concierge` | Natural-language business discovery: returns a ranked proposal with trust/escrow framing and alternatives. Read-only — it never books or moves funds. | agent key / user | `POST /mcp` (tools/call) |

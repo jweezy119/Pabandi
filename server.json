@@ -85,6 +85,10 @@
       "description": "Check an auto repair shop's ML-calculated Pabandi Trust Score including Fair Price Score, Communication Score, and verified inspection proof metrics."
     },
     {
+      "name": "pabandi_search",
+      "description": "Search Pabandi public documentation and API surface (Cloudflare Search-for-Agents compatible). Returns Markdown excerpts with source URLs and relevance scores — retrieved content, never a generated answer. Use this before crawling individual pages. The same index is available at /.well-known/search?q=..."
+    },
+    {
       "name": "pabandi_ai_status",
       "description": "Report which AI providers and the Jev decision engine are configured. Booleans only, never credentials — useful for agents deciding whether to request AI-backed work."
     },

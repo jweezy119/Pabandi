@@ -80,6 +80,11 @@ router.get('/.well-known/api-host', (_req: Request, res: Response) => {
         robots: '/robots.txt',
         openapi: '/openapi.yaml',
         tools: `/api/${process.env.API_VERSION || 'v1'}/pabandi/tools`,
+        // Cloudflare "Search for Agents" contract: GET ?q= returns Markdown
+        // excerpts with sources. Advertised here and in the client <head>.
+        search: '/.well-known/search?q={query}',
+        searchMetadata: '/.well-known/search-metadata.json',
+        searchTool: 'pabandi_search',
         agentManifest: '/.well-known/agent.json',
       },
       signup: `/api/${process.env.API_VERSION || 'v1'}/gigs/agents/register`,
