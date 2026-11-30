@@ -84,7 +84,7 @@ export function bandFor(score: number): { id: BandId; label: string; min: number
  * plain hash is trivially reversible for any enumerable id, and id-shaped values are
  * cuid, which are guessable in a way a UUID is not.
  */
-function subjectFor(passportId: string): string {
+export function subjectFor(passportId: string): string {
   const pem = requireVcPrivateKeyPem();
   return jwt.sign({ s: passportId }, pem, {
     algorithm: VC_SIGNING_ALG,

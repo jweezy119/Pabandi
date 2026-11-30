@@ -123,6 +123,13 @@ const spec = {
       get: { summary: 'List agent API keys', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Keys' } } },
       post: { summary: 'Create an agent API key', responses: { 201: { description: 'Created key (shown once)' } } },
     },
+    '/trust/verify-disclosure': {
+      post: {
+        summary: 'Verify a trust proof. Both legacy ES256 band credentials and SD-JWT presentations (containing ~) are accepted; returns valid/band/meetsThreshold without a generated answer.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['credential'], properties: { credential: { type: 'string' }, audienceBusinessId: { type: 'string' }, threshold: { type: 'number' } } } } } },
+        responses: { 200: { description: 'Verification result (valid may be false)' } },
+      },
+    },
     '/auth/social/microsoft/config': {
       get: { summary: 'Whether Microsoft Entra sign-in is configured (button visibility)', responses: { 200: { description: '{ enabled, provider, tenantConfigured }' } } },
     },

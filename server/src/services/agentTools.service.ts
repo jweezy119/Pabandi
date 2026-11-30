@@ -336,6 +336,13 @@ export async function verifyPassportProof(input: {
   threshold?: number;
 }) {
   if (input.credential) {
+    if (input.credential.includes('~')) {
+      const { verifySdJwtPresentation } = await import('../trust/sdJwt.service');
+      return verifySdJwtPresentation(input.credential, {
+        audienceBusinessId: input.audienceBusinessId,
+        threshold: input.threshold,
+      });
+    }
     return verifyTrustDisclosure(input.credential, {
       audienceBusinessId: input.audienceBusinessId,
       threshold: input.threshold,

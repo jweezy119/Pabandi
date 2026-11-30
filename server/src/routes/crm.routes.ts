@@ -18,6 +18,7 @@ import { parseCsv, csvCell } from '../utils/csv';
 import { emitCrmEvent } from '../services/crmAutomation.service';
 import { redactFields } from '../middleware/fieldAccess';
 import { mintTrustDisclosure } from '../trust/disclosure.service';
+import { mintSdJwtDisclosure } from '../trust/sdJwt.service';
 import { collectClientSignals, explainScore } from '../services/trust-core.service';
 import { webacyRiskService } from '../services/webacyRisk.service';
 import { getClientIntelligence, recommendTerms } from '../services/crmIntelligence.service';
@@ -419,20 +420,37 @@ router.post('/clients/:id/screen-wallet', async (req: AuthRequest, res: Response
 router.post('/clients/:id/trust-disclosure', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const crm = requireCrmContext(req);
-    const disclosure = await mintTrustDisclosure({
-      clientId: req.params.id,
-      serviceBusinessId: crm.businessId!,
-      audienceBusinessId: crm.businessId!,
-      baseUrl: process.env.API_PUBLIC_URL || process.env.APP_URL || 'https://pabandi.onrender.com',
-    });
-    await prisma.passportCredential.create({
-      data: {
-        jti: `${disclosure.band.id}-${Date.now()}`,
+    const baseUrl = process.env.API_PUBLIC_URL || process.env.APP_URL || 'https://pabandi.onrender.com';
+    const wantsSdJwt = req.body?.format === 'sd-jwt';
+    const disclosure = wantsSdJwt
+      ? await mintSdJwtDisclosure({
+          clientId: req.params.id,
+          serviceBusinessId: crm.businessId!,
+          audienceBusinessId: crm.businessId!,
+          baseUrl,
+        })
+      : await mintTrustDisclosure({
+          clientId: req.params.id,
+          serviceBusinessId: crm.businessId!,
+          audienceBusinessId: crm.businessId!,
+          baseUrl,
+        });
+
+    // Stable jti per day/audience/band: repeated mints upsert instead of
+    // leaving a trail of duplicate credential rows that nobody revokes.
+    const jti = wantsSdJwt
+      ? (disclosure as any).jti
+      : `${disclosure.band.id}-${Date.now()}`;
+    await prisma.passportCredential.upsert({
+      where: { jti },
+      create: {
+        jti,
         subjectId: req.params.id,
         audienceId: crm.businessId,
-        kind: 'trust_disclosure',
+        kind: wantsSdJwt ? 'trust_disclosure_sd_jwt' : 'trust_disclosure',
         expiresAt: new Date(disclosure.expiresAt),
       },
+      update: { expiresAt: new Date(disclosure.expiresAt) },
     }).catch(() => undefined);
     ok(res, disclosure);
   } catch (e) {

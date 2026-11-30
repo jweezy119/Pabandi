@@ -7,6 +7,7 @@ import { authenticate } from '../middleware/auth.middleware';
 import { getAttestationsForPassport } from '../services/trustOnchain.service';
 import { signVerifiableCredential } from '../trust/vcKeys';
 import { verifyTrustDisclosure } from '../trust/disclosure.service';
+import { verifySdJwtPresentation } from '../trust/sdJwt.service';
 import {
   getBusinessTrustMetrics,
 } from '../services/zkTrustProof.service';
@@ -215,6 +216,20 @@ function publicScores(passport: any) {
 router.post('/verify-disclosure', async (req: Request, res: Response) => {
   try {
     const { credential, audienceBusinessId, threshold } = req.body || {};
+    // SD-JWT presentations carry `~` separators. Route them to the real
+    // hash-based verifier before the legacy single-JWT path sees them.
+    if (typeof credential === 'string' && credential.includes('~')) {
+      const parsedThreshold = Number(threshold);
+      const result = verifySdJwtPresentation(credential, {
+        audienceBusinessId:
+          typeof audienceBusinessId === 'string' && audienceBusinessId ? audienceBusinessId : undefined,
+        threshold:
+          Number.isFinite(parsedThreshold) && parsedThreshold >= 0 && parsedThreshold <= 100
+            ? parsedThreshold
+            : undefined,
+      });
+      return res.json({ success: true, data: result });
+    }
     if (typeof credential !== 'string' || !credential.trim()) {
       return res.status(400).json({ success: false, error: 'credential is required' });
     }
