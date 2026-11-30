@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../services/api';
 import { ClayCard } from '../../components/clay/ClayCard';
+import { SettlementTimeline } from '../../components/booking/SettlementTimeline';
+import type { SettlementBooking } from '../../config/settlementStages';
 
-interface BookingRecord {
+interface BookingRecord extends SettlementBooking {
   id: string;
   serviceType?: string;
   slotStart: string;
@@ -26,6 +28,7 @@ interface BookingRecord {
 export default function PersonalBookingsPage() {
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -45,7 +48,7 @@ export default function PersonalBookingsPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [refreshKey]);
 
   if (loading) {
     return (
@@ -119,7 +122,17 @@ export default function PersonalBookingsPage() {
 
             return (
               <ClayCard key={booking.id} className="p-4 md:p-5" hover={true}>
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <SettlementTimeline
+                  booking={booking}
+                  onRefresh={() => setRefreshKey((key) => key + 1)}
+                  onPayDeposit={() => { window.location.href = `/book/${booking.business?.slug || booking.business?.id || ''}`; }}
+                  onDispute={() => {
+                    // The dispute pages are not customer-facing yet. A real
+                    // mailto is better than bouncing to a placeholder route.
+                    window.location.href = `mailto:support@pabandi.com?subject=${encodeURIComponent(`Booking ${booking.id} — please review`)}`;
+                  }}
+                />
+                <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="flex items-start gap-3.5">
                     <div
                       className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 shadow-sm overflow-hidden"

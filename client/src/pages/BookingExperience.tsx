@@ -446,8 +446,13 @@ export default function BookingExperience() {
           rail,
           txHash: paymentUrlOrTxHash,
         });
-      } catch {
-        // Non-blocking: booking is already saved and payment webhook will also reconcile it
+      } catch (err: any) {
+        // The booking is saved, but claiming success here used to hide a failed
+        // confirmation. Let the customer retry instead of showing a false
+        // "Vault Locked" screen they would later discover was wrong.
+        track('booking_error', { stage: 'deposit_confirm' });
+        toast.error('We could not confirm your deposit yet. Your booking is saved — please try again or contact support.');
+        return;
       }
     }
     track('deposit_paid', { rail });
