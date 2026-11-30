@@ -216,7 +216,37 @@ router.get('/my-bookings', authenticate, async (req: AuthRequest, res: Response)
       take: 100,
     });
 
-    return res.json({ success: true, data: bookings });
+    // The authoritative settlement state lives in UniversalEscrow, not on the
+    // booking row. Join it here so the customer timeline cannot disagree with
+    // what the escrow service actually did.
+    const escrows = await prisma.universalEscrow.findMany({
+      where: { referenceId: { in: bookings.map((b) => `booking:${b.id}`) } },
+      select: {
+        referenceId: true, status: true, rail: true, txHash: true,
+        receiptRef: true, settledAt: true, metadata: true,
+      },
+    });
+    const byReference = new Map(escrows.map((escrow) => [escrow.referenceId, escrow]));
+
+    return res.json({
+      success: true,
+      data: bookings.map((booking) => {
+        const escrow = byReference.get(`booking:${booking.id}`);
+        return {
+          ...booking,
+          escrow: escrow
+            ? {
+                status: escrow.status,
+                rail: escrow.rail,
+                txHash: escrow.txHash,
+                receiptRef: escrow.receiptRef,
+                settledAt: escrow.settledAt,
+                evidence: (escrow.metadata as any)?.evidence ?? null,
+              }
+            : null,
+        };
+      }),
+    });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     logger.error('[Booking] my-bookings error:', message);
