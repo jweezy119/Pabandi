@@ -12,6 +12,7 @@ import { getPaidProofByPublicId, listPaidProofsForWorker } from '../services/pai
 import { webacyRiskService } from '../services/webacyRisk.service';
 import { agentCrmTools } from '../services/agentCrmTools.service';
 import { searchAgentDocs } from '../services/agentSearch.service';
+import { agentTrustTools } from '../services/agentTrustTools.service';
 
 const router = Router();
 
@@ -313,6 +314,98 @@ router.get('/crm/reports/:kind', authenticateAgent, requireAgentKey, requireScop
 router.get('/audit', authenticateAgent, requireAgentKey, requireScopes('audit'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
   try {
     res.json({ success: true, data: await agentCrmTools.audit(req.user as any, Number(req.query.limit || 50)) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+// ── Extended tenant-safe agent surface ────────────────────────────────────
+// Every route below resolves the tenant from the key owner. None accepts a
+// caller-supplied businessId.
+
+router.get('/crm/clients/:id/intelligence', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const result = await agentCrmTools.clientIntelligence(req.user as any, req.params.id);
+    if (!result) return res.status(404).json({ success: false, error: 'Client not found' });
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/crm/clients/:id/terms-recommendation', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const result = await agentCrmTools.recommendTerms(req.user as any, req.params.id);
+    if (!result) return res.status(404).json({ success: false, error: 'Client not found' });
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/crm/clients/:id/wallet-screenings', authenticateAgent, requireAgentKey, requireScopes('crm_read'), walletScreenRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const result = await agentCrmTools.walletScreeningHistory(req.user as any, req.params.id, Number(req.query.limit || 10));
+    if (!result) return res.status(404).json({ success: false, error: 'Client not found' });
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/crm/quotes/:quoteRef', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const quote = await agentCrmTools.getQuote(req.user as any, req.params.quoteRef);
+    if (!quote) return res.status(404).json({ success: false, error: 'Quote not found' });
+    res.json({ success: true, data: quote });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.post('/crm/quotes/:quoteRef/accept', authenticateAgent, requireAgentKey, requireScopes('crm_write'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const result = await agentCrmTools.acceptQuote(req.user as any, req.params.quoteRef);
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/meta/objects', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await agentCrmTools.metaObjects(req.user as any) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/meta/objects/:name/records', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    const records = await agentCrmTools.metaRecords(req.user as any, req.params.name, Number(req.query.limit || 25));
+    if (!records) return res.status(404).json({ success: false, error: 'Unknown object' });
+    res.json({ success: true, data: records });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+router.get('/notifications', authenticateAgent, requireAgentKey, requireScopes('identity'), agentRateLimiter, async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await agentCrmTools.notifications(req.user as any, Number(req.query.limit || 20)) });
+  } catch (error: any) {
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+/** Public verification: no tenant data is read, only the supplied proof. */
+router.post('/trust/verify-attestation', searchRateLimiter, (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const result = body.agentAttestation
+      ? agentTrustTools.verifyAgentPassport(body.agentAttestation)
+      : agentTrustTools.verifyAttestation(body.attestation);
+    res.json({ success: true, data: result });
   } catch (error: any) {
     res.status(400).json({ success: false, error: error.message });
   }

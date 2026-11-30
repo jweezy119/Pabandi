@@ -1,19 +1,23 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.jweezy119/Pabandi",
-  "title": "PabandiOS",
-  "description": "Trust and settlement for AI agents: portable attestations, escrow, x402/USDC payments on Solana.",
-  "version": "1.0.1",
-  "repository": {
-    "url": "https://github.com/jweezy119/Pabandi",
-    "source": "github"
+  "name": "pabandi-mcp",
+  "slug": "pabandi-mcp",
+  "description": "Trust and settlement layer for AI agents: portable trust attestations (PTP), reputation risk bands, escrow, and x402/USDC payments on Solana.",
+  "url": "https://pabandi.onrender.com/mcp",
+  "mcp_url": "https://pabandi.onrender.com/mcp",
+  "payment": {
+    "scheme": "x402",
+    "network": "solana",
+    "currency": "USDC"
   },
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://pabandi.onrender.com/mcp"
-    }
-  ],
+  "authorization": {
+    "scheme": "ap2",
+    "mandates": [
+      "intent",
+      "cart",
+      "payment"
+    ]
+  },
+  "pricing": {},
   "tools": [
     {
       "name": "pabandi_list_businesses",
@@ -143,19 +147,44 @@
     {
       "name": "pabandi_agent_audit",
       "description": "Read this agent key's own action audit log to reconcile spend and refusals."
+    },
+    {
+      "name": "pabandi_crm_client_intelligence",
+      "description": "Read a client's intelligence summary — canonical 0–100 score, band, stage, outstanding invoices, score factors, deal state and next actions. Tenant is resolved from the key owner; no client-supplied business id is accepted."
+    },
+    {
+      "name": "pabandi_crm_recommend_terms",
+      "description": "Get deposit/terms guidance derived from the canonical reliability score. Read-only recommendation — it does not create or change a quote."
+    },
+    {
+      "name": "pabandi_crm_get_quote",
+      "description": "Read one quote inside the agent key's tenant by its unguessable quoteRef. Includes status, totals, milestones and the public estimate URL."
+    },
+    {
+      "name": "pabandi_crm_accept_quote",
+      "description": "Record a client's acceptance of a quote in this tenant. Status-only: never moves money. Already-accepted or cancelled quotes are rejected and the action is audited."
+    },
+    {
+      "name": "pabandi_meta_objects",
+      "description": "Discover the custom objects and field definitions configured in this tenant. Use before pabandi_meta_records."
+    },
+    {
+      "name": "pabandi_meta_records",
+      "description": "List records of a tenant custom object by its name, plural name or id. Maximum 100 records per call."
+    },
+    {
+      "name": "pabandi_crm_wallet_screening_history",
+      "description": "Read persisted on-chain wallet screening results for a client in this tenant, newest first. Never screens a new wallet — use pabandi_screen_wallet for that."
+    },
+    {
+      "name": "pabandi_agent_notifications",
+      "description": "Read the authenticated agent owner's notifications (type, title, action URL, read state). Read-only; marking read stays in the user UI."
+    },
+    {
+      "name": "pabandi_trust_attestation_verify",
+      "description": "Verify a PTP trust attestation or agent passport offline using the published protocol rules. Verification only — issuance requires an authenticated owner."
     }
   ],
-  "payment": {
-    "scheme": "x402",
-    "network": "solana",
-    "currency": "USDC"
-  },
-  "authorization": {
-    "scheme": "ap2",
-    "mandates": [
-      "intent",
-      "cart",
-      "payment"
-    ]
-  }
+  "repository": "https://github.com/jweezy119/Pabandi",
+  "license": "MIT"
 }

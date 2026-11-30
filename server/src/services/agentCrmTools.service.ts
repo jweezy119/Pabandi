@@ -252,6 +252,127 @@ export const agentCrmTools = {
     }
   },
 
+  /** Client intelligence is derived from canonical trust signals, not from
+   *  anything the agent supplies. Tenant is resolved from the key owner. */
+  async clientIntelligence(user: AgentIdentity, clientId: string) {
+    const id = tenantId(user);
+    const client = await prisma.crmClient.findFirst({
+      where: { id: String(clientId), ...scope(id) }, select: { id: true },
+    });
+    if (!client) return null;
+    const { getClientIntelligence } = await import('./crmIntelligence.service');
+    return getClientIntelligence(String(clientId), id);
+  },
+
+  async recommendTerms(user: AgentIdentity, clientId: string) {
+    const id = tenantId(user);
+    const client = await prisma.crmClient.findFirst({
+      where: { id: String(clientId), ...scope(id) }, select: { id: true },
+    });
+    if (!client) return null;
+    const { recommendTerms } = await import('./crmIntelligence.service');
+    return recommendTerms(String(clientId), id);
+  },
+
+  async getQuote(user: AgentIdentity, quoteRef: string) {
+    const id = tenantId(user);
+    return prisma.crmQuote.findFirst({
+      where: { quoteRef: String(quoteRef), ...scope(id) },
+      select: {
+        id: true, quoteRef: true, title: true, description: true,
+        totalAmount: true, currency: true, depositPercentage: true,
+        milestones: true, status: true, publicUrl: true, acceptedAt: true,
+      },
+    });
+  },
+
+  /** Records acceptance intent only — never moves money. Audited and
+   *  tenant-checked, unlike the unauthenticated public quote route. */
+  async acceptQuote(user: AgentIdentity, quoteRef: string) {
+    const id = tenantId(user);
+    const quote = await prisma.crmQuote.findFirst({
+      where: { quoteRef: String(quoteRef), ...scope(id) },
+      select: { id: true, status: true },
+    });
+    if (!quote) throw new Error('Quote not found in this tenant');
+    if (!['DRAFT', 'SENT'].includes(quote.status)) {
+      throw new Error('This quote is no longer open for acceptance');
+    }
+    const updated = await prisma.crmQuote.update({
+      where: { id: quote.id },
+      data: { status: 'ACCEPTED', acceptedAt: new Date() },
+      select: { status: true, acceptedAt: true, quoteRef: true },
+    });
+    await audit(user, 'crm.quote.accept', 'quote', quote.id);
+    return updated;
+  },
+
+  async metaObjects(user: AgentIdentity) {
+    const id = tenantId(user);
+    const objects = await prisma.crmObjectDefinition.findMany({
+      where: scope(id),
+      include: { fields: { orderBy: { position: 'asc' } } },
+      orderBy: { position: 'asc' },
+      take: 100,
+    });
+    return objects.map((object) => ({
+      id: object.id,
+      name: object.name,
+      pluralName: object.pluralName,
+      fields: object.fields.map((field) => ({
+        name: field.name, label: field.label, type: field.type,
+        required: field.required, options: field.options,
+      })),
+    }));
+  },
+
+  async metaRecords(user: AgentIdentity, name: string, limit = 25) {
+    const id = tenantId(user);
+    const object = await prisma.crmObjectDefinition.findFirst({
+      where: {
+        AND: [scope(id), { OR: [{ name: String(name) }, { pluralName: String(name) }, { id: String(name) }] }],
+      },
+      select: { id: true },
+    });
+    if (!object) return null;
+    return prisma.crmCustomRecord.findMany({
+      where: { objectId: object.id, ...scope(id) },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(Math.max(Number(limit) || 25, 1), 100),
+    });
+  },
+
+  async walletScreeningHistory(user: AgentIdentity, clientId: string, limit = 10) {
+    const id = tenantId(user);
+    const client = await prisma.crmClient.findFirst({
+      where: { id: String(clientId), ...scope(id) }, select: { id: true },
+    });
+    if (!client) return null;
+    // WalletScreening has no tenant columns; the client ownership check above
+    // is what makes this scope-safe. Do not add a businessId filter here.
+    return prisma.walletScreening.findMany({
+      where: { clientId: String(clientId) },
+      orderBy: { checkedAt: 'desc' },
+      take: Math.min(Math.max(Number(limit) || 10, 1), 50),
+      select: {
+        id: true, walletAddress: true, riskBand: true, score: true,
+        details: true, checkedAt: true,
+      },
+    });
+  },
+
+  async notifications(user: AgentIdentity, limit = 20) {
+    return prisma.notification.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(Math.max(Number(limit) || 20, 1), 50),
+      select: {
+        id: true, type: true, title: true, body: true,
+        actionUrl: true, read: true, createdAt: true,
+      },
+    });
+  },
+
   async audit(user: AgentIdentity, limit = 50) {
     if (!user?.agentKeyId) return [];
     const { getAgentActionAudit } = await import('./agentAudit.service');

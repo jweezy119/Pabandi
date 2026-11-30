@@ -393,6 +393,99 @@ export const TOOLS: McpTool[] = [
       properties: { limit: { type: 'number', maximum: 100 } },
     },
   },
+  {
+    name: 'pabandi_crm_client_intelligence',
+    description: 'Read a client\'s intelligence summary — canonical 0–100 score, band, stage, outstanding invoices, score factors, deal state and next actions. Tenant is resolved from the key owner; no client-supplied business id is accepted.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { clientId: { type: 'string' } },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'pabandi_crm_recommend_terms',
+    description: 'Get deposit/terms guidance derived from the canonical reliability score. Read-only recommendation — it does not create or change a quote.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { clientId: { type: 'string' } },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'pabandi_crm_get_quote',
+    description: 'Read one quote inside the agent key\'s tenant by its unguessable quoteRef. Includes status, totals, milestones and the public estimate URL.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { quoteRef: { type: 'string' } },
+      required: ['quoteRef'],
+    },
+  },
+  {
+    name: 'pabandi_crm_accept_quote',
+    description: 'Record a client\'s acceptance of a quote in this tenant. Status-only: never moves money. Already-accepted or cancelled quotes are rejected and the action is audited.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { quoteRef: { type: 'string' } },
+      required: ['quoteRef'],
+    },
+  },
+  {
+    name: 'pabandi_meta_objects',
+    description: 'Discover the custom objects and field definitions configured in this tenant. Use before pabandi_meta_records.',
+    requiresAuth: true,
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'pabandi_meta_records',
+    description: 'List records of a tenant custom object by its name, plural name or id. Maximum 100 records per call.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        limit: { type: 'number', minimum: 1, maximum: 100 },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'pabandi_crm_wallet_screening_history',
+    description: 'Read persisted on-chain wallet screening results for a client in this tenant, newest first. Never screens a new wallet — use pabandi_screen_wallet for that.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        clientId: { type: 'string' },
+        limit: { type: 'number', minimum: 1, maximum: 50 },
+      },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'pabandi_agent_notifications',
+    description: 'Read the authenticated agent owner\'s notifications (type, title, action URL, read state). Read-only; marking read stays in the user UI.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'number', minimum: 1, maximum: 50 } },
+    },
+  },
+  {
+    name: 'pabandi_trust_attestation_verify',
+    description: 'Verify a PTP trust attestation or agent passport offline using the published protocol rules. Verification only — issuance requires an authenticated owner.',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        attestation: { type: 'object' },
+        agentAttestation: { type: 'object' },
+      },
+    },
+  },
 ];
 
 export function initializeResult(clientProtocolVersion?: string) {
@@ -409,6 +502,7 @@ export function initializeResult(clientProtocolVersion?: string) {
     instructions:
       'Pabandi is a booking, escrow, trust passport, and payout platform. ' +
       'Call pabandi_search (or GET /.well-known/search?q=...) to find documentation and capabilities before crawling pages. ' +
+      'For tenant CRM work use pabandi_crm_client_intelligence, pabandi_crm_recommend_terms, pabandi_meta_objects and pabandi_meta_records — tenant is resolved from your key. ' +
       'Authenticate with Authorization: Bearer <JWT> or x-api-key: <pab_live_...>. ' +
       'Use pabandi_list_businesses and pabandi_get_business to find supply, ' +
       'pabandi_create_booking to reserve, pabandi_mark_checkin to record verified attendance, ' +
@@ -444,6 +538,15 @@ const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   pabandi_crm_report: { max: 30, windowMs: 60_000 },
   pabandi_agent_audit: { max: 30, windowMs: 60_000 },
   pabandi_search: { max: 60, windowMs: 60_000 },
+  pabandi_crm_client_intelligence: { max: 30, windowMs: 60_000 },
+  pabandi_crm_recommend_terms: { max: 30, windowMs: 60_000 },
+  pabandi_crm_get_quote: { max: 60, windowMs: 60_000 },
+  pabandi_crm_accept_quote: { max: 10, windowMs: 60_000 },
+  pabandi_meta_objects: { max: 60, windowMs: 60_000 },
+  pabandi_meta_records: { max: 60, windowMs: 60_000 },
+  pabandi_crm_wallet_screening_history: { max: 30, windowMs: 60_000 },
+  pabandi_agent_notifications: { max: 60, windowMs: 60_000 },
+  pabandi_trust_attestation_verify: { max: 60, windowMs: 60_000 },
   pabandi_ai_classify: { max: 10, windowMs: 60_000 },
   pabandi_ai_concierge: { max: 10, windowMs: 60_000 },
 };

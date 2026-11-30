@@ -32,6 +32,15 @@ export const TOOL_SCOPES: Record<string, string[]> = {
   pabandi_crm_create_quote: ['crm_write'],
   pabandi_crm_report: ['reports'],
   pabandi_agent_audit: ['audit'],
+  pabandi_crm_client_intelligence: ['crm_read'],
+  pabandi_crm_recommend_terms: ['crm_read'],
+  pabandi_crm_get_quote: ['crm_read'],
+  pabandi_crm_accept_quote: ['crm_write'],
+  pabandi_meta_objects: ['crm_read'],
+  pabandi_meta_records: ['crm_read'],
+  pabandi_crm_wallet_screening_history: ['crm_read'],
+  pabandi_agent_notifications: ['identity'],
+  pabandi_trust_attestation_verify: ['trust'],
 };
 
 export function userHasScope(user: AgentToolUser | undefined, toolName: string): boolean {

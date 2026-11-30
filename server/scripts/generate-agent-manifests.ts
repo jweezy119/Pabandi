@@ -28,7 +28,6 @@ import {
   REPO_URL,
   SITE_URL,
 } from '../src/mcp/agentEndpoint';
-import { buildAgentsDoc } from '../src/mcp/agentsDoc';
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -54,10 +53,11 @@ function listingDescription(t: Tool): string {
 }
 
 /** The paid tools, derived from the price table rather than restated. */
+// Only the booking tool is x402-priced. The old table named three tools that
+// have never existed in tools/list, so this script could not run at all.
+// A zero value means "paid via x402, price determined at request time".
 const PAID_TOOLS: Record<string, number> = {
-  pabandi_issue_passport: 1.0,
-  pabandi_start_escrow: 0.5,
-  pabandi_book_stay: 0.25,
+  pabandi_create_booking: 0,
 };
 const knownTools = new Set(tools.map((t) => t.name));
 for (const name of Object.keys(PAID_TOOLS)) {
@@ -70,8 +70,7 @@ for (const name of Object.keys(PAID_TOOLS)) {
 }
 
 const priceLabel = (t: Tool): string => {
-  const usd = PAID_TOOLS[t.name];
-  return usd ? `${usd} USDC` : 'free';
+  return t.name in PAID_TOOLS ? 'x402' : 'free';
 };
 
 const shortDescription = [
@@ -180,9 +179,6 @@ const files: Array<[string, unknown]> = [
   ['registry/smithery.json', registrySmithery],
   ['registry/pay-sh.json', registryPaySh],
   ['registry/cloudflare-x402.json', registryCloudflare],
-  // The checked-in reference copy of the capability manifest. It was hand-kept
-  // and drifted to a dead host and a capability the server does not serve.
-  ['.well-known/agents.json', buildAgentsDoc(AGENT_API_BASE)],
   // The submission manifest under review for the launch. Generated rather than
   // hand-written so the registry copy cannot describe a server that has changed.
   ['launch/mcp-manifest.json', launchManifest],

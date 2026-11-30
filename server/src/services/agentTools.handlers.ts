@@ -8,6 +8,7 @@ import { aiNlpService } from './ai.nlp.service';
 import { runConcierge } from './concierge.service';
 import { jevStatus } from './jev.service';
 import { searchAgentDocs } from './agentSearch.service';
+import { agentTrustTools } from './agentTrustTools.service';
 import { prisma } from '../utils/database';
 import { guardOutput, sanitizeUntrusted } from '../security/aiGuard';
 
@@ -128,4 +129,23 @@ export const agentToolHandlers: Record<string, Handler> = {
     args.endDate ? String(args.endDate) : undefined,
   ),
   pabandi_agent_audit: async (args, user) => agentCrmTools.audit(user as any, Number(args.limit || 50)),
+  pabandi_crm_client_intelligence: async (args, user) =>
+    agentCrmTools.clientIntelligence(user as any, String(args.clientId || '')),
+  pabandi_crm_recommend_terms: async (args, user) =>
+    agentCrmTools.recommendTerms(user as any, String(args.clientId || '')),
+  pabandi_crm_get_quote: async (args, user) =>
+    agentCrmTools.getQuote(user as any, String(args.quoteRef || '')),
+  pabandi_crm_accept_quote: async (args, user) =>
+    agentCrmTools.acceptQuote(user as any, String(args.quoteRef || '')),
+  pabandi_meta_objects: async (_args, user) => agentCrmTools.metaObjects(user as any),
+  pabandi_meta_records: async (args, user) =>
+    agentCrmTools.metaRecords(user as any, String(args.name || ''), Number(args.limit || 25)),
+  pabandi_crm_wallet_screening_history: async (args, user) =>
+    agentCrmTools.walletScreeningHistory(user as any, String(args.clientId || ''), Number(args.limit || 10)),
+  pabandi_agent_notifications: async (args, user) =>
+    agentCrmTools.notifications(user as any, Number(args.limit || 20)),
+  pabandi_trust_attestation_verify: async (args) => {
+    if (args.agentAttestation) return agentTrustTools.verifyAgentPassport(args.agentAttestation);
+    return agentTrustTools.verifyAttestation(args.attestation);
+  },
 };

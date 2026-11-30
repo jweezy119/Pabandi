@@ -183,6 +183,33 @@ const spec = {
     '/agents/audit': {
       get: { summary: 'Read this key’s own action audit log (audit)', security: [{ apiKey: [] }], responses: { 200: { description: 'Audit rows' } } },
     },
+    '/agents/crm/clients/{id}/intelligence': {
+      get: { summary: 'Client intelligence from canonical trust signals (crm_read)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Score, band, factors, recommendations' }, 404: { description: 'Client not found' } } },
+    },
+    '/agents/crm/clients/{id}/terms-recommendation': {
+      get: { summary: 'Score-derived deposit/terms recommendation (crm_read)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Terms' } } },
+    },
+    '/agents/crm/clients/{id}/wallet-screenings': {
+      get: { summary: 'Persisted wallet screening history for a tenant client (crm_read)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Screening rows' } } },
+    },
+    '/agents/crm/quotes/{quoteRef}': {
+      get: { summary: 'Read a quote in the key tenant (crm_read)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'quoteRef', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Quote' } } },
+    },
+    '/agents/crm/quotes/{quoteRef}/accept': {
+      post: { summary: 'Record quote acceptance status only — never moves money (crm_write, audited)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'quoteRef', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Accepted status' } } },
+    },
+    '/agents/meta/objects': {
+      get: { summary: 'Discover custom objects and fields in the key tenant (crm_read)', security: [{ apiKey: [] }], responses: { 200: { description: 'Object definitions' } } },
+    },
+    '/agents/meta/objects/{name}/records': {
+      get: { summary: 'List records of a tenant custom object (crm_read)', security: [{ apiKey: [] }], parameters: [{ in: 'path', name: 'name', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Records' } } },
+    },
+    '/agents/notifications': {
+      get: { summary: 'Read the key owner’s notifications (identity)', security: [{ apiKey: [] }], responses: { 200: { description: 'Notifications' } } },
+    },
+    '/agents/trust/verify-attestation': {
+      post: { summary: 'Verify a PTP attestation or agent passport offline. Verification only; no issuance.', responses: { 200: { description: 'Verification result' } } },
+    },
     '/meta/objects': {
       get: { summary: 'Discover custom objects and their fields (generated schema)', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Object definitions' } } },
     },

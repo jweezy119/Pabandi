@@ -28,7 +28,9 @@ const resolveBase = (s: string) => s.replace(/\{\{API_BASE\}\}/g, API_BASE);
 const registryByName = new Map<string, any>(pabandiToolsRegistry.map((t: any) => [t.name, t]));
 const byMcpName = new Map<string, any>(pabandiToolsRegistry.map((t: any) => [t.mcpName, t]));
 
-const X402_PRICED = new Set(['pabandi_issue_passport', 'pabandi_initiate_escrow', 'pabandi_create_booking']);
+// Keep in step with generate-agent-manifests.ts: only real tool names, and
+// no fabricated prices for tools that are not sold via x402.
+const X402_PRICED = new Set(['pabandi_create_booking']);
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
