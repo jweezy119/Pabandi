@@ -41,6 +41,17 @@ curl -X POST https://pabandi.onrender.com/mcp \
 ```
 
 
+## Trust proofs
+
+`POST /api/v1/trust/verify-disclosure` accepts both the legacy band credential
+and hash-based SD-JWT presentations (credential strings containing `~`). An
+SD-JWT carries salted SHA-256 digests on the signed token; the holder chooses
+which claims to disclose. This is NOT BBS+/ZK and does NOT provide
+unlinkability — disclosed claims are readable by whoever receives them. It is
+verifiable offline with the ES256 public key at
+`/.well-known/pabandi-keys.json`. The same verifier backs `pabandi_verify_passport`.
+
+
 ## Search for Agents (Cloudflare-compatible)
 
 Use the search endpoint instead of crawling pages. It returns retrieved

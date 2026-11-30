@@ -40,6 +40,8 @@ export function TrustProofButton({ clientId }: { clientId: string }) {
   const [copied, setCopied] = useState(false);
   /** The raw code is hidden unless it could not be copied, or is asked for. */
   const [showCode, setShowCode] = useState(false);
+  /** Share only the coarse band; the score is never in either proof. */
+  const [minimal, setMinimal] = useState(true);
 
   const base = `${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm`;
 
@@ -50,6 +52,7 @@ export function TrustProofButton({ clientId }: { clientId: string }) {
       const res = await fetch(`${base}/clients/${clientId}/trust-disclosure?${withBusinessId().replace(/^\?/, '')}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken() || ''}` },
+        body: JSON.stringify({ format: 'sd-jwt' }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || 'Could not create the proof');
@@ -64,7 +67,7 @@ export function TrustProofButton({ clientId }: { clientId: string }) {
       //
       // They paste, we read. So we do the copy.
       try {
-        await navigator.clipboard.writeText(body.data.credential);
+        await navigator.clipboard.writeText(minimal ? body.data.minimalPresentation || body.data.credential : body.data.credential);
         setCopied(true);
         setTimeout(() => setCopied(false), 4000);
       } catch {
@@ -80,7 +83,7 @@ export function TrustProofButton({ clientId }: { clientId: string }) {
   const copy = async () => {
     if (!proof) return;
     try {
-      await navigator.clipboard.writeText(proof.credential);
+      await navigator.clipboard.writeText((proof as any).minimalPresentation || proof.credential);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -125,6 +128,15 @@ export function TrustProofButton({ clientId }: { clientId: string }) {
             They get a short code. A business checks it and sees one thing: that they
             meet your bar. Nothing about them is revealed beyond that.
           </p>
+          <label className="mt-3 flex items-center gap-2 text-xs text-[var(--warm-ink)]">
+            <input
+              type="checkbox"
+              checked={minimal}
+              onChange={(e) => setMinimal(e.target.checked)}
+              className="h-4 w-4 accent-[var(--pab-accent)]"
+            />
+            Reveal only the standing band (selective disclosure)
+          </label>
           {error && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--dusty-rose)' }}>{error}</p>}
           <button
             onClick={create}
