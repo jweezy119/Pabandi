@@ -1138,6 +1138,22 @@ model Consent {
   @@index([withdrawnAt])
 }
 
+/// Privacy-safe product funnel events. No email, phone, name, or request body
+/// is stored — only an allowlisted event name and primitive properties.
+model ProductEvent {
+  id        String   @id @default(cuid())
+  /// Hashed user id when signed in; null for guests.
+  userId    String?
+  sessionId String
+  name      String
+  properties Json?
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([sessionId])
+  @@map("ProductEvent")
+}
+
 model DataRetentionPolicy {
   id                String    @id @default(cuid())
   name              String    @unique // e.g., 'notifications', 'audit_logs', 'sms_logs', 'channel_messages'

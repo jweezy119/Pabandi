@@ -1,3 +1,5 @@
+import { track } from '../lib/analytics';
+import { needsOnboarding } from '../utils/accountMode';
 import React, { useState, useMemo } from 'react';
 import { Link, useLocation, Navigate } from 'react-router-dom';
 import { Eye, EyeOff, Check, ArrowLeft, Sparkles, ShieldCheck, Mail, RefreshCw } from 'lucide-react';
@@ -44,6 +46,8 @@ export const RegisterPage: React.FC = () => {
     return <Navigate to={isCrm ? '/contact?wizard=true' : '/onboarding'} replace />;
   }
 
+  React.useEffect(() => { track('signup_started'); }, []);
+
   const requestCode = async (isResend = false) => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -57,6 +61,7 @@ export const RegisterPage: React.FC = () => {
     }
     setError('');
     setResentNotice(false);
+    track('signup_code_sent', { resend: isResend });
     try {
       const res = await authService.requestVerificationCode(trimmedEmail);
       const data = res.data?.data ?? res.data;
@@ -114,8 +119,10 @@ export const RegisterPage: React.FC = () => {
       });
       const data = res.data?.data ?? res.data;
       if (!data?.accessToken) throw new Error(data?.message || 'Registration failed');
-      useAuthStore.setState({ user: data.user, token: data.accessToken, isAuthenticated: true });
-      window.location.href = isCrm ? '/contact?wizard=true' : '/onboarding';
+      useAuthStore.getState().setUser(data.user);
+      useAuthStore.setState({ token: data.accessToken, isAuthenticated: true });
+      track('account_created');
+      window.location.href = isCrm ? '/contact?wizard=true' : (needsOnboarding(data.user) ? '/onboarding' : '/dashboard');
     } catch (e) {
       const err = e as { response?: { data?: { message?: string } }; message?: string };
       setError(err?.response?.data?.message || err?.message || 'Registration failed. Please check your code and try again.');

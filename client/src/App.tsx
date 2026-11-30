@@ -191,6 +191,7 @@ import { AppShell } from './components/AppShell';
 import { BusinessGuard, PersonalGuard } from './components/RouteGuards';
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
+import { needsOnboarding } from './utils/accountMode';
 import Layout from './components/Layout';
 import './pages/LandingPage.css';
 
@@ -221,7 +222,9 @@ import { useTelegramWebApp } from './hooks/useTelegramWebApp';
 function AppShellLayout() {
   const { isAuthenticated, user } = useAuthStore();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (user && !user.profileType) return <Navigate to="/onboarding" replace />;
+  // Customers never see a forced profile quiz: they can book first. Only
+  // business-mode accounts need a tenant before the CRM can render.
+  if (needsOnboarding(user)) return <Navigate to="/onboarding" replace />;
   return (
     <AppShell>
       <Outlet />

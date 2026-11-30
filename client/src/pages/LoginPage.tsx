@@ -5,7 +5,7 @@ import { Mail, ArrowRight, ShieldCheck, Terminal, AlertCircle, Loader2, KeyRound
 import { useAuthStore } from '../store/authStore';
 import { authService, API_HOST } from '../services/api';
 import { signMessageWithPhantom } from '../utils/web3';
-import { safeInternalPath } from '../utils/accountMode';
+import { needsOnboarding, safeInternalPath } from '../utils/accountMode';
 import { usePrivy } from '@privy-io/react-auth';
 import '../styles/pbn-tokens.css';
 
@@ -170,7 +170,7 @@ export default function LoginPage() {
   // If already authenticated, redirect appropriately
   React.useEffect(() => {
     if (isAuthenticated && user) {
-      if (!user.profileType) {
+      if (needsOnboarding(user)) {
         navigate(buildOnboardingUrl(), { replace: true });
       } else {
         navigate(safeReturnTo || '/dashboard', { replace: true });
@@ -206,7 +206,7 @@ export default function LoginPage() {
       const { user: authedUser, token, refreshToken } = res.data.data;
       setAuth(authedUser, token, refreshToken);
       setStatusMessage('Telegram authenticated! Routing...');
-      if (!authedUser.profileType) {
+      if (needsOnboarding(authedUser)) {
         navigate(buildOnboardingUrl(), { replace: true });
       } else {
         navigate(safeReturnTo || '/dashboard', { replace: true });
@@ -318,7 +318,7 @@ export default function LoginPage() {
       setAuth(authedUser, token, refreshToken);
 
       setStatusMessage('Authentication successful! Routing...');
-      if (!authedUser.profileType) {
+      if (needsOnboarding(authedUser)) {
         navigate(buildOnboardingUrl(), { replace: true });
       } else {
         navigate(safeReturnTo || '/dashboard', { replace: true });

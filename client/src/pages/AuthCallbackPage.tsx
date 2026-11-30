@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { needsOnboarding } from '../utils/accountMode';
 
 /**
  * Decode the (public) JWT payload without verifying the signature — we only need the claims
@@ -80,7 +81,7 @@ export default function AuthCallbackPage() {
     // with its 7-day token.
     setAuth(user as any, token, refreshToken || undefined);
 
-    if (!user.profileType) {
+    if (needsOnboarding(user as any)) {
       navigate('/onboarding', { replace: true });
     } else {
       navigate(returnTo || '/dashboard', { replace: true });

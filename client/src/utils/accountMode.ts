@@ -28,6 +28,19 @@ export function effectiveMode(
 }
 
 /**
+ * Only business-mode accounts need a profile choice before they can use the
+ * product: CRM screens require a tenant. A customer can book first and tell us
+ * who they are later — booking already collects their name and email.
+ */
+export function needsOnboarding(user: {
+  preferredMode?: AccountMode;
+  profileType?: string | null;
+} | null | undefined): boolean {
+  if (!user) return false;
+  return effectiveMode(user) === 'business' && !user.profileType;
+}
+
+/**
  * Accept a redirect target only if it is a path within this app.
  *
  * An attacker-supplied `?redirect=https://evil.example` or `state.from` would

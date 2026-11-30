@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from 'react-query';
 import toast, { Toaster } from 'react-hot-toast';
@@ -15,6 +15,7 @@ import { EmbeddedCheckoutModal, type DepositPrompt } from '../components/Embedde
 import { PabandiCheckoutModal, type PaymentRail } from '../components/PabandiCheckoutModal';
 import { VaultLocked } from '../components/GuaranteeVisuals';
 import { getBookingSchema } from '../config/bookingSchemas';
+import { track } from '../lib/analytics';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface BusinessServiceItem {
@@ -124,7 +125,7 @@ export default function BookingExperience() {
   });
   const [serviceAddress, setServiceAddress] = useState('');
   const [specialRequests, setSpecialRequests] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'square' | 'solana' | 'safepay' | 'bsc'>('solana');
+  const [paymentMethod, setPaymentMethod] = useState<'square' | 'solana' | 'safepay' | 'bsc'>('square');
   const [bookingComplete, setBookingComplete] = useState(false);
   const [createdBooking, setCreatedBooking] = useState<{ id: string; escrowId?: string } | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -333,9 +334,9 @@ export default function BookingExperience() {
       riskLevel,
       depositPercent: 20 as const,
       depositAmount: deposit20,
-      merchantBanner: `Client Risk: ${riskLevel}. Deposit Required: 20%.`,
+      merchantBanner: 'New here? We hold 20% until after your visit — you get it back if plans change.',
       clientMessage:
-        'New or unverified client (Trust Score 70) — a 20% refundable deposit is required via Square or USDC escrow.',
+        'New here? We hold 20% until after your visit. Pay by card — no wallet needed. If plans change, you get it back.',
     };
   }, [drpeQuoteResponse, fallbackTrustScore, effectiveServiceValue, business?.depositAmount]);
 
@@ -353,8 +354,10 @@ export default function BookingExperience() {
     return 0;
   }, [business, drpeDecision, effectiveServiceValue]);
 
-  const checkoutInitialRail: PaymentRail =
-    paymentMethod === 'square' ? 'square' : 'solana';
+  useEffect(() => { track('first_booking_started'); }, []);
+
+  // Card first: a new customer must never need a crypto wallet to reserve.
+  const checkoutInitialRail: PaymentRail = 'square';
 
   const handleBookTable = async () => {
     const targetBusiness = business;
@@ -404,11 +407,14 @@ export default function BookingExperience() {
         typeof created?.depositAmount === 'number' ? created.depositAmount : depositDue;
       setCreatedBooking(bookingId ? { id: bookingId, escrowId } : null);
 
+      track('first_booking_created', { hasDeposit: authoritativeDeposit > 0 });
       if (authoritativeDeposit > 0 && bookingId) {
         setPaidDeposit(authoritativeDeposit);
+        track('deposit_checkout_opened', { rail: checkoutInitialRail });
         setCheckoutOpen(true);
       } else {
         setPaidDeposit(0);
+        track('booking_error', { stage: 'pre_submit' });
         toast.success(
           drpeDecision.depositPercent === 0
             ? 'Booking confirmed with 0% deposit (Verified Trust Score)! Pay upon completion.'
@@ -417,6 +423,7 @@ export default function BookingExperience() {
         setBookingComplete(true);
       }
     } catch (err: any) {
+      track('booking_error', { status: err?.response?.status || 0 });
       if (err?.response?.status === 409) {
         toast.error('This time slot is already booked. Please choose another time.');
       } else {
@@ -443,6 +450,7 @@ export default function BookingExperience() {
         // Non-blocking: booking is already saved and payment webhook will also reconcile it
       }
     }
+    track('deposit_paid', { rail });
     toast.success('Deposit received. Your reservation is confirmed.');
     setBookingComplete(true);
   };
@@ -579,8 +587,19 @@ export default function BookingExperience() {
           <p className="text-[10px] tracking-wide mb-6" style={{ color: 'var(--soft-stone)' }}>
             Secured by Pabandi Engine
           </p>
-          <div className="flex gap-3 justify-center">
-            <Button onClick={() => navigate('/me/bookings')}>View Bookings</Button>
+          <div className="flex flex-col gap-3 items-center">
+            {user ? (
+              <Button onClick={() => navigate('/me/bookings')}>View Bookings</Button>
+            ) : (
+              <div className="text-center">
+                <p className="text-xs text-[var(--soft-stone)] mb-2 max-w-xs mx-auto">
+                  We saved your booking on this device. Sign in with {customerEmail || 'the email you used'} to see it any time.
+                </p>
+                <Button onClick={() => navigate(`/login?return_to=${encodeURIComponent('/me/bookings')}`)}>
+                  Sign in to see bookings
+                </Button>
+              </div>
+            )}
             <Button variant="ghost" onClick={() => {
               setBookingComplete(false);
               setCreatedBooking(null);
