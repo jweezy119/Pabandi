@@ -1,0 +1,150 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Contrast guarantees — readable text on every colour, in every theme.
+
+   Instead of patching 200+ screens individually, this layer defines one ink
+   per fill and applies it to whole class tokens. `[class~="x"]` matches only
+   the exact token, so tinted variants (bg-[var(--clay)]/20) keep their normal
+   text colour.
+
+   The dark palette uses bright teal/green/amber/pink accents → dark ink.
+   The light palette's terracotta is the one dark accent → white ink.
+   ═══════════════════════════════════════════════════════════════════ */
+
+:root {
+  --pab-ink-on-accent: #241a14;
+  --pab-ink-on-terracotta: #ffffff;
+
+  /* Darker ink for coloured text sitting on 10–20% tints of the same colour. */
+  --pab-tone-primary: #8f4a2e;
+  --pab-tone-success: #2f6b4f;
+  --pab-tone-warning: #8a5a10;
+  --pab-tone-danger: #9b2c3c;
+  --pab-tone-info: #2b5f8a;
+}
+
+html[data-theme="dark"] {
+  --pab-ink-on-accent: #070912;
+  --pab-ink-on-terracotta: #070912;
+
+  --pab-tone-primary: #ffb694;
+  --pab-tone-success: #6ee7b7;
+  --pab-tone-warning: #fcd34d;
+  --pab-tone-danger: #fda4af;
+  --pab-tone-info: #93c5fd;
+}
+
+/* ── Solid accent fills ─────────────────────────────────────────── */
+[class~="bg-[var(--clay)]"],
+[class~="bg-[var(--sage)]"],
+[class~="bg-[var(--muted-ochre)]"],
+[class~="bg-[var(--dusty-rose)]"],
+[class~="bg-[var(--pab-accent)]"],
+[class~="bg-amber-500"],
+[class~="bg-amber-600"],
+[class~="bg-emerald-500"],
+[class~="bg-emerald-600"] {
+  color: var(--pab-ink-on-accent) !important;
+}
+
+[class~="bg-[var(--terracotta)]"],
+[class~="bg-[var(--pab-accent-hover)]"] {
+  color: var(--pab-ink-on-terracotta) !important;
+}
+
+/* Inline styles escape Tailwind selectors. These match only when a background
+   is actually declared, so plain coloured text keeps its colour. */
+[style*="background"][style*="var(--clay)"],
+[style*="background"][style*="var(--sage)"],
+[style*="background"][style*="var(--muted-ochre)"],
+[style*="background"][style*="var(--dusty-rose)"],
+[style*="background"][style*="var(--pab-accent)"] {
+  color: var(--pab-ink-on-accent) !important;
+}
+
+[style*="background"][style*="var(--terracotta)"] {
+  color: var(--pab-ink-on-terracotta) !important;
+}
+
+/* In dark mode --warm-ink is light, so a light fill needs dark text. */
+html[data-theme="dark"] [class~="bg-[var(--warm-ink)]"] {
+  color: #070912 !important;
+}
+
+/* Shared CSS classes that predate the token layer. */
+.clay-tab--active,
+.clay-stat-icon,
+.guarantee-book-btn,
+.clay-filter-chip--active {
+  color: var(--pab-on-accent) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Theme consistency: the authenticated OS shell follows the theme toggle.
+
+   .pg-dashboard used to remap every warm-clay token to dark-glass values
+   unconditionally, so switching to light left the whole dashboard dark while
+   the rest of the app went light. These values give it a light-glass variant.
+   ═══════════════════════════════════════════════════════════════════ */
+html[data-theme="light"] .pg-dashboard {
+  --warm-ink: #2a2520;
+  --soft-stone: #5a5348;
+  --cream: #ffffff;
+  --warm-sand: #f3ece1;
+  --clay: var(--pab-accent);
+  --terracotta: var(--pab-accent-hover);
+  --sage: #6f8a60;
+  --muted-ochre: #a9761a;
+  --dusty-rose: #b06b72;
+  --sky-wash: #5b7f9c;
+  --shadow-soft: 0 1px 2px rgba(180, 130, 90, 0.06), 0 12px 32px rgba(180, 130, 90, 0.08);
+  --shadow-lift: 0 8px 20px rgba(180, 130, 90, 0.10), 0 20px 48px rgba(180, 130, 90, 0.08);
+  --atmosphere:
+    radial-gradient(1100px 560px at 88% -8%, rgba(201, 123, 90, 0.10), transparent 60%),
+    radial-gradient(820px 460px at 6% 12%, rgba(138, 154, 123, 0.10), transparent 60%),
+    linear-gradient(180deg, #f7f2ea 0%, #f1e9dd 55%, #f7f2ea 100%);
+  color: #2a2520;
+}
+
+html[data-theme="light"] .pg-dashboard [class*="bg-white/"] {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  border-color: rgba(42, 37, 32, 0.08) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Smoothness — compositor-only motion, no double transforms.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* `translate` is a separate property from `transform`, so a Framer Motion
+   scale/tap never stacks with the global hover lift. */
+@media (hover: hover) {
+  button:not(:disabled):hover,
+  a[role="button"]:not(:disabled):hover {
+    translate: 0 -1px;
+  }
+}
+
+button:not(:disabled):active,
+a[role="button"]:not(:disabled):active {
+  scale: 0.97;
+  translate: 0 1px;
+  transition: scale 80ms ease-out, translate 80ms ease-out;
+}
+
+/* The glass mobile drawer mounted instantly while the rest of the app slid. */
+.pg-mobile-drawer {
+  animation: pg-drawer-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pg-drawer-in {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  .pg-mobile-drawer { animation: none; }
+  button:not(:disabled):hover,
+  a[role="button"]:not(:disabled):hover { translate: none; }
+  button:not(:disabled):active,
+  a[role="button"]:not(:disabled):active { scale: 1; translate: none; }
+}

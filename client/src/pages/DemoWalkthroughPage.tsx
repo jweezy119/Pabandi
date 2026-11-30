@@ -193,7 +193,7 @@ export const DemoWalkthroughPage: React.FC = () => {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 py-6">
-        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.danger + '15', color: tokens.color.danger, border: `1px solid ${tokens.color.danger}30` }}>{err}</div>}
+        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.dangerTint, color: tokens.color.danger, border: `1px solid ${tokens.color.dangerBorder}` }}>{err}</div>}
 
         {/* —— Property Manager Tab —— */}
         {tab === 'pm' && (

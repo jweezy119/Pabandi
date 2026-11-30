@@ -139,7 +139,7 @@ export class AppErrorBoundary extends Component<Props, State> {
               onClick={this.handleChunkReload}
               disabled={isReloading}
               className="px-5 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-60"
-              style={{ background: 'var(--clay, #C97C5A)', color: '#fff' }}
+              style={{ background: 'var(--pab-accent, #C97B5A)', color: 'var(--pab-on-accent, #241a14)' }}
             >
               {isReloading ? 'Reloading…' : 'Reload'}
             </button>
@@ -169,7 +169,7 @@ export class AppErrorBoundary extends Component<Props, State> {
             <button
               onClick={this.handleHardReload}
               className="px-5 py-2.5 rounded-xl font-semibold text-sm transition-all shadow-sm"
-              style={{ background: 'var(--clay, #C97B5A)', color: '#fff' }}
+              style={{ background: 'var(--pab-accent, #C97B5A)', color: 'var(--pab-on-accent, #241a14)' }}
             >
               Reload & Clear Cache
             </button>

@@ -1,20 +1,30 @@
 export const tokens = {
+  // These tokens are consumed by inline styles, which dark-theme CSS cannot
+  // override. Every value is therefore a CSS variable that flips with the
+  // active theme instead of a hardcoded light-mode literal.
   color: {
-    background: '#F5EFE6',
-    surface: '#FAF6F0',
-    surfaceContainer: '#E8D9C5',
-    border: 'rgba(191,179,163,0.35)',
+    background: 'var(--pab-bg)',
+    surface: 'var(--pab-surface)',
+    surfaceTint: 'color-mix(in srgb, var(--pab-surface) 40%, transparent)',
+    surfaceContainer: 'var(--warm-sand)',
+    border: 'var(--pab-border)',
     borderSubtle: 'rgba(191,179,163,0.2)',
-    primary: '#C97B5A',
-    primaryHover: '#A85A3C',
-    secondary: '#8A9A7B',
-    accent: '#D9A854',
-    success: '#22c55e',
-    warning: '#D9A854',
-    danger: '#ef4444',
-    text: '#2A2520',
-    textMuted: '#5A5348',
-    textDim: '#8C8275',
+    borderTint: 'color-mix(in srgb, var(--pab-border) 40%, transparent)',
+    primary: 'var(--pab-accent)',
+    primaryHover: 'var(--pab-accent-hover)',
+    primaryTint: 'color-mix(in srgb, var(--pab-accent) 13%, transparent)',
+    secondary: 'var(--sage)',
+    accent: 'var(--muted-ochre)',
+    success: 'var(--pab-success)',
+    warning: 'var(--pab-warning)',
+    danger: 'var(--pab-danger)',
+    // Hex-opacity concatenation (`danger + '15'`) no longer works once the
+    // token is a var(), so expose the tint and border as first-class tokens.
+    dangerTint: 'color-mix(in srgb, var(--pab-danger) 15%, transparent)',
+    dangerBorder: 'color-mix(in srgb, var(--pab-danger) 30%, transparent)',
+    text: 'var(--pab-text)',
+    textMuted: 'var(--pab-muted)',
+    textDim: 'var(--soft-stone)',
   },
   radius: {
     sm: '6px',
@@ -38,9 +48,9 @@ export const tokens = {
     display: "'Inter', ui-sans-serif, system-ui, sans-serif",
   },
   shadow: {
-    sm: '0px 1px 2px rgba(2, 6, 23, 0.4)',
-    md: '0px 8px 24px rgba(2, 6, 23, 0.45)',
-    lg: '0px 24px 48px rgba(2, 6, 23, 0.5)',
+    sm: 'var(--shadow-soft)',
+    md: 'var(--shadow-soft)',
+    lg: 'var(--shadow-lift)',
     glow: '0 0 20px rgba(99, 102, 241, 0.35)',
   },
   easing: {
@@ -89,7 +99,7 @@ export function Button({ children, onClick, variant = 'default', size = 'md', cl
     default: 'bg-[var(--clay)] text-[var(--pab-on-accent)] shadow-[var(--shadow-btn)] hover:bg-[var(--terracotta)] hover:shadow-[var(--shadow-btn-hover)] active:scale-[0.98]',
     ghost: 'bg-transparent text-[var(--warm-ink)] border border-[rgba(191,179,163,0.4)] hover:bg-[var(--warm-sand)]/50',
     outline: 'bg-transparent text-[var(--warm-ink)] border border-[var(--clay)]/50 hover:border-[var(--clay)] hover:bg-[var(--clay)]/10',
-    primary: 'bg-gradient-to-r from-[var(--clay)] to-[var(--terracotta)] text-white shadow-[var(--shadow-btn)] hover:shadow-[var(--shadow-btn-hover)] active:scale-[0.98]',
+    primary: 'bg-gradient-to-r from-[var(--pab-accent)] to-[var(--pab-accent-hover)] text-[var(--pab-on-accent)] shadow-[var(--shadow-btn)] hover:shadow-[var(--shadow-btn-hover)] active:scale-[0.98]',
   };
 
   return (
@@ -117,10 +127,10 @@ type ChipProps = {
 };
 
 const chipTones: Record<NonNullable<ChipProps['tone']>, string> = {
-  success: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/20',
-  info: 'bg-indigo-500/15 text-indigo-200 border-indigo-400/20',
-  danger: 'bg-rose-500/15 text-rose-300 border-rose-400/20',
-  warning: 'bg-amber-500/15 text-amber-300 border-amber-400/20',
+  success: 'bg-emerald-500/15 text-[var(--pab-tone-success)] border-emerald-400/20',
+  info: 'bg-indigo-500/15 text-[var(--pab-tone-info)] border-indigo-400/20',
+  danger: 'bg-rose-500/15 text-[var(--pab-tone-danger)] border-rose-400/20',
+  warning: 'bg-amber-500/15 text-[var(--pab-tone-warning)] border-amber-400/20',
 };
 
 export function Chip({ children, tone = 'info', className = '' }: ChipProps) {
@@ -246,10 +256,10 @@ type BadgeProps = {
 };
 
 const badgeTones: Record<NonNullable<BadgeProps['tone']>, string> = {
-  success: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25',
-  warning: 'bg-amber-500/15 text-amber-300 border-amber-400/25',
-  danger: 'bg-rose-500/15 text-rose-300 border-rose-400/25',
-  info: 'bg-indigo-500/15 text-indigo-200 border-indigo-400/25',
+  success: 'bg-emerald-500/15 text-[var(--pab-tone-success)] border-emerald-400/25',
+  warning: 'bg-amber-500/15 text-[var(--pab-tone-warning)] border-amber-400/25',
+  danger: 'bg-rose-500/15 text-[var(--pab-tone-danger)] border-rose-400/25',
+  info: 'bg-indigo-500/15 text-[var(--pab-tone-info)] border-indigo-400/25',
 };
 
 export function Badge({ children, tone = 'info', className = '', style }: BadgeProps) {

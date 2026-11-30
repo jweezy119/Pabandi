@@ -28,20 +28,22 @@ export function Button({
 
   const variantStyles: Record<string, React.CSSProperties> = {
     primary: {
-      background: loading ? 'var(--soft-stone)' : 'var(--clay)',
-      color: 'white',
+      // --pab-accent and --pab-on-accent flip together, so the pair stays
+      // readable in light, dark and the glass dashboard shell.
+      background: loading ? 'var(--soft-stone)' : 'var(--pab-accent)',
+      color: 'var(--pab-on-accent)',
       boxShadow: loading ? 'none' : 'var(--shadow-btn)',
       border: 'none',
     },
     secondary: {
-      background: 'rgba(232, 217, 197, 0.5)',
+      background: 'var(--warm-sand)',
       color: 'var(--warm-ink)',
-      boxShadow: '0 1px 3px rgba(180, 130, 90, 0.08)',
-      border: '1px solid rgba(191, 179, 163, 0.3)',
+      boxShadow: 'var(--shadow-soft)',
+      border: '1px solid var(--pab-border)',
     },
     danger: {
-      background: 'var(--dusty-rose)',
-      color: 'white',
+      background: 'var(--pab-danger)',
+      color: 'var(--pab-on-accent)',
       boxShadow: 'var(--shadow-btn)',
       border: 'none',
     },

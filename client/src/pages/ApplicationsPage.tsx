@@ -45,7 +45,7 @@ export const ApplicationsPage: React.FC = () => {
           <Link to="/property-manager" className="text-sm text-[var(--clay)] hover:text-[var(--warm-ink)]">← Back to CRM</Link>
         </div>
 
-        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.danger + '15', color: tokens.color.danger }}>{err}</div>}
+        {err && <div className="mb-4 px-4 py-3 rounded-xl text-sm" style={{ background: tokens.color.dangerTint, color: tokens.color.danger }}>{err}</div>}
 
         {applications.length === 0 ? (
           <p className="text-center py-8" style={{ color: 'var(--soft-stone)' }}>No applications yet. Tenants can apply through your portal.</p>
