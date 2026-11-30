@@ -46,7 +46,7 @@ PENDING_LP -> MATCHED -> PROOF_SUBMITTED -> SETTLED
 ---
 
 ## The AI Verifier (Alibaba/Qwen, not Google)
-We already have DASHSCOPE_API_KEY wired up. We're using Qwen2-VL to read the LP's payment proof screenshot.
+A vision provider key such as NVIDIA_API_KEY or GEMINI_API_KEY must be configured. We're using Qwen2-VL to read the LP's payment proof screenshot.
 
 The model gets:
 - the base64 image

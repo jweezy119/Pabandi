@@ -3,7 +3,7 @@ export interface VerificationPayload {
   expectedAmountPkr: number;
   expectedDestination: string;
   // Rail-specific data
-  screenshotBase64?: string; // Used by QwenScreenshotRail
+  screenshotBase64?: string; // Base64 receipt for OCR-backed rails
   webhookData?: any;         // Used by EMI webhooks
 }
 

@@ -143,41 +143,41 @@ export default function TechnologyPage() {
         </div>
       </section>
 
-      {/* Alibaba Integration */}
+      {/* Vendor-neutral AI */}
       <section className="mx-auto max-w-5xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:items-center">
           <Stack>
-            <Chip tone="warning">Alibaba Cloud & AI</Chip>
+            <Chip tone="warning">Portable AI</Chip>
             <h2 className="text-2xl font-bold tracking-tight text-[var(--warm-ink)] sm:text-3xl">
-              Global scale, sub-millisecond risk inference.
+              Intelligence that survives a provider outage.
             </h2>
             <p className="text-[var(--warm-ink)]">
-              Qwen models negotiate deposits and run multilingual WhatsApp confirmations across availability zones.
+              AI work goes through a provider router with automatic fallback. No single model vendor is required for classification, copy, or concierge requests.
             </p>
             <Stack>
               <div className="flex items-start gap-3">
-                <Badge tone="info">Global Scaling</Badge>
-                <p className="text-sm text-[var(--warm-ink)]">Cross-zone deployment keeps real-time booking flows online.</p>
+                <Badge tone="info">Provider chain</Badge>
+                <p className="text-sm text-[var(--warm-ink)]">Configured providers are tried in order; a failed one sits out briefly instead of blocking every request.</p>
               </div>
               <div className="flex items-start gap-3">
-                <Badge tone="warning">Qwen AI</Badge>
-                <p className="text-sm text-[var(--warm-ink)]">Autonomous multilingual outreach and deposit negotiation.</p>
+                <Badge tone="warning">Deterministic fallback</Badge>
+                <p className="text-sm text-[var(--warm-ink)]">When no model is available, rule-based results keep the core booking flow working.</p>
               </div>
             </Stack>
           </Stack>
 
           <Surface className="flex flex-col gap-3">
             <div className="flex items-center justify-between rounded-xl border border-[rgba(191,179,163,0.15)] bg-[var(--warm-ink)]/20 p-4">
-              <span className="text-sm text-[var(--warm-ink)]">Alibaba Cloud CDN</span>
-              <Badge tone="success">Active globally</Badge>
+              <span className="text-sm text-[var(--warm-ink)]">Model-agnostic router</span>
+              <Badge tone="success">Configurable</Badge>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-[rgba(191,179,163,0.15)] bg-[var(--warm-ink)]/20 p-4">
-              <span className="text-sm text-[var(--warm-ink)]">Qwen AI Agent Engine</span>
-              <Badge tone="success">Processing requests</Badge>
+              <span className="text-sm text-[var(--warm-ink)]">Receipt OCR</span>
+              <Badge tone="success">NVIDIA / Gemini</Badge>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-[rgba(191,179,163,0.15)] bg-[var(--warm-ink)]/20 p-4">
-              <span className="text-sm text-[var(--warm-ink)]">Real-time Data Sync</span>
-              <span className="text-sm font-bold text-[var(--terracotta)]">&lt; 12ms</span>
+              <span className="text-sm text-[var(--warm-ink)]">Human review queue</span>
+              <span className="text-sm font-bold text-[var(--terracotta)]">Always available</span>
             </div>
           </Surface>
         </div>

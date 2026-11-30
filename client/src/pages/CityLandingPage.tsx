@@ -195,12 +195,12 @@ export const CityLandingPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Alibaba / Credibility Banner */}
+        {/* Trust banner */}
         <div className="bg-gradient-to-r from-orange-500/10 to-amber-500/10 border border-[rgba(var(--muted-ochre),0.2)] rounded-3xl p-5 sm:p-8 text-center">
-          <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted-ochre)] mb-2">Backed by Global Innovation Programs</p>
-          <h3 className="text-2xl font-black text-[var(--warm-ink)] mb-3">Pabandi × Alibaba Co-Create 2026 Finalist</h3>
+          <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted-ochre)] mb-2">Trust you can verify</p>
+          <h3 className="text-2xl font-black text-[var(--warm-ink)] mb-3">Deposits held until the job is done</h3>
           <p className="text-[var(--warm-ink)]/50 text-sm max-w-lg mx-auto">
-            Pabandi is a selected participant in the Alibaba Co-Create 2026 program — connecting top startups with Alibaba Cloud's global infrastructure and ecosystem partners.
+            Verifiable trust scores, on-chain escrow and portable passports let both sides check the facts before money moves.
           </p>
         </div>
       </div>

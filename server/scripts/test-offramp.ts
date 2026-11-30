@@ -50,7 +50,7 @@ async function runOfframpTest() {
   // For the test, we'll need a mock receipt image in base64.
   // In a real scenario, this would be a real JazzCash/Easypaisa screenshot.
   // We'll use a tiny transparent 1x1 png just to test the endpoint wiring,
-  // but note that DashScope might reject it as not a valid receipt.
+  // but note that the vision provider might reject it as not a valid receipt.
   const dummyBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
   try {

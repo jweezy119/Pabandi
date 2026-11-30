@@ -372,7 +372,6 @@ app.get('/health', (_req, res) => {
       aiProvidersConfigured: Boolean(
         process.env.OPENAI_API_KEY ||
           process.env.ANTHROPIC_API_KEY ||
-          process.env.DASHSCOPE_API_KEY ||
           process.env.GEMINI_API_KEY ||
           process.env.NVIDIA_API_KEY ||
           process.env.POLLINATIONS_ENABLED === 'true'

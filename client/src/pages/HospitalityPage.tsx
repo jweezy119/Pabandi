@@ -53,7 +53,7 @@ const FAQS = [
   { q: 'Do I need to change my booking process?', a: 'No. Pabandi sits silently behind your existing PMS. Your guests book exactly as before — Pabandi intercepts the webhook and handles escrow automatically.' },
   { q: 'What happens when a guest no-shows?', a: 'The escrow smart contract automatically forfeits: 80% of the deposit goes to your property, 20% to the Pabandi treasury. No manual follow-up required.' },
   { q: 'What about cancellations within policy?', a: "Cancellations with more than 24 hours' notice trigger a full refund. Late cancellations (< 24h before check-in) are treated as no-shows." },
-  { q: 'What currencies are supported?', a: 'We support USD via Solana (USDC), PayPal, Alibaba Pay, and Binance Pay. All deposits are priced in USD and settled on Solana for trustless escrow.' },
+  { q: 'What currencies are supported?', a: 'We support USD via Solana (USDC), PayPal, Square and Safepay. All deposits are priced in USD and settled on Solana for trustless escrow.' },
   { q: 'Does this comply with Islamic finance principles?', a: 'Yes. The escrow mechanism does not charge interest. Guest funds are held, not lent. See our Halal Staking documentation for more details.' },
 ];
 
