@@ -13,7 +13,7 @@ import { aiRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
-const AI_PROVIDERS = new Set(['openai', 'google', 'dashscope', 'nvidia', 'pollinations']);
+const AI_PROVIDERS = new Set(['openai', 'google', 'nvidia', 'pollinations']);
 
 /** All user text reaches a model through a quarantined, capped, logged block. */
 function aiInput(value: unknown, label: string): string {

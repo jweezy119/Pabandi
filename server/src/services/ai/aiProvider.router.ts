@@ -1,7 +1,6 @@
-import axios from 'axios';
 import { logger } from '../../utils/logger';
 
-export type AiProviderName = 'openai' | 'google' | 'dashscope' | 'nvidia' | 'pollinations';
+export type AiProviderName = 'openai' | 'google' | 'nvidia' | 'pollinations';
 
 export interface JsonSchema {
   type: 'object';
@@ -30,18 +29,17 @@ export type AiTask = 'default' | 'classification' | 'copy';
 
 // High-volume, low-stakes jobs (intent detection, templated copy) should try the
 // cheapest providers first. Triage/vision/concierge keep the default chain.
-const CHEAP_FIRST: AiProviderName[] = ['pollinations', 'dashscope', 'openai', 'nvidia', 'google'];
+const CHEAP_FIRST: AiProviderName[] = ['pollinations', 'openai', 'nvidia', 'google'];
 
 function providerChain(task: AiTask = 'default'): AiProviderName[] {
   const configured: Record<AiProviderName, boolean> = {
     openai: Boolean(process.env.OPENAI_API_KEY),
     google: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY),
-    dashscope: Boolean(process.env.DASHSCOPE_API_KEY),
     nvidia: Boolean(process.env.NVIDIA_API_KEY),
     pollinations: process.env.POLLINATIONS_ENABLED === 'true',
   };
   const order: AiProviderName[] = task === 'default'
-    ? ['openai', 'dashscope', 'nvidia', 'pollinations', 'google']
+    ? ['openai', 'nvidia', 'pollinations', 'google']
     : CHEAP_FIRST;
   // Gemini is last in both orders: it is unreachable from some Render networks
   // and its 30s timeout would otherwise delay every request that could be
@@ -53,7 +51,6 @@ export function aiProviderStatus(): Record<AiProviderName, boolean> {
   return {
     openai: Boolean(process.env.OPENAI_API_KEY),
     google: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY),
-    dashscope: Boolean(process.env.DASHSCOPE_API_KEY),
     nvidia: Boolean(process.env.NVIDIA_API_KEY),
     pollinations: process.env.POLLINATIONS_ENABLED === 'true',
   };
@@ -209,8 +206,6 @@ async function runJson(
       return openAiJson(prompt, schema, system);
     case 'google':
       return googleJson(prompt, schema, system);
-    case 'dashscope':
-      return dashscopeJson(prompt, schema, system);
     case 'nvidia':
       return nvidiaJson(prompt, schema, system);
     case 'pollinations':
@@ -224,8 +219,6 @@ async function runText(provider: AiProviderName, prompt: string, system?: string
       return openAiText(prompt, system);
     case 'google':
       return googleText(prompt, system);
-    case 'dashscope':
-      return dashscopeText(prompt, system);
     case 'nvidia':
       return nvidiaText(prompt, system);
     case 'pollinations':
@@ -260,35 +253,6 @@ async function googleJson(prompt: string, schema: JsonSchema, system?: string): 
   return result.response?.text() ?? '';
 }
 
-async function dashscopeJson(prompt: string, _schema: JsonSchema, system?: string): Promise<string> {
-  const base = (process.env.DASHSCOPE_BASE_URL || 'https://dashscope.aliyuncs.com').replace(/\/$/, '');
-  const response = await axios.post(
-    `${base}/api/v1/services/aigc/text-generation/generation`,
-    {
-      model: process.env.DASHSCOPE_MODEL || 'qwen-turbo',
-      input: {
-        messages: [
-          ...(system ? [{ role: 'system', content: system }] : []),
-          { role: 'user', content: prompt },
-        ],
-      },
-      parameters: {
-        result_format: 'message',
-        response_format: { type: 'json_object' },
-        temperature: 0,
-      },
-    },
-    {
-      headers: {
-        Authorization: `Bearer ${process.env.DASHSCOPE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      timeout: 20000,
-    },
-  );
-  return response.data?.output?.choices?.[0]?.message?.content ?? '';
-}
-
 async function openAiText(prompt: string, system?: string): Promise<string> {
   const { default: OpenAI } = await import('openai');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -313,31 +277,6 @@ async function googleText(prompt: string, system?: string): Promise<string> {
   });
   const result = await withTimeout(model.generateContent(prompt), 30_000, 'googleText');
   return result.response?.text() ?? '';
-}
-
-async function dashscopeText(prompt: string, system?: string): Promise<string> {
-  const base = (process.env.DASHSCOPE_BASE_URL || 'https://dashscope.aliyuncs.com').replace(/\/$/, '');
-  const response = await axios.post(
-    `${base}/api/v1/services/aigc/text-generation/generation`,
-    {
-      model: process.env.DASHSCOPE_MODEL || 'qwen-turbo',
-      input: {
-        messages: [
-          ...(system ? [{ role: 'system', content: system }] : []),
-          { role: 'user', content: prompt },
-        ],
-      },
-      parameters: { result_format: 'message', temperature: 0.2 },
-    },
-    {
-      headers: {
-        Authorization: `Bearer ${process.env.DASHSCOPE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      timeout: 20000,
-    },
-  );
-  return response.data?.output?.choices?.[0]?.message?.content ?? '';
 }
 
 const PROVIDER_COOLDOWN_MS = 60_000;

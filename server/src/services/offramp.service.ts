@@ -1,6 +1,5 @@
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
-import { qwenScreenshotRail } from './rails/qwen.rail';
 import { mockEmiRail } from './rails/mock-emi.rail';
 import { EventEmitter } from 'events';
 import { webhookService } from './webhook.service';

@@ -162,9 +162,9 @@ export default function BusinessModelPage() {
                 <hr className="border-[rgba(191,179,163,0.3)] my-4" />
                 <ul className="space-y-3">
                   <FeatureItem text="Everything in Growth" />
-                  <FeatureItem text="Alibaba Accio Wholesale Sourcing" />
-                  <FeatureItem text="Alibaba Qwen Business Consultant" />
-                  <FeatureItem text="PayPal, Alibaba Pay, Binance Pay & Solana" />
+                  <FeatureItem text="AI-assisted client intelligence" />
+                  <FeatureItem text="Custom objects and generated metadata API" />
+                  <FeatureItem text="PayPal, Square, bank transfer & Solana (USDC)" />
                   <FeatureItem text="1% commission on deposits" />
                 </ul>
               </div>
@@ -227,7 +227,7 @@ export default function BusinessModelPage() {
 
                 <ul className="space-y-3">
                   <FeatureItem text="SDK support for Node.js, Python, & Go" />
-                  <FeatureItem text="Sub-150ms latency powered by Alibaba Cloud" />
+                  <FeatureItem text="Vendor-neutral infrastructure and model router" />
                   <FeatureItem text="Encrypted user hashes (retains HIPAA/GDPR)" />
                 </ul>
               </div>

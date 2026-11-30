@@ -1,13 +1,7 @@
-import axios from 'axios';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { CustomError } from '../middleware/errorHandler';
 import { storeReceiptImage } from './storage.service';
-
-const DASHSCOPE_API_KEY = process.env.DASHSCOPE_API_KEY || '';
-const DASHSCOPE_VISION_URL =
-  process.env.DASHSCOPE_VISION_URL ||
-  'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation';
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
@@ -112,9 +106,9 @@ export class AiPaymentVerifierService {
     expectedDestination: string,
     options?: VerifyReceiptOptions
   ): Promise<PaymentVerificationResult> {
-    // Production OCR Mode: Strict AI OCR vision model execution.
-    // DashScope is the original provider; Gemini is the fallback for teams
-    // that only have a Google AI key. Both return the same strict JSON.
+    // Production OCR Mode: strict AI OCR vision execution. Providers are
+    // tried in order (NVIDIA, then Gemini); with no key the receipt goes to
+    // the manual-review queue rather than being auto-approved.
     const prompt = `
 You are a Pakistani banking and payment receipt OCR engine (Raast, JazzCash, Easypaisa, Meezan, Nayapay, Sadapay).
 Extract the following fields in STRICT JSON format:
@@ -133,10 +127,10 @@ Return ONLY valid JSON. Never enclose with markdown formatting.
 
     const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '';
     const nvidiaKey = process.env.NVIDIA_API_KEY || '';
-    const hasDashscope =
-      Boolean(DASHSCOPE_API_KEY) && DASHSCOPE_API_KEY !== 'REPLACE_WITH_YOUR_DASHSCOPE_API_KEY';
 
-    let parsed: PaymentProofFields;
+    // Assigned by either the provider cascade or the fallback below; the
+    // loop/flag structure is clearer to TS with an explicit assertion.
+    let parsed!: PaymentProofFields;
     let rawContent = '';
 
     const cleanJson = (content: string) =>
@@ -147,91 +141,34 @@ Return ONLY valid JSON. Never enclose with markdown formatting.
       return this.parseFallback(expectedAmountPkr, expectedDestination, imageBase64);
     };
 
-    try {
-      if (hasDashscope) {
-        const payload = {
-          model: 'qwen-vl-plus',
-          input: {
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: prompt },
-                  {
-                    type: 'image_url',
-                    image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
-                  },
-                ],
-              },
-            ],
-          },
-          parameters: { result_format: 'message', max_tokens: 256, temperature: 0 },
-        };
+    // Vendor-neutral cascade: every configured provider is tried, regardless
+    // of which other keys exist. A failure of one provider no longer skips the
+    // remaining ones and sends the receipt straight to manual review.
+    const providers = [
+      ...(nvidiaKey
+        ? [{ name: 'NVIDIA', run: () => nvidiaVisionJson(prompt, imageBase64) }]
+        : []),
+      ...(geminiKey
+        ? [{ name: 'Gemini', run: () => this.extractWithGemini(prompt, imageBase64) }]
+        : []),
+    ];
 
-        const response = await axios.post(DASHSCOPE_VISION_URL, payload, {
-          headers: {
-            Authorization: `Bearer ${DASHSCOPE_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          timeout: 20000,
-        });
-
-        const cleaned = cleanJson(response.data?.output?.choices?.[0]?.message?.content?.trim() || '');
+    let succeeded = false;
+    for (const provider of providers) {
+      try {
+        const cleaned = cleanJson(await withTimeout(provider.run(), 20_000, provider.name));
         rawContent = cleaned;
         parsed = JSON.parse(cleaned) as PaymentProofFields;
-      } else if (nvidiaKey) {
-        const cleaned = await nvidiaVisionJson(prompt, imageBase64);
-        rawContent = cleaned;
-        parsed = JSON.parse(cleaned) as PaymentProofFields;
-      } else if (geminiKey) {
-        const cleaned = await this.extractWithGemini(prompt, imageBase64);
-        rawContent = cleaned;
-        parsed = JSON.parse(cleaned) as PaymentProofFields;
-      } else {
-        parsed = fallback('No vision provider configured');
-        rawContent = 'unconfigured_vision_provider';
+        succeeded = true;
+        break;
+      } catch (error: any) {
+        logger.error(`[AI PaymentVerifier] ${provider.name} vision error:`, error?.response?.data || error?.message);
       }
-    } catch (error: any) {
-      logger.error('[AI PaymentVerifier] Vision model error:', error.response?.data || error.message);
+    }
 
-      // If DashScope failed, try NVIDIA then Gemini before falling back to the
-      // heuristic parser.
-      if (hasDashscope && nvidiaKey) {
-        try {
-          const cleaned = await nvidiaVisionJson(prompt, imageBase64);
-          rawContent = cleaned;
-          parsed = JSON.parse(cleaned) as PaymentProofFields;
-        } catch (nvidiaError: any) {
-          logger.error('[AI PaymentVerifier] NVIDIA vision fallback error:', nvidiaError.message);
-          if (geminiKey) {
-            try {
-              const cleaned = await this.extractWithGemini(prompt, imageBase64);
-              rawContent = cleaned;
-              parsed = JSON.parse(cleaned) as PaymentProofFields;
-            } catch (geminiError: any) {
-              logger.error('[AI PaymentVerifier] Gemini fallback error:', geminiError.message);
-              parsed = fallback('All vision providers failed');
-              rawContent = 'error_fallback';
-            }
-          } else {
-            parsed = fallback('All vision providers failed');
-            rawContent = 'error_fallback';
-          }
-        }
-      } else if (hasDashscope && geminiKey) {
-        try {
-          const cleaned = await this.extractWithGemini(prompt, imageBase64);
-          rawContent = cleaned;
-          parsed = JSON.parse(cleaned) as PaymentProofFields;
-        } catch (geminiError: any) {
-          logger.error('[AI PaymentVerifier] Gemini fallback error:', geminiError.message);
-          parsed = fallback('Both vision providers failed');
-          rawContent = 'error_fallback';
-        }
-      } else {
-        parsed = fallback('Vision provider failed');
-        rawContent = 'error_fallback';
-      }
+    if (!succeeded) {
+      parsed = fallback(providers.length === 0 ? 'No vision provider configured' : 'All vision providers failed');
+      rawContent = providers.length === 0 ? 'unconfigured_vision_provider' : 'error_fallback';
     }
 
     // Normalize field aliases

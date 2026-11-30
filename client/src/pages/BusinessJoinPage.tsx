@@ -357,7 +357,7 @@ export default function BusinessJoinPage() {
             <div className="bg-[var(--cream)] border border-[rgba(191,179,163,0.2)] p-5 sm:p-8 rounded-3xl hover:border-[rgba(191,179,163,0.3)] transition-colors">
               <div className="text-4xl mb-6">💳</div>
               <h3 className="text-xl font-bold text-[var(--warm-ink)] mb-3">Dynamic Deposit Capture</h3>
-              <p className="text-[var(--soft-stone)] text-sm leading-relaxed">High-risk bookings trigger automatic deposit requests. Accepts PayPal, Alibaba Pay, Binance Pay, and Solana (USDC). Funds settle directly to your account in USD.</p>
+              <p className="text-[var(--soft-stone)] text-sm leading-relaxed">High-risk bookings trigger automatic deposit requests. Accepts PayPal, Square, Safepay and Solana (USDC). Funds settle directly to your account in USD.</p>
             </div>
             <div className="bg-[var(--cream)] border border-[rgba(191,179,163,0.2)] p-5 sm:p-8 rounded-3xl hover:border-[rgba(191,179,163,0.3)] transition-colors">
               <div className="text-4xl mb-6">📊</div>
@@ -377,7 +377,7 @@ export default function BusinessJoinPage() {
             <div className="bg-[var(--cream)] border border-[rgba(191,179,163,0.2)] p-5 sm:p-8 rounded-3xl hover:border-[rgba(191,179,163,0.3)] transition-colors">
               <div className="text-4xl mb-6">🌐</div>
               <h3 className="text-xl font-bold text-[var(--warm-ink)] mb-3">Global Compliance</h3>
-              <p className="text-[var(--soft-stone)] text-sm leading-relaxed">PCI-DSS compliant data handling. Accepts PayPal, Alibaba Pay, Binance Pay & Solana globally. Multi-lingual support built for international scale.</p>
+              <p className="text-[var(--soft-stone)] text-sm leading-relaxed">PCI-DSS compliant data handling. Accepts PayPal, Square, Safepay & Solana globally. Multi-lingual support built for international scale.</p>
             </div>
           </div>
         </div>

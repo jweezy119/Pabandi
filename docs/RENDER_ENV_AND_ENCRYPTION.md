@@ -33,7 +33,7 @@ openssl rand -base64 48
 | `ENABLE_CHANNEL_SYNC` | set `false` | The worker performs periodic sync, not the API. |
 | `REDIS_URL` | recommended | Enables Redis-backed sessions and durable email queue. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | for outbound mail | `EMAIL_FROM` must be a verified sender domain. |
-| AI provider keys | optional | `OPENAI_API_KEY`, `DASHSCOPE_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `POLLINATIONS_ENABLED`. |
+| AI provider keys | optional | `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `POLLINATIONS_ENABLED`. |
 | `PTP_SIGNING_SECRET` | optional | Needed only for PTP attestations; absence no longer blocks boot. |
 | `CLOUDFLARE_AI_SEARCH_MCP_URL` / `CLOUDFLARE_SEARCH_ENDPOINT` | optional | Cloudflare Search for Agents. When set, `/.well-known/search`, `pabandi_search` and `/api/v1/agents/search` proxy to the indexed Cloudflare instance. Without them a local index over llms.txt + openapi.yaml answers. HTTPS only; hosts must be `*.cloudflare.com` or `pabandi.com` unless `CLOUDFLARE_SEARCH_ALLOW_ANY_HOST=true`. |
 

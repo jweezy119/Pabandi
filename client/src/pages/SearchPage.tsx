@@ -252,7 +252,7 @@ export default function SearchPage() {
     { keepPreviousData: true }
   );
 
-  const qwenSource = useQuery(['text-search-suggestions', q], async () => {
+  const textSuggestions = useQuery(['text-search-suggestions', q], async () => {
     const query = String(q || '');
     if (!query || query.length < 2) return [];
     const res = await textSearchService.getSuggestions(query);
@@ -261,10 +261,10 @@ export default function SearchPage() {
 
   const recommendations = useMemo(() => buildSearchSuggestions(q), [q]);
   const currentSuggestions = useMemo(() => {
-    const fromSource = qwenSource.data || [];
+    const fromSource = textSuggestions.data || [];
     if (fromSource.length) return fromSource;
     return recommendations.map((r) => r.label);
-  }, [qwenSource.data, recommendations]);
+  }, [textSuggestions.data, recommendations]);
 
   const results = useMemo(() => {
     const base = data || [];
