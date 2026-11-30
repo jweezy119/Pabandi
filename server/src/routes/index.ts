@@ -84,6 +84,8 @@ const domainRoutes: [string, string][] = [
   ['/users', './user.routes'],
   ['/profile', './profile.routes'],
   ['/consent', './consent.routes'],
+  // Privacy-safe product funnel ingest (no PII, hashed user id).
+  ['/analytics', './analytics.routes'],
 
   // 3. Freelance Gigs Domain
   ['/gigs', './gig.routes'],

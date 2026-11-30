@@ -159,7 +159,14 @@ export const useAuthStore = create<AuthState>()(
           wallet: { ...defaultWallet },
         });
       },
-      setUser: (user: User) => set({ user }),
+      // Every caller that replaces the user (onboarding, OTP verification,
+      // enrollment, mode switches) goes through here. Mirroring the tenant at
+      // this single point fixes the post-onboarding blank CRM pages caused by
+      // localStorage.businessId never being written.
+      setUser: (user: User) => {
+        syncBusinessId((user as any)?.businessId ?? (user as any)?.business?.id);
+        set({ user });
+      },
       setToken: (token: string) => set({ token, isAuthenticated: true }),
       setAuth: (user: User, token: string, refreshToken?: string) =>
         set({

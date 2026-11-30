@@ -661,3 +661,16 @@ ALTER TABLE "CrmFile" ADD COLUMN IF NOT EXISTS "uploadedById" TEXT;
 -- Entra ID sign-in: stable tenant:object identity, independent of Google.
 ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "microsoftId" TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS "User_microsoftId_key" ON "User"("microsoftId");
+
+-- Privacy-safe activation funnel. No PII or request bodies are stored.
+CREATE TABLE IF NOT EXISTS "ProductEvent" (
+  "id" TEXT NOT NULL,
+  "userId" TEXT,
+  "sessionId" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "properties" JSONB,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "ProductEvent_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "ProductEvent_name_createdAt_idx" ON "ProductEvent"("name", "createdAt");
+CREATE INDEX IF NOT EXISTS "ProductEvent_sessionId_idx" ON "ProductEvent"("sessionId");

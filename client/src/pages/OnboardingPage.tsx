@@ -1,3 +1,4 @@
+import { track } from '../lib/analytics';
 import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -125,6 +126,8 @@ export default function OnboardingPage() {
     }
   }, [isAuthenticated, user?.profileType, navigate]);
 
+  React.useEffect(() => { track('onboarding_started'); }, []);
+
   const handleSelectCard = (type: ProfileType) => {
     setSelectedProfile(type);
     setErrorMessage('');
@@ -187,6 +190,7 @@ export default function OnboardingPage() {
         setToken(payload.token);
       }
 
+      track('onboarding_completed', { profileType: selectedProfile });
       setStatusMessage('Onboarding complete! Redirecting to your hub...');
       
       // Route appropriately
