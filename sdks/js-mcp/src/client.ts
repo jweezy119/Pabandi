@@ -15,8 +15,8 @@
  *   import { PabandiMcpClient } from '@pabandi/mcp-sdk';
  *
  *   const client = new PabandiMcpClient({
- *     baseUrl: 'https://api.pabandi.com/mcp',
- *     apiKey: 'your-api-key',
+ *     baseUrl: 'https://pabandi.onrender.com/mcp',
+ *     apiKey: 'pab_live_...',
  *   });
  *
  *   const result = await client.callTool('pabandi_check_counterparty', {

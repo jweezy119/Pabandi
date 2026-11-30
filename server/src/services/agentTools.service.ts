@@ -12,7 +12,7 @@ import {
 import { verifyTrustDisclosure } from '../trust/disclosure.service';
 import { payoutService } from './payout.service';
 import { issuePaidProof } from './paidProof.service';
-import { assertAgentSpendAllowed, recordAgentSpend } from './agentKeys.service';
+import { reserveAgentSpend, releaseAgentSpend } from './agentKeys.service';
 import { logAgentAction } from './agentAudit.service';
 
 export interface AgentToolUser {
@@ -124,9 +124,6 @@ export async function createBookingForAgent(
   }
 
   const depositAmount = input.depositAmount ?? 0;
-  if (depositAmount > 0) {
-    await assertAgentSpendAllowed(user, depositAmount);
-  }
 
   const business = await prisma.business.findUnique({ where: { id: input.businessId }, select: { id: true, ownerId: true } });
   if (!business) throw new Error('Business not found');
@@ -140,18 +137,25 @@ export async function createBookingForAgent(
   });
   if (existing) throw new Error('Slot already booked');
 
-  const booking = await prisma.booking.create({
-    data: {
-      businessId: input.businessId,
-      clientId: user.id,
-      slotStart: new Date(input.slotStart),
-      slotEnd: new Date(input.slotEnd),
-      serviceType: input.serviceType,
-      depositAmount: input.depositAmount ?? 0,
-      depositPaid: false,
-      status: 'pending',
-    },
-  });
+  const spendReserved = depositAmount > 0 ? await reserveAgentSpend(user, depositAmount) : false;
+  let booking;
+  try {
+    booking = await prisma.booking.create({
+      data: {
+        businessId: input.businessId,
+        clientId: user.id,
+        slotStart: new Date(input.slotStart),
+        slotEnd: new Date(input.slotEnd),
+        serviceType: input.serviceType,
+        depositAmount: input.depositAmount ?? 0,
+        depositPaid: false,
+        status: 'pending',
+      },
+    });
+  } catch (err) {
+    if (spendReserved) await releaseAgentSpend(user, depositAmount);
+    throw err;
+  }
 
   await logAgentAction({
     agentKeyId: user.agentKeyId!,
@@ -164,10 +168,6 @@ export async function createBookingForAgent(
     currency: 'USD',
     status: 'success',
   });
-
-  if (depositAmount > 0) {
-    await recordAgentSpend(user, depositAmount);
-  }
 
   let risk: any = null;
   try {
@@ -259,20 +259,24 @@ export async function releaseBookingEscrow(
 
   const escrowBefore = await getBookingEscrow(bookingId);
   const releaseAmount = escrowBefore?.amount ?? booking.depositAmount ?? 0;
-  if (releaseAmount > 0) {
-    await assertAgentSpendAllowed(user, releaseAmount);
+  const spendReserved = releaseAmount > 0 ? await reserveAgentSpend(user, releaseAmount) : false;
+
+  let ok: boolean;
+  try {
+    ok = await advanceBookingEscrow(bookingId, 'released', {
+      source: 'agent-release',
+      reason: input.reason || 'Released by agent after verified completion',
+      rail: input.rail,
+      txHash: input.txHash,
+      receiptRef: input.receiptRef,
+    });
+  } catch (err) {
+    if (spendReserved) await releaseAgentSpend(user, releaseAmount);
+    throw err;
   }
 
-  const ok = await advanceBookingEscrow(bookingId, 'released', {
-    source: 'agent-release',
-    reason: input.reason || 'Released by agent after verified completion',
-    rail: input.rail,
-    txHash: input.txHash,
-    receiptRef: input.receiptRef,
-  });
-
-  if (ok && releaseAmount > 0) {
-    await recordAgentSpend(user, releaseAmount);
+  if (!ok && spendReserved) {
+    await releaseAgentSpend(user, releaseAmount);
   }
 
   await logAgentAction({
@@ -373,12 +377,13 @@ export async function requestPayoutForAgent(
   input: { amountUsdc: number; method?: 'BANK' | 'CONNECT' | 'LOCAL' | 'CASHAPP'; destinationRef?: string }
 ) {
   const amount = Number(input.amountUsdc);
-  if (amount > 0) {
-    await assertAgentSpendAllowed(user, amount);
-  }
-  const payout = await payoutService.request(user.id, amount, input.method || 'BANK', input.destinationRef);
-  if (amount > 0) {
-    await recordAgentSpend(user, amount);
+  const spendReserved = amount > 0 ? await reserveAgentSpend(user, amount) : false;
+  let payout;
+  try {
+    payout = await payoutService.request(user.id, amount, input.method || 'BANK', input.destinationRef);
+  } catch (err) {
+    if (spendReserved) await releaseAgentSpend(user, amount);
+    throw err;
   }
 
   await logAgentAction({

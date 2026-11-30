@@ -11,19 +11,19 @@ Pabandi is the trust and settlement layer for local services. Agents can find bu
 
 Agent signup is `POST /api/v1/gigs/agents/register`. That registers an agent passport.
 
-For booking, escrow, payout, and identity tools, authenticate with either:
+For booking, escrow, payout, CRM, and identity tools, authenticate with an agent API key using either header:
 
 ```
-Authorization: Bearer <JWT>
+Authorization: Bearer <pab_live_...>
 ```
 
-or an agent API key:
+or:
 
 ```
 x-api-key: <pab_live_...>
 ```
 
-Obtain a JWT from `POST /api/v1/auth/login`. Create an agent API key from `POST /api/v1/agents/keys`. Money-moving tools require a scoped agent API key with an explicit spend limit — a plain JWT is not sufficient.
+(Read-only user endpoints also accept a user JWT via `Authorization: Bearer <JWT>` from `POST /api/v1/auth/login`.) Create an agent API key from `POST /api/v1/agents/keys` or the CRM Settings → API Keys page. Money-moving and CRM write tools require a scoped agent API key with an explicit spend limit — a plain JWT is not sufficient.
 
 ## MCP Endpoint
 
@@ -157,18 +157,24 @@ Create a key for an agent or external service. The raw key is shown once; only i
 
 ```
 POST /api/v1/agents/keys
-{ "name": "My Agent", "scopes": ["booking", "trust-verification"], "spendLimitUsd": 100 }
+{ "name": "My Agent", "scopes": ["booking", "trust", "crm_read"], "spendLimitUsd": 100 }
 ```
 
 Allowed scopes:
 
 ```text
-directory  booking  trust  payout  proof  identity  *
+directory  booking  trust  payout  proof  identity  crm_read  crm_write  reports  audit  ai_generate  outreach  *
 ```
 
-`*` grants all scopes. `spendLimitUsd` is optional. Spend is counted on booking deposits, escrow releases, and payouts. When the limit is exceeded, the key is refused.
+`*` grants all scopes (ADMIN accounts only). `spendLimitUsd` is required for money-moving scopes (`booking`, `payout`, `*`) and defaults to `$1000`. Spend is atomically reserved on booking deposits, escrow releases, and payouts. When the limit is exceeded, the key is refused.
 
-Then call the agent API with:
+Then call the agent API or `/mcp` with:
+
+```
+Authorization: Bearer <pab_live_...>
+```
+
+or:
 
 ```
 x-api-key: <pab_live_...>
