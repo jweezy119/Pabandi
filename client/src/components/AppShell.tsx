@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { ModuleSwitcher } from './ModuleSwitcher';
 import { UserMenu } from './UserMenu';
 import { SupportWidget } from './SupportWidget';
+import { OfflineStatus } from './OfflineStatus';
 import { ModeToggle } from './ModeToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { useAuthStore } from '../store/authStore';
@@ -105,7 +106,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {children}
           </PageTransition>
         )}
-        <SupportWidget />
+        <OfflineStatus />
+      <SupportWidget />
       </main>
 
       {/* Mobile Bottom Navigation (only on shell/hub pages; OS dashboards have their own navigation) */}

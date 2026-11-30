@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { installOfflineBridge } from '../lib/offlineBridge';
 // import { getToken } from 'firebase/app-check';
 // import { appCheck } from '../lib/firebase';
 
@@ -22,6 +23,9 @@ const apiClient = axios.create({
 // Prefer the named service objects — they are the interface most of the app
 // should depend on.
 export { apiClient };
+
+// Queue offline writes (auth/payment calls are deliberately excluded).
+installOfflineBridge(apiClient);
 
 // Request interceptor to add auth token and App Check token
 apiClient.interceptors.request.use(async (config) => {

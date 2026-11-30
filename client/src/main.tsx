@@ -21,6 +21,7 @@ const PrivyGate: React.ComponentType<{ children: React.ReactNode }> =
 // the ~258 lazy route chunks — currently unmounts the entire tree and leaves a blank page with
 // nothing clickable and no way back.
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { SWUpdateBanner } from './components/SWUpdateBanner';
 import './index.css';
 // mode-themes.css is already imported by index.css; importing it here doubled
 // the rules during every initial paint.
@@ -61,6 +62,7 @@ const queryClient = new QueryClient({
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
+    <SWUpdateBanner />
     <AppErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <React.Suspense fallback={<div className="min-h-dvh-shell bg-[var(--bg-main)]" />}>
