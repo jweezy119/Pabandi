@@ -92,10 +92,29 @@ export default defineConfig(({ mode }) => {
     // If a PWA is wanted later it needs a decision about update UX, not a silent
     // precache — a customer stuck on an old bundle cannot be told so.
     VitePWA({
-      registerType: 'autoUpdate',
-      disable: true,
+      // Prompt instead of auto-update: a queued offline write must finish before
+      // the bundle under it is swapped. SWUpdateBanner owns the update UX.
+      registerType: 'prompt',
+      injectRegister: null,
+      disable: false,
       includeAssets: ['favicon.ico'],
-      workbox: { maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 },
+      workbox: {
+        // Precache only the shell. Lazy route chunks are cached on first use —
+        // precaching 559 files (9 MB) would cost more mobile data than it saves.
+        globPatterns: ['index.html', 'manifest.webmanifest'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        navigateFallback: '/index.html',
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/.*\.(js|css)$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pabandi-assets',
+              expiration: { maxEntries: 60, maxAgeSeconds: 7 * 24 * 60 * 60 },
+            },
+          },
+        ],
+      },
       manifest: {
         name: 'Pabandi',
         short_name: 'Pabandi',
