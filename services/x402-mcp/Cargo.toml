@@ -1,0 +1,28 @@
+[package]
+name = "pabandi-x402-mcp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "x402 payment-gated MCP gateway for Pabandi, built on r402"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+dotenvy = "0.15"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rmcp = { version = "3.9", default-features = false }
+compact_str = "0.10"
+r402-mcp = { version = "0.22", features = ["server"] }
+r402-protocol = "0.22"
+r402-server = "0.22"
+r402-svm = { version = "0.22", features = ["server", "facilitator"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+solana-keypair = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
