@@ -1,21 +1,57 @@
-# fly.toml app configuration file generated for pabandi on 2026-12-05T13:58:47Z
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
+# Fly.io configuration for Pabandi API (api.pabandi.com)
+# Region: iad (Ashburn, VA — US-East, co-located with Neon aws-us-east-1 for <5ms DB latency)
+# Sizing: shared-cpu-1x with 1024 MB RAM (~$5.70/mo) + fast suspend wake (~300-500ms)
 
-app = 'pabandi'
-primary_region = 'iad'
+app = "pabandi"
+primary_region = "iad"
 
 [build]
+  dockerfile = "Dockerfile.fly"
+
+# Migrations are intentionally NOT a release_command yet.
+# The production database has no _prisma_migrations history and has drifted from
+# schema.prisma, so `migrate deploy` cannot run against it safely. The app applies
+# its idempotent bootstrap SQL at boot. Baseline the migration history and
+# reconcile the drift in a maintenance window, then re-add:
+#   [deploy]
+#     release_command = "npx prisma migrate deploy"
+
+[processes]
+  app = "node dist/src/server.js"
+  worker = "node dist/src/queues/worker.js"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  API_URL = "https://api.pabandi.com"
+  PUBLIC_API_URL = "https://api.pabandi.com"
+  FRONTEND_URL = "https://pabandi.com"
+  CLIENT_URL = "https://pabandi.com"
+  GOOGLE_OAUTH_REDIRECT_URI = "https://api.pabandi.com/api/v1/channels/oauth/callback"
+  MICROSOFT_OAUTH_REDIRECT_URI = "https://api.pabandi.com/api/v1/auth/social/microsoft/callback"
+  X402_FACILITATOR_URL = "https://api.cdp.coinbase.com/platform/v2/x402"
+  AGENT_SIGNUP_PAB_GRANT = "0"
+  ENABLE_CHANNEL_SYNC = "false"
+  TELEGRAM_BOT_USERNAME = "PabanBot"
+  # Set to "true" after adding zero-balance ARWEAVE_SOLANA_PRIVATE_KEY via `fly secrets set`
+  ARWEAVE_ANCHOR_ENABLED = "false"
+
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = 'stop'
+  auto_stop_machines = "suspend"
   auto_start_machines = true
-  min_machines_running = 0
-  processes = ['app']
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
 
 [[vm]]
-  memory = '256mb'
-  cpu_kind = 'shared'
+  cpu_kind = "shared"
   cpus = 1
+  memory = "1024mb"
