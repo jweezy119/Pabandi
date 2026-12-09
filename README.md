@@ -5,7 +5,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Solana](https://img.shields.io/badge/Solana-Anchor%20Escrow-9945FF?logo=solana)](https://solana.com)
-[![MCP](https://img.shields.io/badge/MCP-23%20Tools-orange)](https://modelcontextprotocol.io)
+[![MCP](https://img.shields.io/badge/MCP-40%2B%20Tools-orange)](https://modelcontextprotocol.io)
 [![Status](https://img.shields.io/badge/API-Live%20on%20Render-46E3B7)](https://pabandi.onrender.com/health)
 
 ---
@@ -17,7 +17,16 @@ Small service businesses lose revenue every day to no-shows, unverified bookings
 **Pabandi solves both:**
 1. **Pabandi Trust Protocol (PTP):** Cryptographically signed reputation credentials and portable trust passports.
 2. **Non-Custodial Escrow:** Programmable deposit and milestone locking on Solana Anchor (releases on verified completion).
-3. **Agent Settlement & MCP:** A 23-tool Model Context Protocol server enabling any LLM or autonomous agent to discover businesses, verify counterparty trust, and settle conditional payments via x402 USDC.
+3. **Agent Settlement & MCP:** A Model Context Protocol server enabling any LLM or autonomous agent to discover businesses, verify counterparty trust, and settle conditional payments via x402 USDC.
+
+> **Direction:** Pabandi is consolidating these into a three-primitive protocol
+> stack — **Passport** (identity and capabilities), **Escrow** (collateral),
+> and **Sulha** (disputes) — wrapped by an **Agent Settlement Harness** that
+> gives any agent a policy, a budget, a payment path, and a verifiable receipt
+> for every action. The architecture proposal is
+> [RFC 0001](docs/rfc/0001-agent-settlement-harness.md). It is a proposal: the
+> passport, escrow program, MCP surface and x402 gateway exist today; optimistic
+> escrow, receipt batching and the Sulha workflow are not shipped yet.
 
 ---
 
@@ -38,6 +47,21 @@ Small service businesses lose revenue every day to no-shows, unverified bookings
      │   Non-custodial milestone release │    │  Business directory & audit log │
      └───────────────────────────────────┘    └──────────────────────────────────┘
 ```
+
+---
+
+## Protocol Stack
+
+| Primitive | Question it answers | Today | Proposed |
+| --- | --- | --- | --- |
+| **Passport** | Who is this, and what may they do? | PTP risk bands, agent capability passports, SD-JWT disclosure | Asymmetric VCs, revocation list, real predicate proofs |
+| **Escrow** | Where is the money, and when does it move? | Solana Anchor escrow, dynamic risk pricing, oracle release | Optimistic release, milestones, challenge bonds, multisig governance |
+| **Sulha** | Who decides when we disagree? | `Dispute` rows and an AI review hook | Evidence registry, AI recommendation, bonded arbiters, on-chain resolution receipts |
+| **Harness** | How do agents participate safely? | MCP tools, HMAC requests, scopes, spend limits, x402 gateway | Passport grants, deterministic policy engine, signed hash-chained receipts |
+
+The full proposal, including on-chain account changes, the receipt format, the
+threat model and the phased build order, is in
+[`docs/rfc/0001-agent-settlement-harness.md`](docs/rfc/0001-agent-settlement-harness.md).
 
 ---
 
