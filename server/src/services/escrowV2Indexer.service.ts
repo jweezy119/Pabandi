@@ -1,7 +1,7 @@
 import { Connection, PublicKey } from '@solana/web3.js';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
-import { getRedis } from '../lib/redis';
+import { getCacheRedis } from '../lib/redis';
 import { decodeEscrowV2Logs } from './escrowV2Events';
 import { ESCROW_V2_PROGRAM_ID } from './escrowV2.service';
 
@@ -149,11 +149,11 @@ export function createPrismaEventRepo(): EscrowV2EventRepo {
       return result.count;
     },
     async getCursor() {
-      const redis = await getRedis();
+      const redis = await getCacheRedis();
       return redis ? redis.get(CURSOR_KEY) : null;
     },
     async setCursor(signature) {
-      const redis = await getRedis();
+      const redis = await getCacheRedis();
       if (redis) await redis.set(CURSOR_KEY, signature);
     },
   };
