@@ -428,6 +428,37 @@ app.get('/healthz', (_req, res) => {
 });
 
 // MCP Streamable HTTP endpoint (JSON-RPC 2.0, POST only)
+// API reference. The canonical spec is server/openapi.yaml; Swagger UI is
+// pointed at it instead of embedding a generated copy, so the docs cannot drift
+// from the file the SDKs are built from.
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const swaggerUi = require('swagger-ui-express');
+  const openApiPath = path.join(__dirname, '../../openapi.yaml');
+
+  // Swagger UI injects inline script/style, which the app-wide CSP forbids.
+  // Relax it for the docs routes only; every other route keeps the strict policy.
+  const docsCsp = (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
+    );
+    next();
+  };
+
+  for (const docsPath of ['/api/v1/docs', '/api/docs']) {
+    app.get(`${docsPath}/openapi.yaml`, (_req, res) => res.sendFile(openApiPath));
+    app.use(
+      docsPath,
+      docsCsp,
+      swaggerUi.serve,
+      swaggerUi.setup(undefined, { swaggerOptions: { url: `${docsPath}/openapi.yaml` } }),
+    );
+  }
+} catch (err) {
+  logger.warn(`API docs unavailable: ${err instanceof Error ? err.message : String(err)}`);
+}
+
 app.use('/mcp', mcpRouter);
 
 // Mount Central Domain Router
