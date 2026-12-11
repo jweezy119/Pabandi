@@ -226,6 +226,27 @@ to object with a bond; only a challenged escrow reaches arbitration. This
 converts "trust the oracle" into "challenge if you disagree," which is a
 strictly smaller trust surface.
 
+### 4.2.1 Phase 1 implementation notes (2026-12-11)
+
+The first implementation (`contracts/solana/pabandi_escrow`, PR #59) added
+three rules that were not explicit above but that the design needs:
+
+- **Reservation accounting.** `request_release` reserves the milestone amount
+  (`reserved_amount`). Several milestones can no longer be promised the same
+  vault balance.
+- **No release/refund race.** After the deadline, a refund is refused while any
+  release is still reserved. A release requested before the deadline can still
+  be settled afterwards.
+- **Arbitration timeout.** `arbitration_window` (0 disables it) lets anyone
+  settle a stalled challenge after it elapses, but only with the fixed neutral
+  split (50/50) and with the bond returned to the customer. Without this, an
+  unresponsive arbitration authority could freeze funds indefinitely; with an
+  unrestricted split, whoever settled could award themselves the pot.
+
+Still open in Phase 1: a request bond on the business side, graduated bond
+outcomes, a multi-issuer attestation registry with slashing, and Squads
+multisig governance of `ProtocolConfig` and the program upgrade authority.
+
 ### 4.3 Sulha
 
 `Dispute` remains the durable row (`docs/decisions/0001`). Sulha is the
