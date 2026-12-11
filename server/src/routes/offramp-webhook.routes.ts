@@ -15,12 +15,8 @@ const router = Router();
 function verifyOfframpWebhook(req: Request, res: Response, next: NextFunction) {
   const secret = process.env.OFFRAMP_WEBHOOK_SECRET;
   if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      logger.error('[OfframpWebhook] OFFRAMP_WEBHOOK_SECRET missing; rejecting settlement webhook');
-      return res.status(503).json({ error: 'Off-ramp webhook is not configured' });
-    }
-    logger.warn('[OfframpWebhook] unsigned mock webhook accepted (non-production only)');
-    return next();
+    logger.error('[OfframpWebhook] OFFRAMP_WEBHOOK_SECRET missing; rejecting settlement webhook');
+    return res.status(503).json({ error: 'Off-ramp webhook is not configured' });
   }
 
   const signature = String(req.headers['x-offramp-signature'] || '');

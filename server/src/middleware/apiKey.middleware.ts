@@ -81,6 +81,21 @@ export const apiKeyAuth = async (
   next();
 };
 
+export const requireApiKeyScopes = (...required: string[]) => (
+  req: ApiKeyRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  const scopes = req.apiClient?.scopes ?? [];
+  if (scopes.includes('*') || required.some((s) => scopes.includes(s))) {
+    return next();
+  }
+  return res.status(403).json({
+    success: false,
+    error: `Missing required API key scope: ${required.join(' or ')}`,
+  });
+};
+
 export const logApiUsage = (
   req: ApiKeyRequest,
   res: Response,

@@ -589,7 +589,7 @@ model UniversalEscrow {
   deadline    DateTime?
   metadata    Json?
   rail        String?
-  txHash      String?
+  txHash      String?   @unique
   receiptRef  String?
   settledAt   DateTime?
   simulated   Boolean   @default(false)
@@ -623,6 +623,23 @@ model Dispute {
 
   @@index([userId])
   @@index([contextType, contextId])
+  messages DisputeMessage[]
+}
+
+/// A tracked conversation on a customer's booking report. Kept separate from
+/// aiReview — that field is an internal signal, never a verdict shown to users.
+model DisputeMessage {
+  id         String   @id @default(cuid())
+  disputeId  String
+  authorId   String
+  body       String
+  isStaff    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  dispute Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+
+  @@index([disputeId, createdAt])
+  @@map("DisputeMessage")
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -639,7 +656,7 @@ model Booking {
   depositAmount Float?
   depositStatus String?
   status        String    @default("pending")
-  paymentRef    String?
+  paymentRef    String?   @unique
   paidVia       String?
   metadata      Json?
   clientAddress String?
@@ -743,17 +760,19 @@ model AgentActionAudit {
 }
 
 model PaidProof {
-  id         String   @id @default(cuid())
-  publicId   String   @unique
-  bookingId  String   @unique
-  workerId   String
-  amount     Float
-  currency   String   @default("USD")
-  rail       String?
-  txHash     String?
-  receiptRef String?
-  status     String   @default("PAID")
-  createdAt  DateTime @default(now())
+  id          String   @id @default(cuid())
+  publicId    String   @unique
+  bookingId   String   @unique
+  workerId    String
+  amount      Float
+  currency    String   @default("USD")
+  rail        String?
+  txHash      String?
+  receiptRef  String?
+  arweaveTxId String?  @unique
+  proofHash   String?
+  status      String   @default("PAID")
+  createdAt   DateTime @default(now())
 
   @@index([workerId])
 }
@@ -909,8 +928,8 @@ model OfframpIntent {
   minRatePkr      Float
   destinationType String
   destinationRef  String
-  lockedTxHash    String?
-  status          String    @default("PENDING_LP")
+  lockedTxHash    String?   @unique
+  status          String    @default("PENDING_ESCROW_LOCK")
   requestedAt     DateTime  @default(now())
   matchedAt       DateTime?
   settledAt       DateTime?
@@ -1241,7 +1260,7 @@ model CryptoPayment {
   payer       User?    @relation("cryptoPaymentsMade", fields: [payerId], references: [id])
   payeeId     String?
   payee       User?    @relation("cryptoPaymentsReceived", fields: [payeeId], references: [id])
-  txSignature String?
+  txSignature String?  @unique
   metadata    Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

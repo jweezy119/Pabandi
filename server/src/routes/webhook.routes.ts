@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { SettingsService } from '../services/settings.service';
-import { apiKeyAuth, ApiKeyRequest } from '../middleware/apiKey.middleware';
+import { apiKeyAuth, requireApiKeyScopes, ApiKeyRequest } from '../middleware/apiKey.middleware';
 
 const router = Router();
 
@@ -43,7 +43,7 @@ function resolveBusinessId(req: ApiKeyRequest): { businessId?: string; error?: s
   return { businessId: requested };
 }
 
-router.get('/', apiKeyAuth, async (req: ApiKeyRequest, res) => {
+router.get('/', apiKeyAuth, requireApiKeyScopes('webhooks_read', 'webhooks_write'), async (req: ApiKeyRequest, res) => {
   try {
     const { businessId, error } = resolveBusinessId(req);
     if (error) return res.status(400).json({ error });
@@ -54,7 +54,7 @@ router.get('/', apiKeyAuth, async (req: ApiKeyRequest, res) => {
   }
 });
 
-router.post('/', apiKeyAuth, async (req: ApiKeyRequest, res) => {
+router.post('/', apiKeyAuth, requireApiKeyScopes('webhooks_write'), async (req: ApiKeyRequest, res) => {
   try {
     const { businessId, error } = resolveBusinessId(req);
     if (error) return res.status(400).json({ error });
@@ -77,7 +77,7 @@ router.post('/', apiKeyAuth, async (req: ApiKeyRequest, res) => {
   }
 });
 
-router.delete('/:id', apiKeyAuth, async (req: ApiKeyRequest, res) => {
+router.delete('/:id', apiKeyAuth, requireApiKeyScopes('webhooks_write'), async (req: ApiKeyRequest, res) => {
   try {
     if (req.apiClient?.businessId) {
       const rows = await SettingsService.getWebhooks(req.apiClient.businessId);

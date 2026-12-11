@@ -156,7 +156,10 @@ export async function touchAgentKey(id: string) {
  * via `releaseAgentSpend` if the downstream operation fails).
  */
 export async function reserveAgentSpend(user: AgentToolUser, amount: number): Promise<boolean> {
-  if (!user.agentKeyId || amount <= 0) return false;
+  if (!user.agentKeyId) return false;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Invalid spend amount');
+  }
   const keyId = user.agentKeyId;
 
   await prisma.$transaction(async (tx) => {
@@ -190,7 +193,7 @@ export async function reserveAgentSpend(user: AgentToolUser, amount: number): Pr
 }
 
 export async function releaseAgentSpend(user: AgentToolUser, amount: number): Promise<void> {
-  if (!user.agentKeyId || amount <= 0) return;
+  if (!user.agentKeyId || !Number.isFinite(amount) || amount <= 0) return;
   await prisma.agentApiKey
     .update({
       where: { id: user.agentKeyId },
@@ -198,29 +201,5 @@ export async function releaseAgentSpend(user: AgentToolUser, amount: number): Pr
     })
     .catch((error) => {
       logger.error('[AgentKeys] Failed to release reserved spend:', error?.message || error);
-    });
-}
-
-export async function assertAgentSpendAllowed(user: AgentToolUser, amount: number) {
-  if (!user.agentKeyId) return;
-  const key = await prisma.agentApiKey.findUnique({ where: { id: user.agentKeyId } });
-  if (!key) throw new Error('Agent API key not found');
-  if (key.revokedAt) throw new Error('Agent API key is revoked');
-  if (key.spendLimitUsd != null && key.spendUsedUsd + amount > key.spendLimitUsd) {
-    throw new Error(
-      `Agent key spend limit exceeded (limit ${key.spendLimitUsd}, used ${key.spendUsedUsd}, requested ${amount})`
-    );
-  }
-}
-
-export async function recordAgentSpend(user: AgentToolUser, amount: number) {
-  if (!user.agentKeyId) return;
-  await prisma.agentApiKey
-    .update({
-      where: { id: user.agentKeyId },
-      data: { spendUsedUsd: { increment: amount } },
-    })
-    .catch((error) => {
-      logger.error('[AgentKeys] Failed to record spend:', error?.message || error);
     });
 }

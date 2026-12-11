@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { telegramService } from '../services/telegram.service';
@@ -123,11 +124,14 @@ router.post('/webhook', (req: Request, res: Response, next: NextFunction) => {
       logger.error('[TelegramWebhook] FATAL: TELEGRAM_BOT_SECRET is missing from environment.');
       return res.status(500).json({ success: false, error: 'Server configuration error' });
     }
-    const isValidToken = Boolean(incomingHeader && incomingHeader === secretToken);
-    const isTelegramSource = isTelegramIp(clientIp);
+    const incomingStr = typeof incomingHeader === 'string' ? incomingHeader : '';
+    const isValidToken =
+      incomingStr.length > 0 &&
+      Buffer.byteLength(incomingStr) === Buffer.byteLength(secretToken) &&
+      crypto.timingSafeEqual(Buffer.from(incomingStr), Buffer.from(secretToken));
 
-    if (!isValidToken && !isTelegramSource) {
-      logger.warn(`[TelegramWebhook] Unauthorized webhook request from ${clientIp} rejected (secret token & IP check failed)`);
+    if (!isValidToken) {
+      logger.warn(`[TelegramWebhook] Unauthorized webhook request from ${clientIp} rejected (invalid secret token)`);
       return res.status(403).json({ success: false, error: 'Unauthorized webhook source' });
     }
   }
@@ -148,7 +152,7 @@ router.get('/set-webhook', async (req: Request, res: Response, next: NextFunctio
     if (!secretToken) {
       return res.status(500).json({ success: false, error: 'TELEGRAM_BOT_SECRET environment variable is missing.' });
     }
-    const apiUrl = process.env.API_URL || 'https://pabandi.onrender.com';
+    const apiUrl = process.env.API_URL || 'https://api.pabandi.com';
     const webhookUrl = `${apiUrl}/api/v1/telegram/webhook`;
 
     await telegramBot.api.setWebhook(webhookUrl, { secret_token: secretToken });

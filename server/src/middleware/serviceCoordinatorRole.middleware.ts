@@ -9,12 +9,12 @@ export type CoordinatorRole = 'OWNER' | 'COORDINATOR' | 'TECHNICIAN';
  * Normalize system roles into the 3 Service Coordinator roles:
  * OWNER, COORDINATOR, TECHNICIAN.
  */
-export function resolveCoordinatorRole(userRole?: string): CoordinatorRole {
+export function resolveCoordinatorRole(userRole?: string): CoordinatorRole | null {
   const norm = String(userRole || '').toUpperCase();
   if (norm === 'TECHNICIAN') return 'TECHNICIAN';
   if (norm === 'COORDINATOR' || norm === 'DISPATCHER' || norm === 'STAFF') return 'COORDINATOR';
-  // Default business owner / admin / merchant owner to OWNER
-  return 'OWNER';
+  if (norm === 'BUSINESS_OWNER' || norm === 'ADMIN' || norm === 'OWNER') return 'OWNER';
+  return null;
 }
 
 /**
@@ -43,11 +43,11 @@ export function requireCoordinatorRole(allowedRoles: CoordinatorRole[]) {
 
     const effectiveRole = resolveCoordinatorRole(req.user.role);
 
-    if (!allowedRoles.includes(effectiveRole)) {
-      logger.warn(`[RBAC] Access denied for user ${req.user.id} with role ${effectiveRole} on ${req.method} ${req.originalUrl}`);
+    if (!effectiveRole || !allowedRoles.includes(effectiveRole)) {
+      logger.warn(`[RBAC] Access denied for user ${req.user.id} with role ${effectiveRole ?? 'NONE'} on ${req.method} ${req.originalUrl}`);
       return res.status(403).json({
         success: false,
-        error: `Insufficient permissions. Role '${effectiveRole}' cannot perform this action.`,
+        error: `Insufficient permissions. Role '${effectiveRole ?? 'NONE'}' cannot perform this action.`,
       });
     }
 
@@ -58,10 +58,7 @@ export function requireCoordinatorRole(allowedRoles: CoordinatorRole[]) {
       const technician = await prisma.technician.findFirst({
         where: {
           businessId: req.user.businessId,
-          OR: [
-            { id: req.user.id },
-            { name: { contains: req.user.firstName || req.user.email, mode: 'insensitive' } },
-          ],
+          id: req.user.id,
         },
       });
 
@@ -90,18 +87,18 @@ export function requireCoordinatorRole(allowedRoles: CoordinatorRole[]) {
       (req as any).technician = technician;
     }
 
-    // Coordinator restriction: cannot change billing / delete customers
-    if (effectiveRole === 'COORDINATOR') {
+    // Non-OWNER restrictions: cannot delete customers or mark invoices PAID
+    if (effectiveRole !== 'OWNER') {
       if (req.method === 'DELETE' && req.originalUrl.includes('/customers')) {
         return res.status(403).json({
           success: false,
-          error: 'Coordinators cannot delete customers. Owner approval required.',
+          error: 'Only owners can delete customers.',
         });
       }
-      if (req.body && req.body.invoiceStatus && req.body.invoiceStatus === 'PAID') {
+      if (req.body && req.body.invoiceStatus && String(req.body.invoiceStatus).toUpperCase() === 'PAID') {
         return res.status(403).json({
           success: false,
-          error: 'Coordinators cannot mark invoices as PAID. Finance/Owner permission required.',
+          error: 'Only owners can mark invoices as PAID.',
         });
       }
     }

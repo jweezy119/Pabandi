@@ -286,11 +286,12 @@ Return ONLY valid JSON. Never enclose with markdown formatting.
       confidence = Math.min(confidence, 0.40);
     }
 
-    // Confidence threshold < 0.85 flips to PENDING_MANUAL_REVIEW
+    // Security: LLM OCR is strictly advisory and must NEVER auto-verify financial receipts
+    // (an attacker can embed prompt-injection text in a receipt image). Require bank/operator confirmation.
     const isPassing = amountMatch && receiverMatch && hasRef && !isBlurry && confidence >= 0.85;
 
-    const finalStatus: 'VERIFIED' | 'PENDING_MANUAL_REVIEW' =
-      isPassing ? 'VERIFIED' : 'PENDING_MANUAL_REVIEW';
+    const finalStatus = 'PENDING_MANUAL_REVIEW' as 'VERIFIED' | 'PENDING_MANUAL_REVIEW';
+    void isPassing;
 
     // Store PaymentReceipt record
     // If transactionRef was unreadable or missing, assign a temporary unique identifier for review queue

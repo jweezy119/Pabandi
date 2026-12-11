@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "description": "Payment Orchestration and Trust Abstraction Layer for AI Agents, domestic Pakistani rails, and Solana USDC",
   "url": "https://pabandi.com",
-  "mcpEndpoint": "https://pabandi.onrender.com/mcp",
+  "mcpEndpoint": "https://api.pabandi.com/mcp",
   "protocols": [
     {
       "name": "x402",
@@ -36,16 +36,16 @@
     "double_entry_ledger"
   ],
   "endpoints": {
-    "orchestrator": "https://pabandi.onrender.com/api/v1/payments",
-    "agentApi": "https://pabandi.onrender.com/api/v1/agents",
-    "agentKeys": "https://pabandi.onrender.com/api/v1/agents/keys",
-    "paidProofs": "https://pabandi.onrender.com/api/v1/agents/paid/:publicId",
-    "workerPaidProofs": "https://pabandi.onrender.com/api/v1/agents/workers/me/paid",
-    "mcp": "https://pabandi.onrender.com/mcp",
-    "businesses": "https://pabandi.onrender.com/api/v1/agents/businesses",
-    "bookings": "https://pabandi.onrender.com/api/v1/agents/bookings",
-    "passportVerify": "https://pabandi.onrender.com/api/v1/agents/passport/verify",
-    "payouts": "https://pabandi.onrender.com/api/v1/agents/payouts"
+    "orchestrator": "https://api.pabandi.com/api/v1/payments",
+    "agentApi": "https://api.pabandi.com/api/v1/agents",
+    "agentKeys": "https://api.pabandi.com/api/v1/agents/keys",
+    "paidProofs": "https://api.pabandi.com/api/v1/agents/paid/:publicId",
+    "workerPaidProofs": "https://api.pabandi.com/api/v1/agents/workers/me/paid",
+    "mcp": "https://api.pabandi.com/mcp",
+    "businesses": "https://api.pabandi.com/api/v1/agents/businesses",
+    "bookings": "https://api.pabandi.com/api/v1/agents/bookings",
+    "passportVerify": "https://api.pabandi.com/api/v1/agents/passport/verify",
+    "payouts": "https://api.pabandi.com/api/v1/agents/payouts"
   }
 }
 

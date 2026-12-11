@@ -210,6 +210,12 @@ export const verifyPayment = async (
         reference: payment.reference, 
         txSig 
       });
+      if (verificationResult.verified && Number(verificationResult.amount ?? 0) < Number(payment.amount)) {
+        verificationResult = {
+          verified: false,
+          error: `Verified on-chain amount (${verificationResult.amount}) is less than required payment amount (${payment.amount})`,
+        };
+      }
     } else if (payment.type === 'btcpay' && invoiceId) {
       const btcpayResult = await verifyBTCPayPayment(invoiceId);
       verificationResult = { 
@@ -232,14 +238,20 @@ export const verifyPayment = async (
         },
       });
 
-      if (invoiceId) {
+      const boundInvoiceId = (payment.metadata as Record<string, any> | null)?.invoiceId;
+      if (boundInvoiceId) {
         try {
           const invoice = await prisma.invoice.findFirst({
-            where: { id: invoiceId },
-            select: { businessId: true },
+            where: {
+              id: String(boundInvoiceId),
+              business: { ownerId: payment.payeeId ?? '__none__' },
+            },
+            select: { id: true, businessId: true, subtotal: true },
           });
-          if (invoice) {
-            await markInvoicePaid(invoice.businessId, invoiceId, txSig || invoiceId);
+          if (invoice && payment.amount >= Number(invoice.subtotal)) {
+            await markInvoicePaid(invoice.businessId, invoice.id, txSig || String(boundInvoiceId));
+          } else {
+            logger.warn(`[Payment] Bound invoice ${boundInvoiceId} failed payee or amount check`);
           }
         } catch (err: any) {
           logger.error(`[Payment] Failed to mark invoice paid: ${err.message}`);
@@ -374,31 +386,34 @@ export const releaseEscrow = async (
       throw new CustomError('Escrow not found', 404);
     }
 
-    // Only payee can release (or admin)
-    if (escrow.payeeId !== req.user!.id && req.user!.role !== UserRole.ADMIN) {
-      throw new CustomError('Only payee can release escrow', 403);
+    // Only payer (or admin) can release escrow
+    if (escrow.payerId !== req.user!.id && req.user!.role !== UserRole.ADMIN) {
+      throw new CustomError('Only payer or admin can release escrow', 403);
     }
 
-    if (escrow.status !== 'PENDING' && escrow.status !== 'HELD') {
+    if (escrow.status !== 'HELD') {
       throw new CustomError(`Cannot release from status ${escrow.status}`, 400);
     }
 
-    await prisma.escrow.update({
-      where: { id },
-      data: {
-        status: 'RELEASED',
-        releasedAt: new Date(),
-        releasedBy: req.user!.id,
-      },
-    });
-
-    // Update associated crypto payment status
-    if (escrow.paymentId) {
-      await prisma.cryptoPayment.update({
-        where: { id: escrow.paymentId },
-        data: { status: 'COMPLETED' },
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.escrow.updateMany({
+        where: { id, status: 'HELD' },
+        data: {
+          status: 'RELEASED',
+          releasedAt: new Date(),
+          releasedBy: req.user!.id,
+        },
       });
-    }
+      if (updated.count === 0) {
+        throw new CustomError('Escrow state changed concurrently or is not HELD', 409);
+      }
+      if (escrow.paymentId) {
+        await tx.cryptoPayment.update({
+          where: { id: escrow.paymentId },
+          data: { status: 'COMPLETED' },
+        });
+      }
+    });
 
     logger.info(`Escrow released: ${id} by ${req.user!.id}`);
 
@@ -428,26 +443,29 @@ export const refundEscrow = async (
       throw new CustomError('Only payer can request refund', 403);
     }
 
-    if (escrow.status === 'RELEASED') {
-      throw new CustomError('Cannot refund an already released escrow', 400);
+    if (escrow.status === 'RELEASED' || escrow.status === 'REFUNDED') {
+      throw new CustomError(`Cannot refund an escrow in status ${escrow.status}`, 400);
     }
 
-    await prisma.escrow.update({
-      where: { id },
-      data: {
-        status: 'REFUNDED',
-        refundReason: reason,
-        releasedAt: new Date(),
-      },
-    });
-
-    // Update associated crypto payment status
-    if (escrow.paymentId) {
-      await prisma.cryptoPayment.update({
-        where: { id: escrow.paymentId },
-        data: { status: 'REFUNDED' },
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.escrow.updateMany({
+        where: { id, status: { in: ['PENDING', 'HELD', 'DISPUTED'] } },
+        data: {
+          status: 'REFUNDED',
+          refundReason: reason,
+          releasedAt: new Date(),
+        },
       });
-    }
+      if (updated.count === 0) {
+        throw new CustomError('Escrow cannot be refunded from its current state', 409);
+      }
+      if (escrow.paymentId) {
+        await tx.cryptoPayment.update({
+          where: { id: escrow.paymentId },
+          data: { status: 'REFUNDED' },
+        });
+      }
+    });
 
     logger.info(`Escrow refunded: ${id} (reason: ${reason})`);
 

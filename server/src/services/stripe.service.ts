@@ -120,8 +120,8 @@ export const stripeService = {
     const secret = process.env.STRIPE_WEBHOOK_SECRET;
 
     if (!secret || !signature) {
-      logger.warn('Stripe webhook verification skipped: missing secret or signature');
-      return process.env.NODE_ENV !== 'production';
+      logger.warn('Stripe webhook verification rejected: missing secret or signature');
+      return false;
     }
 
     try {

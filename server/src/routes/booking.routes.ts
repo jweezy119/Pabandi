@@ -823,35 +823,57 @@ router.post('/', optionalAuthenticate, async (req: AuthRequest, res: Response) =
       businessDepositAmount: business.depositAmount,
     });
 
-    // Create the booking
-    const booking = await prisma.booking.create({
-      data: {
-        businessId: business.id,
-        clientId: client.id,
-        slotStart: slotStartDate,
-        slotEnd: slotEndDate,
-        serviceType: resolvedServiceType,
-        depositAmount: numericDeposit,
-        depositPaid: false,
-        depositStatus: numericDeposit > 0 ? 'pending' : 'waived',
-        status: numericDeposit > 0 ? 'pending' : 'confirmed',
-        clientAddress: resolvedAddress,
-        metadata: {
-          userId: req.user?.id ?? null,
-          customerName: resolvedName,
-          customerEmail: resolvedEmail || null,
-          customerPhone: resolvedPhone,
-          serviceId: serviceId ?? null,
-          serviceName: serviceName ?? resolvedServiceType,
-          serviceValue: numericServiceValue || null,
-          numberOfGuests: Number.isFinite(Number(numberOfGuests)) ? Number(numberOfGuests) : 1,
-          specialRequests: specialRequests ?? null,
-          projectDescription: projectDescription ?? null,
-          paymentMethod: paymentMethod ?? null,
-          drpe,
-        } as any,
-      },
-    });
+    // Atomically lock the slot, re-check capacity, and create the booking to prevent double-booking races
+    let booking;
+    try {
+      booking = await prisma.$transaction(async (tx) => {
+        const lockKey = `${business.id}:${slotStartDate.toISOString()}`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+        const currentCount = await tx.booking.count({
+          where: {
+            businessId: business.id,
+            slotStart: slotStartDate,
+            status: { in: ['pending', 'confirmed'] },
+          },
+        });
+        if (currentCount >= maxConcurrent) {
+          throw new Error('SLOT_ALREADY_BOOKED');
+        }
+        return tx.booking.create({
+          data: {
+            businessId: business.id,
+            clientId: client.id,
+            slotStart: slotStartDate,
+            slotEnd: slotEndDate,
+            serviceType: resolvedServiceType,
+            depositAmount: numericDeposit,
+            depositPaid: false,
+            depositStatus: numericDeposit > 0 ? 'pending' : 'waived',
+            status: numericDeposit > 0 ? 'pending' : 'confirmed',
+            clientAddress: resolvedAddress,
+            metadata: {
+              userId: req.user?.id ?? null,
+              customerName: resolvedName,
+              customerEmail: resolvedEmail || null,
+              customerPhone: resolvedPhone,
+              serviceId: serviceId ?? null,
+              serviceName: serviceName ?? resolvedServiceType,
+              serviceValue: numericServiceValue || null,
+              numberOfGuests: Number.isFinite(Number(numberOfGuests)) ? Number(numberOfGuests) : 1,
+              specialRequests: specialRequests ?? null,
+              projectDescription: projectDescription ?? null,
+              paymentMethod: paymentMethod ?? null,
+              drpe,
+            } as any,
+          },
+        });
+      });
+    } catch (txErr: any) {
+      if (txErr?.message === 'SLOT_ALREADY_BOOKED') {
+        return res.status(409).json({ success: false, error: 'Slot already booked' });
+      }
+      throw txErr;
+    }
 
     let risk: any = null;
     try {
@@ -929,14 +951,53 @@ router.post('/', optionalAuthenticate, async (req: AuthRequest, res: Response) =
 });
 
 // POST /api/v1/booking/:id/confirm-deposit - Record funded deposit on a booking
-router.post('/:id/confirm-deposit', optionalAuthenticate, async (req: AuthRequest, res: Response) => {
+router.post('/:id/confirm-deposit', authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
     const { rail, txHash, paymentRef } = req.body ?? {};
 
-    const booking = await prisma.booking.findUnique({ where: { id } });
+    const booking = await prisma.booking.findUnique({
+      where: { id },
+      include: { business: { select: { ownerId: true } } },
+    });
     if (!booking) {
       return res.status(404).json({ success: false, error: 'Booking not found' });
+    }
+
+    // A booking id is not a credential. Previously any anonymous caller who
+    // knew an id could mark the deposit paid and fund its escrow.
+    const isClient = booking.clientId === req.user?.id;
+    const isOwner = booking.business?.ownerId === req.user?.id;
+    if (!isClient && !isOwner && req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ success: false, error: 'Not authorized to confirm this deposit' });
+    }
+
+    // paymentRef/txHash from a browser is a claim, not a settlement. Only a
+    // payment the server has already recorded as COMPLETED — or a rail webhook
+    // that already funded the booking — can flip this state.
+    if (!booking.depositPaid) {
+      const reference = String(txHash || paymentRef || '').trim();
+      if (!reference || reference.length > 256) {
+        return res.status(400).json({
+          success: false,
+          error: 'A valid payment reference is required to confirm a deposit',
+        });
+      }
+      const settledPayment = await prisma.payment.findFirst({
+        where: {
+          bookingId: booking.id,
+          status: 'COMPLETED',
+          transactionId: reference,
+        },
+        select: { id: true },
+      });
+      if (!settledPayment) {
+        return res.status(409).json({
+          success: false,
+          error: 'Payment not yet verified. The payment provider will confirm this deposit.',
+          requiresProviderConfirmation: true,
+        });
+      }
     }
 
     const updated = await prisma.booking.update({

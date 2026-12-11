@@ -298,9 +298,33 @@ router.post('/transfer/record', optionalAuthenticate, async (req: AuthRequest, r
 
     const asset = resolveAsset(rawAsset);
     const cfg = ASSET_CONFIG[asset];
-    const expectedRecipient = parsePublicKey(toWallet || DEFAULT_ESCROW_VAULT, 'toWallet').toBase58();
     const expectedSender = fromWallet ? parsePublicKey(fromWallet, 'fromWallet').toBase58() : undefined;
-    const rawUnits = BigInt(Math.round(amount * 10 ** cfg.decimals));
+
+    // Security: when settling a booking, NEVER trust caller-supplied toWallet or amountUsdc.
+    // Pin recipient to server-controlled DEFAULT_ESCROW_VAULT and derive required amount from the DB booking.
+    const bookingId = extractBookingIdFromReference(referenceId ? String(referenceId) : null);
+    let expectedRecipient = parsePublicKey(DEFAULT_ESCROW_VAULT, 'DEFAULT_ESCROW_VAULT').toBase58();
+    let verifiedAmount = amount;
+    if (bookingId) {
+      const booking = await prisma.booking.findUnique({
+        where: { id: bookingId },
+        select: { id: true, depositAmount: true, travelFee: true },
+      });
+      if (!booking) {
+        return res.status(404).json({ success: false, error: 'Booking not found' });
+      }
+      verifiedAmount = Number(booking.depositAmount || 0) + Number(booking.travelFee || 0);
+      if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
+        return res.status(400).json({ success: false, error: 'Booking has no payable deposit amount' });
+      }
+    } else if (toWallet) {
+      // Non-booking transfers may specify a recipient only if it matches the platform vault
+      const requestedRecipient = parsePublicKey(toWallet, 'toWallet').toBase58();
+      if (requestedRecipient !== expectedRecipient) {
+        return res.status(400).json({ success: false, error: 'Recipient must match the platform escrow vault' });
+      }
+    }
+    const rawUnits = BigInt(Math.round(verifiedAmount * 10 ** cfg.decimals));
 
     const refKey = `solana:${txSignature}`;
 
@@ -359,7 +383,6 @@ router.post('/transfer/record', optionalAuthenticate, async (req: AuthRequest, r
       },
     });
 
-    const bookingId = extractBookingIdFromReference(referenceId ? String(referenceId) : null);
     if (bookingId) {
       await prisma.booking
         .update({

@@ -31,7 +31,7 @@ function credentials() {
 export function redirectUri(): string {
   return (
     process.env.GOOGLE_OAUTH_REDIRECT_URI ||
-    `${process.env.API_PUBLIC_URL || process.env.APP_URL || process.env.FRONTEND_URL || 'https://pabandi.onrender.com'}/api/v1/channels/oauth/callback`
+    `${process.env.API_PUBLIC_URL || process.env.APP_URL || process.env.FRONTEND_URL || 'https://api.pabandi.com'}/api/v1/channels/oauth/callback`
   );
 }
 

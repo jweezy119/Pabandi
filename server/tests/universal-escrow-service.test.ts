@@ -22,16 +22,22 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const emit = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('../src/utils/database', () => ({
-  prisma: {
-    universalEscrow: {
-      findUnique: vi.fn(),
-      update: vi.fn(),
-      create: vi.fn(),
-      findMany: vi.fn(),
+vi.mock('../src/utils/database', () => {
+  const universalEscrow = {
+    findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
+    create: vi.fn(),
+    findMany: vi.fn(),
+  };
+  return {
+    prisma: {
+      universalEscrow,
+      $transaction: vi.fn(async (fn: any) => fn({ universalEscrow })),
     },
-  },
-}));
+  };
+});
 
 vi.mock('../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -43,7 +49,9 @@ vi.mock('../src/trust/trust-core', () => ({
 
 const { prisma } = await import('../src/utils/database');
 const escrowFind = vi.mocked(prisma.universalEscrow.findUnique);
+const escrowFindOrThrow = vi.mocked(prisma.universalEscrow.findUniqueOrThrow);
 const escrowUpdate = vi.mocked(prisma.universalEscrow.update);
+const escrowUpdateMany = vi.mocked(prisma.universalEscrow.updateMany);
 const { universalEscrowService } = await import('../src/services/universal-escrow.service');
 
 const REF = 'invoice:inv_1';
@@ -128,14 +136,17 @@ describe('universalEscrowService.updateStatus', () => {
     escrowFind
       .mockResolvedValueOnce({ status: 'funded' })
       .mockResolvedValueOnce({ status: 'conditions_met' });
-    escrowUpdate
-      .mockResolvedValueOnce(escrowAt('conditions_met'))
-      .mockResolvedValueOnce(escrowAt('released'));
+    escrowUpdateMany
+      .mockResolvedValueOnce({ count: 1 } as any)
+      .mockResolvedValueOnce({ count: 1 } as any);
+    escrowFindOrThrow
+      .mockResolvedValueOnce(escrowAt('conditions_met') as any)
+      .mockResolvedValueOnce(escrowAt('released') as any);
 
     await universalEscrowService.updateStatus(REF, 'conditions_met');
     await universalEscrowService.updateStatus(REF, 'released');
 
-    expect(prisma.universalEscrow.update).toHaveBeenCalledTimes(2);
+    expect(prisma.universalEscrow.updateMany).toHaveBeenCalledTimes(2);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith(
       'escrow.released',

@@ -9,7 +9,25 @@ const redactPII = (data: any): any => {
   if (Array.isArray(data)) return data.map(redactPII);
 
   const result = { ...data };
-  const sensitiveKeys = ['password', 'passwordHash', 'token', 'apiKey', 'secret', 'privatekey', 'api_key', 'email', 'phone', 'authorization'];
+  const sensitiveKeys = [
+    'password',
+    'passwordhash',
+    'token',
+    'apikey',
+    'api_key',
+    'secret',
+    'privatekey',
+    'email',
+    'phone',
+    'authorization',
+    'iban',
+    'raast',
+    'bank',
+    'routing',
+    'ssn',
+    'hmac',
+    'payoutaccountref',
+  ];
 
   for (const key of Object.keys(result)) {
     if (sensitiveKeys.some((k) => key.toLowerCase().includes(k))) {

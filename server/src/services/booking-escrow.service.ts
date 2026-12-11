@@ -164,8 +164,8 @@ export async function advanceBookingEscrow(
   });
   const meta = (existing?.metadata as Record<string, unknown>) ?? {};
 
-  await prisma.universalEscrow.update({
-    where: { referenceId },
+  const updated = await prisma.universalEscrow.updateMany({
+    where: { referenceId, status: from },
     data: {
       status: to,
       ...(evidence.rail ? { rail: evidence.rail } : {}),
@@ -181,6 +181,10 @@ export async function advanceBookingEscrow(
       } as any,
     },
   });
+  if (updated.count === 0) {
+    logger.warn(`[BookingEscrow] Concurrent transition detected for booking ${bookingId} (${from} -> ${to}); skipping.`);
+    return false;
+  }
 
   // A released escrow is a payout. Issue the public proof and notify the
   // worker here so every release path — webhook, agent, or manual — produces

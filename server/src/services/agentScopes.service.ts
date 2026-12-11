@@ -3,11 +3,11 @@ import { AgentToolUser } from './agentTools.service';
 export const TOOL_SCOPES: Record<string, string[]> = {
   pabandi_list_businesses: ['directory'],
   pabandi_get_business: ['directory'],
-  pabandi_create_booking: ['booking'],
-  pabandi_get_booking: ['booking'],
-  pabandi_mark_checkin: ['booking'],
-  pabandi_release_escrow: ['booking'],
-  pabandi_refund_booking: ['booking'],
+  pabandi_create_booking: ['booking_write', 'booking'],
+  pabandi_get_booking: ['booking_read', 'booking'],
+  pabandi_mark_checkin: ['booking_write', 'booking'],
+  pabandi_release_escrow: ['escrow_settle'],
+  pabandi_refund_booking: ['escrow_settle'],
   pabandi_verify_passport: ['trust'],
   pabandi_screen_wallet: ['trust'],
   pabandi_request_payout: ['payout'],
@@ -48,8 +48,8 @@ export function userHasScope(user: AgentToolUser | undefined, toolName: string):
   if (!user.agentKeyId) return true;
   const scopes = user.scopes ?? [];
   if (scopes.includes('*')) return true;
-  const required = TOOL_SCOPES[toolName] ?? [];
-  if (required.length === 0) return true;
+  const required = TOOL_SCOPES[toolName];
+  if (!required || required.length === 0) return false; // fail closed on unmapped tools
   return required.some((scope) => scopes.includes(scope));
 }
 

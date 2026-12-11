@@ -148,7 +148,7 @@ if (telegramBot) {
         },
       });
 
-      logger.info(`[TelegramBot] Phone verified for user ${updatedUser.id}: ${cleanPhone} (+50 Boost)`);
+      logger.info(`[TelegramBot] Phone verified for user ${updatedUser.id} (+50 Boost)`);
 
       return ctx.reply(
         `✅ *Phone Verified Successfully!*\n\n` +
@@ -466,11 +466,7 @@ export async function sendLivePayoutRequestToOperator(params: {
       logger.error('[PabanBot] Error sending live payout request:', err);
     }
   } else {
-    console.log('\n====================================================================');
-    console.log('[@PabanBot LIVE OPERATOR DISPATCH]');
-    console.log(text);
-    console.log(`[Inline Button]: [✅ Mark as Sent] -> SENT_${params.claimId}`);
-    console.log('====================================================================\n');
+    logger.info(`[PabanBot] Operator payout dispatch queued for claim=${params.claimId} (bot not configured)`);
   }
 
   return text;

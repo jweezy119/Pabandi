@@ -14,6 +14,12 @@ import { sanitizeObject } from '../utils/sanitize';
 
 const router = Router();
 router.use(requireAuth);
+router.use((req: any, res, next) => {
+  if (!req.user?.businessId) {
+    return res.status(403).json({ error: 'Active business context required' });
+  }
+  next();
+});
 
 router.post('/', async (req: any, res) => {
   try {

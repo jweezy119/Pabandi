@@ -289,8 +289,25 @@ router.post('/:id/release-escrow', authenticate, async (req: Request, res: Respo
     const { id: gigId } = req.params;
     const gig = await prisma.project.findUnique({ where: { id: gigId } });
     if (!gig) return res.status(404).json({ success: false, error: 'Gig not found' });
-    if (gig.createdBy && gig.createdBy !== req.user?.id) {
-      return res.status(403).json({ success: false, error: 'Only the gig poster may release escrow' });
+    if (!gig.createdBy || (gig.createdBy !== req.user?.id && req.user?.role !== 'ADMIN')) {
+      return res.status(403).json({ success: false, error: 'Only the gig poster or admin may release escrow' });
+    }
+    if (gig.status === 'DELIVERED') {
+      return res.status(409).json({ success: false, error: 'Escrow has already been released for this gig' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const resUpdate = await tx.project.updateMany({
+        where: { id: gigId, status: { not: 'DELIVERED' } },
+        data: { status: 'DELIVERED' },
+      });
+      if (resUpdate.count === 0) {
+        return null;
+      }
+      return tx.project.findUniqueOrThrow({ where: { id: gigId } });
+    });
+    if (!updated) {
+      return res.status(409).json({ success: false, error: 'Escrow has already been released for this gig' });
     }
 
     const payeeId = gig.bestAgentId || 'payee_contractor';
@@ -301,11 +318,6 @@ router.post('/:id/release-escrow', authenticate, async (req: Request, res: Respo
       currency: 'USD',
       payeeId,
       gigId,
-    });
-
-    const updated = await prisma.project.update({
-      where: { id: gigId },
-      data: { status: 'DELIVERED' },
     });
 
     // Real-time Push Alert: Notify contractor that escrow is released
@@ -430,6 +442,11 @@ router.post('/:id/claim', moneyRateLimiter, validate(claimSchema), async (req: R
  */
 router.post('/:id/complete', authenticate, moneyRateLimiter, validate(completeGigSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const gig = await prisma.project.findUnique({ where: { id: req.params.id }, select: { createdBy: true } });
+    if (!gig) return res.status(404).json({ success: false, error: 'Gig not found' });
+    if (!gig.createdBy || (gig.createdBy !== req.user?.id && req.user?.role !== 'ADMIN')) {
+      return res.status(403).json({ success: false, error: 'Only the gig poster or admin may complete this gig' });
+    }
     const r = await gigService.completeGig(req.params.id, (req.body || {}).txHash);
     res.json({ success: true, data: r });
   } catch (e: any) { res.status(400).json({ success: false, error: e.message }); }

@@ -372,22 +372,52 @@ export const updateBusiness = async (
       throw new CustomError('Unauthorized', 403);
     }
 
-    const { settings, ...businessData } = req.body;
+    const ALLOWED_BUSINESS_FIELDS = [
+      'name',
+      'description',
+      'category',
+      'address',
+      'city',
+      'state',
+      'country',
+      'postalCode',
+      'phone',
+      'email',
+      'website',
+      'logoUrl',
+      'coverImageUrl',
+      'timezone',
+      'currency',
+      'operatingHours',
+      'bookingAdvanceDays',
+      'cancellationHours',
+      'requireDeposit',
+      'depositAmount',
+      'depositPercentage',
+      'serviceAddress',
+      'serviceRadiusMiles',
+      'maxConcurrentBookings',
+      'latitude',
+      'longitude',
+    ] as const;
 
-    const updateData: any = { ...businessData };
-    if (settings) {
-      updateData.settings = {
-        upsert: {
-          create: settings,
-          update: settings,
+    const updateData: Record<string, unknown> = {};
+    if (req.body && typeof req.body === 'object') {
+      for (const field of ALLOWED_BUSINESS_FIELDS) {
+        if (req.body[field] !== undefined) {
+          updateData[field] = req.body[field];
         }
-      };
+      }
     }
 
     const updated = await prisma.business.update({
       where: { id },
       data: updateData,
     });
+
+    if (req.body?.settings && typeof req.body.settings === 'object') {
+      await SettingsService.updateSettings(id, req.body.settings);
+    }
 
     res.json({
       success: true,
@@ -994,6 +1024,17 @@ export const getPayoutStatus = async (req: AuthRequest, res: Response, next: Nex
 
     if (!payoutReference || typeof payoutReference !== 'string') {
       return fail(res, 'payoutReference query parameter is required', 400);
+    }
+
+    const business = await prisma.business.findUnique({
+      where: { id },
+      select: { ownerId: true },
+    });
+    if (!business) {
+      return fail(res, 'Business not found', 404);
+    }
+    if (business.ownerId !== req.user?.id && req.user?.role !== 'ADMIN') {
+      return fail(res, 'Not authorized to view payouts for this business', 403);
     }
 
     const intent = await prisma.offrampIntent.findFirst({

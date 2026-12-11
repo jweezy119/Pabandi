@@ -366,10 +366,16 @@ export const register = async (
     }
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Resolve role to enum (defaults to CUSTOMER)
-    const resolvedRole: UserRole = (role && (Object.values(UserRole) as string[]).includes(role))
-      ? (role as UserRole)
-      : UserRole.CUSTOMER;
+    // Resolve role to enum — only non-privileged roles are allowed on public registration
+    const PUBLIC_REGISTRATION_ROLES: UserRole[] = [
+      UserRole.CUSTOMER,
+      UserRole.BUSINESS_OWNER,
+      UserRole.FREELANCER,
+    ];
+    const resolvedRole: UserRole =
+      role && PUBLIC_REGISTRATION_ROLES.includes(role as UserRole)
+        ? (role as UserRole)
+        : UserRole.CUSTOMER;
 
     // 48-Hour Grace Period
     const gracePeriodUntil = new Date(Date.now() + 48 * 60 * 60 * 1000);
@@ -839,6 +845,14 @@ export const requestLoginCode = async (
       if (!sent) {
         const configured = isEmailConfigured();
         if (!configured) {
+          if (process.env.NODE_ENV === 'development') {
+            logger.info(`[auth][DEV] Login code for ${email}: ${verificationCode}`);
+            return res.json({
+              success: true,
+              message: 'Code logged to server console (development mode)',
+              devCode: verificationCode,
+            });
+          }
           return res.status(503).json({
             success: false,
             message: 'Email codes are temporarily unavailable. Please sign up or log in with your password instead.',
@@ -846,6 +860,13 @@ export const requestLoginCode = async (
         }
         logger.warn(`[auth] sendVerificationEmail returned falsy for ${email}, code remains valid in DB`);
       }
+    } else if (!isEmailConfigured() && process.env.NODE_ENV === 'development') {
+      logger.info(`[auth][DEV] Reusing active login code for ${email}: ${verificationCode}`);
+      return res.json({
+        success: true,
+        message: 'Code logged to server console (development mode)',
+        devCode: verificationCode,
+      });
     }
 
     res.json({ success: true, message: 'Code sent' });
@@ -1017,6 +1038,16 @@ export const verifyPhone = async (
     const user = await prisma.user.update({
       where: { id: req.user!.id },
       data: { isPhoneVerified: true },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        profilePictureUrl: true,
+        isPhoneVerified: true,
+        role: true,
+      },
     });
 
     res.json({
@@ -1067,7 +1098,7 @@ export const forgotPassword = async (
     const { notificationService } = await import('../services/notification.service');
     await (notificationService as any).sendPasswordResetEmail(email, resetUrl, user.firstName);
     
-    logger.info(`Password reset email sent to ${email}. Token: ${resetToken}`);
+    logger.info(`Password reset email sent for userId=${user.id}`);
 
     res.json({
       success: true,
@@ -1236,6 +1267,7 @@ export const getNonce = async (req: AuthRequest, res: Response, next: NextFuncti
           lastName: 'User',
           passwordHash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12),
           walletAddress,
+          nonce,
           role: UserRole.CUSTOMER,
           // Wallet sign-up: no explicit score either, for the same reason.
           trustScore: 700.0,
@@ -1516,6 +1548,16 @@ export const requestProfileChange = async (req: AuthRequest, res: Response, next
         ...(firstName && { firstName }),
         ...(lastName && { lastName }),
         ...(profilePictureUrl && { profilePictureUrl }),
+      },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        profilePictureUrl: true,
+        isPhoneVerified: true,
+        role: true,
       },
     });
     res.json({ success: true, message: 'Profile updated', data: { user } });

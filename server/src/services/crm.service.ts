@@ -508,29 +508,20 @@ export async function getClients(
     status?: string;
   } = {},
 ) {
-  const where: any = crmScope(serviceBusinessId, businessId);
+  const where: any = { AND: [crmScope(serviceBusinessId, businessId)] };
 
-  /**
-   * Search and filter moved server-side.
-   *
-   * The clients table filtered in the browser over the complete list, which is only
-   * possible while the complete list is being downloaded. Once the list is paged, a
-   * client-side filter can only ever see the current page — searching would silently
-   * return nothing for anyone whose match was on page 4.
-   *
-   * `phone` is searchable here. The old box matched name, email and company only, so
-   * typing a phone number found nothing, in a box that looked like it was working.
-   */
   const term = options.search?.trim();
   if (term) {
-    where.OR = [
-      { name: { contains: term, mode: 'insensitive' } },
-      { email: { contains: term, mode: 'insensitive' } },
-      { phone: { contains: term, mode: 'insensitive' } },
-      { company: { contains: term, mode: 'insensitive' } },
-    ];
+    where.AND.push({
+      OR: [
+        { name: { contains: term, mode: 'insensitive' } },
+        { email: { contains: term, mode: 'insensitive' } },
+        { phone: { contains: term, mode: 'insensitive' } },
+        { company: { contains: term, mode: 'insensitive' } },
+      ],
+    });
   }
-  if (options.status) where.status = options.status;
+  if (options.status) where.AND.push({ status: options.status });
 
   /**
    * Sort whitelisted. It reaches `orderBy` directly, so an unknown value is a Prisma

@@ -284,14 +284,25 @@ registerWebhookVerifier('raast', async (req) => {
   return verifyRaastWebhook(req, secret);
 });
 
-/** Bounded in-process replay guard. A shared Redis set is the multi-instance upgrade. */
-const seenWebhooks = new Set<string>();
-const MAX_SEEN_WEBHOOKS = 5000;
+/** Bounded TTL-expiring replay guard. Keyed on provider + canonical signature (never unsigned headers). */
+const WEBHOOK_REPLAY_TTL_MS = 360_000;
+const seenWebhooks = new Map<string, number>();
+const MAX_SEEN_WEBHOOKS = 10000;
 
 function isReplay(key: string): boolean {
-  if (seenWebhooks.has(key)) return true;
-  if (seenWebhooks.size >= MAX_SEEN_WEBHOOKS) seenWebhooks.clear();
-  seenWebhooks.add(key);
+  const now = Date.now();
+  const exp = seenWebhooks.get(key);
+  if (exp && exp > now) return true;
+  if (seenWebhooks.size >= MAX_SEEN_WEBHOOKS) {
+    for (const [k, v] of seenWebhooks) {
+      if (v <= now) seenWebhooks.delete(k);
+    }
+    if (seenWebhooks.size >= MAX_SEEN_WEBHOOKS) {
+      const oldest = seenWebhooks.keys().next().value;
+      if (oldest) seenWebhooks.delete(oldest);
+    }
+  }
+  seenWebhooks.set(key, now + WEBHOOK_REPLAY_TTL_MS);
   return false;
 }
 
@@ -317,8 +328,8 @@ export const webhookVerifierMiddleware = (provider: string) => {
       logger.warn(`[WebhookVerifier] ${provider} verification failed: ${result.error}`);
       return res.status(401).json({ success: false, error: `Webhook verification failed: ${result.error}` });
     }
-    const signature = signatureFrom(req);
-    if (signature && isReplay(`${provider}:${signature}:${timestamp}`)) {
+    const signature = signatureFrom(req).toLowerCase();
+    if (signature && isReplay(`${provider}:${signature}`)) {
       logger.warn(`[WebhookVerifier] replayed ${provider} webhook rejected`);
       return res.status(401).json({ success: false, error: 'Webhook already processed' });
     }

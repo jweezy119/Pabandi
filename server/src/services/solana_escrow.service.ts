@@ -138,6 +138,7 @@ export const solanaEscrowService = {
     ]);
 
     let validInitializeInstructionCount = 0;
+    let initIx: (typeof message.compiledInstructions)[number] | null = null;
 
     for (const ix of message.compiledInstructions) {
       // Allow optional ComputeBudget instructions only alongside our exact initialize_escrow ix
@@ -155,11 +156,77 @@ export const solanaEscrowService = {
       if (!matches) {
         throw new Error('Refusing to co-sign non-initialize_escrow instruction.');
       }
+      initIx = ix;
       validInitializeInstructionCount++;
     }
 
-    if (validInitializeInstructionCount !== 1) {
+    if (validInitializeInstructionCount !== 1 || !initIx) {
       throw new Error('Transaction must contain exactly one initialize_escrow instruction.');
+    }
+
+    // Never allow the oracle to be the transaction fee payer
+    const feePayer = message.staticAccountKeys[0];
+    if (!feePayer || feePayer.equals(oracleKeypair.publicKey)) {
+      throw new Error('Refusing to co-sign transaction where oracle is the fee payer.');
+    }
+
+    // Decode Borsh payload: discriminator(8) + string_len(4) + reservation_id(len) + trust_score(1) + total_amount(8) + deadline(8)
+    const ixBuf = Buffer.from(initIx.data);
+    if (ixBuf.length < 8 + 4 + 1 + 8 + 8) {
+      throw new Error('Malformed initialize_escrow instruction data.');
+    }
+    const strLen = ixBuf.readUInt32LE(8);
+    if (strLen === 0 || strLen > 64 || ixBuf.length < 12 + strLen + 17) {
+      throw new Error('Invalid reservation_id length in initialize_escrow instruction.');
+    }
+    const reservationId = ixBuf.subarray(12, 12 + strLen).toString('utf8');
+    const claimedTrustScore = ixBuf.readUInt8(12 + strLen);
+
+    // Validate account keys against InitializeEscrow account layout
+    if (initIx.accountKeyIndexes.length < 8) {
+      throw new Error('Insufficient accounts in initialize_escrow instruction.');
+    }
+    const keyAt = (idx: number) => message.staticAccountKeys[initIx!.accountKeyIndexes[idx]];
+    const ixCustomer = keyAt(0);
+    const ixMint = keyAt(2);
+    const ixProtocolConfig = keyAt(4);
+    const ixEscrowState = keyAt(5);
+    const ixVaultToken = keyAt(6);
+
+    const expectedCustomerPubkey = new PublicKey(customerWallet);
+    if (!ixCustomer || !ixCustomer.equals(expectedCustomerPubkey)) {
+      throw new Error('Transaction customer account does not match customerWallet.');
+    }
+
+    const allowedMints = new Set(
+      [
+        process.env.SOLANA_USDC_MINT || '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+        'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        process.env.SOLANA_CASH_MINT,
+      ].filter(Boolean) as string[]
+    );
+    if (!ixMint || !allowedMints.has(ixMint.toBase58())) {
+      throw new Error(`Unsupported or unauthorized escrow mint: ${ixMint?.toBase58()}`);
+    }
+
+    const [expectedProtocolConfig] = PublicKey.findProgramAddressSync(
+      [Buffer.from('protocol_config')],
+      PROGRAM_ID
+    );
+    const [expectedEscrowState] = PublicKey.findProgramAddressSync(
+      [Buffer.from('escrow_state'), Buffer.from(reservationId), expectedCustomerPubkey.toBuffer()],
+      PROGRAM_ID
+    );
+    const [expectedVaultToken] = PublicKey.findProgramAddressSync(
+      [Buffer.from('escrow_vault'), Buffer.from(reservationId), expectedCustomerPubkey.toBuffer()],
+      PROGRAM_ID
+    );
+    if (
+      !ixProtocolConfig?.equals(expectedProtocolConfig) ||
+      !ixEscrowState?.equals(expectedEscrowState) ||
+      !ixVaultToken?.equals(expectedVaultToken)
+    ) {
+      throw new Error('Transaction PDAs do not match canonical ProtocolConfig / EscrowState / VaultToken addresses.');
     }
 
     // Fetch real-time trust score record for this customer
@@ -168,6 +235,12 @@ export const solanaEscrowService = {
     });
     if (!user) {
       throw new Error(`Oracle user not registered for wallet: ${customerWallet}`);
+    }
+    const authoritativeTrustScore = Math.max(0, Math.min(100, Math.floor(user.trustScore ?? 50)));
+    if (claimedTrustScore !== authoritativeTrustScore) {
+      throw new Error(
+        `Trust score mismatch: tx claimed ${claimedTrustScore}, authoritative score is ${authoritativeTrustScore}.`
+      );
     }
 
     // Screen customer wallet via Webacy Risk Intelligence before co-signing escrow.

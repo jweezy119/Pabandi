@@ -76,14 +76,46 @@ export class SolanaConnector implements IPaymentConnector {
   }
 
   async processWebhook(payload: any, headers?: Record<string, string>): Promise<ConnectorWebhookResult> {
+    const expectedAuth = process.env.HELIUS_WEBHOOK_SECRET || process.env.SOLANA_WEBHOOK_SECRET;
+    const providedAuth = headers?.['authorization'] || headers?.['x-solana-webhook-secret'] || '';
+    if (!expectedAuth || providedAuth !== expectedAuth) {
+      return {
+        handled: false,
+        paymentId: payload?.paymentId || payload?.reference,
+        newStatus: 'FAILED',
+      };
+    }
+
     const signature = payload?.signature || payload?.txHash;
     const paymentId = payload?.paymentId || payload?.reference;
+    if (!signature || typeof signature !== 'string') {
+      return { handled: true, paymentId, connectorRef: payload?.reference, newStatus: 'PENDING' };
+    }
+
+    const expectedRecipient = process.env.SOLANA_ESCROW_VAULT || process.env.PLATFORM_WALLET_ADDRESS;
+    const expectedMint =
+      process.env.SOLANA_USDC_MINT ||
+      ((process.env.SOLANA_CLUSTER || 'devnet').toLowerCase().includes('mainnet')
+        ? 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+        : '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU');
+    const expectedAmount = Number(payload?.amount || 0);
+    if (!expectedRecipient || !Number.isFinite(expectedAmount) || expectedAmount <= 0) {
+      return { handled: false, paymentId, newStatus: 'FAILED' };
+    }
+
+    const { verifySolanaTokenTransfer } = await import('../../../routes/solanaUsdc.routes');
+    const check = await verifySolanaTokenTransfer({
+      txSignature: signature,
+      expectedRecipient,
+      expectedMint,
+      minRawAmount: BigInt(Math.round(expectedAmount * 1_000_000)),
+    });
 
     return {
       handled: true,
       paymentId,
       connectorRef: payload?.reference,
-      newStatus: signature ? 'SUCCEEDED' : 'PENDING',
+      newStatus: check.verified ? 'SUCCEEDED' : 'FAILED',
       txHash: signature,
     };
   }

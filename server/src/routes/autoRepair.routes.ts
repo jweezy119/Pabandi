@@ -60,6 +60,13 @@ router.get('/orders', authenticate, async (req: AuthRequest, res: Response) => {
  */
 router.post('/orders/:id/estimate', authenticate, async (req: AuthRequest, res: Response) => {
   try {
+    const order = await prisma.repairOrder.findFirst({
+      where: { id: req.params.id, businessId: req.user?.businessId ?? '__none__' },
+      select: { id: true },
+    });
+    if (!order) {
+      return res.status(404).json({ success: false, error: 'Repair order not found' });
+    }
     const { items, depositPercent } = req.body ?? {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, error: 'items array is required' });
@@ -77,6 +84,13 @@ router.post('/orders/:id/estimate', authenticate, async (req: AuthRequest, res: 
  */
 router.post('/orders/:id/photos', authenticate, async (req: AuthRequest, res: Response) => {
   try {
+    const order = await prisma.repairOrder.findFirst({
+      where: { id: req.params.id, businessId: req.user?.businessId ?? '__none__' },
+      select: { id: true },
+    });
+    if (!order) {
+      return res.status(404).json({ success: false, error: 'Repair order not found' });
+    }
     const { photos } = req.body ?? {};
     if (!Array.isArray(photos) || photos.length === 0) {
       return res.status(400).json({ success: false, error: 'photos array is required' });

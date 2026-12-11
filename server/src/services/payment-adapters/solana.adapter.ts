@@ -41,23 +41,24 @@ export class SolanaAdapter implements PaymentAdapter {
 
   async authorize(amount: number, currency: string, metadata: any = {}) {
     const asset: SolanaStableAsset = currency?.toUpperCase() === 'CASH' ? 'CASH' : 'USDC';
-    const recipient = metadata.recipient || DEFAULT_MERCHANT_WALLET;
-    if (metadata.txSignature) {
-      const { mint, decimals } = resolveMint(asset);
-      const minRawAmount = BigInt(Math.round(amount * 10 ** decimals));
-      const check = await verifySolanaTokenTransfer({
-        txSignature: metadata.txSignature,
-        expectedRecipient: recipient,
-        expectedMint: mint,
-        minRawAmount,
-        expectedSender: metadata.fromWallet,
-      });
-      if (!check.verified) {
-        return { success: false, error: check.reason || 'On-chain verification failed' };
-      }
-      return { success: true, authId: `solana:${metadata.txSignature}` };
+    // Pin recipient to server-configured merchant/escrow wallet; never trust arbitrary caller-supplied recipient
+    const recipient = DEFAULT_MERCHANT_WALLET;
+    if (!metadata.txSignature) {
+      return { success: false, error: 'Verified Solana txSignature is required to authorize payment' };
     }
-    return { success: true, authId: `sol_intent_${crypto.randomUUID()}` };
+    const { mint, decimals } = resolveMint(asset);
+    const minRawAmount = BigInt(Math.round(amount * 10 ** decimals));
+    const check = await verifySolanaTokenTransfer({
+      txSignature: metadata.txSignature,
+      expectedRecipient: recipient,
+      expectedMint: mint,
+      minRawAmount,
+      expectedSender: metadata.fromWallet,
+    });
+    if (!check.verified) {
+      return { success: false, error: check.reason || 'On-chain verification failed' };
+    }
+    return { success: true, authId: `solana:${metadata.txSignature}` };
   }
 
   async capture(authId: string, _amount?: number) {

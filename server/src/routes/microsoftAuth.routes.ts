@@ -19,7 +19,7 @@ import { safeReturnPath } from '../utils/url';
 
 const router = Router();
 
-const API_URL = process.env.API_URL || process.env.PUBLIC_API_URL || 'https://pabandi.onrender.com';
+const API_URL = process.env.API_URL || process.env.PUBLIC_API_URL || 'https://api.pabandi.com';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 const JWT_REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '30d';
 

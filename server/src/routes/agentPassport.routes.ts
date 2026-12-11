@@ -14,7 +14,7 @@ const capabilitiesFor = (input: unknown): string[] => {
 };
 
 const baseUrl = () =>
-  process.env.API_PUBLIC_URL || process.env.APP_URL || 'https://pabandi.onrender.com';
+  process.env.API_PUBLIC_URL || process.env.APP_URL || 'https://api.pabandi.com';
 
 /** Public discovery document promised by the PTP spec but never mounted. */
 router.get('/discovery', (_req: Request, res: Response) => {

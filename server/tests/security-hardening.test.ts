@@ -76,7 +76,8 @@ describe('agent and webhook replay hardening', () => {
     const keys = src('services/agentKeys.service.ts');
     expect(keys).toMatch(/randomBytes\(32\)\.toString\('hex'\)/);
     const hmac = src('middleware/agentHmac.middleware.ts');
-    expect(hmac).toMatch(/key\.hmacSecret \|\| key\.keyHash/);
+    expect(hmac).toMatch(/createHmac\('sha256', key\.hmacSecret\)/);
+    expect(hmac).not.toMatch(/key\.hmacSecret \|\| key\.keyHash/);
     expect(hmac).toMatch(/markSeen/);
   });
 
