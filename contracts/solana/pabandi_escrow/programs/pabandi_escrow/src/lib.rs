@@ -588,6 +588,7 @@ pub mod pabandi_escrow {
         state.total_amount = total_amount;
         state.allocated_amount = 0;
         state.funded_amount = 0;
+        state.reserved_amount = 0;
         state.released_amount = 0;
         state.refunded_amount = 0;
         state.platform_fee_bps = platform_fee_bps;
@@ -742,16 +743,24 @@ pub mod pabandi_escrow {
     /// The business asks for a milestone to be released. This starts the
     /// challenge window; it does not move money.
     pub fn request_release(ctx: Context<RequestRelease>, index: u8) -> Result<()> {
-        let state = &ctx.accounts.escrow_state;
+        let state = &mut ctx.accounts.escrow_state;
         let clock = Clock::get()?;
         require!(clock.unix_timestamp < state.deadline, ErrorCode::DeadlineReached);
 
         let milestone = &mut ctx.accounts.milestone;
         require!(milestone.status == MilestoneStatus::Pending, ErrorCode::InvalidMilestoneStatus);
-        require!(
-            ctx.accounts.vault_token_account.amount >= milestone.amount,
-            ErrorCode::InsufficientVaultBalance
-        );
+
+        // Funds already promised to another milestone are not available again.
+        let available = ctx
+            .accounts
+            .vault_token_account
+            .amount
+            .saturating_sub(state.reserved_amount);
+        require!(available >= milestone.amount, ErrorCode::InsufficientVaultBalance);
+        state.reserved_amount = state
+            .reserved_amount
+            .checked_add(milestone.amount)
+            .ok_or(ErrorCode::MathOverflow)?;
 
         milestone.status = MilestoneStatus::ReleaseRequested;
         milestone.release_requested_at = clock.unix_timestamp;
@@ -892,6 +901,10 @@ pub mod pabandi_escrow {
             .released_amount
             .checked_add(amount)
             .ok_or(ErrorCode::MathOverflow)?;
+        state.reserved_amount = state
+            .reserved_amount
+            .checked_sub(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
         state.settled_count = state.settled_count.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
         if state.settled_count == state.milestone_count {
             state.status = EscrowV2Status::FullyReleased;
@@ -1008,6 +1021,10 @@ pub mod pabandi_escrow {
             .released_amount
             .checked_add(amount)
             .ok_or(ErrorCode::MathOverflow)?;
+        state.reserved_amount = state
+            .reserved_amount
+            .checked_sub(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
         state.refunded_amount = state
             .refunded_amount
             .checked_add(customer_refund)
@@ -1035,6 +1052,10 @@ pub mod pabandi_escrow {
         let clock = Clock::get()?;
         require!(clock.unix_timestamp >= state.deadline, ErrorCode::DeadlineNotReached);
         require!(state.challenged_count == 0, ErrorCode::ActiveChallenges);
+        // A requested release that has not been cranked yet still owns these
+        // funds. Without this, refund and release race after the deadline and
+        // whichever transaction lands first wins.
+        require!(state.reserved_amount == 0, ErrorCode::PendingReleases);
         require!(state.status != EscrowV2Status::Refunded, ErrorCode::AlreadyResolved);
 
         let refund = ctx.accounts.vault_token_account.amount;
@@ -1492,6 +1513,7 @@ pub struct RequestRelease<'info> {
     pub business: Signer<'info>,
 
     #[account(
+        mut,
         has_one = business,
         seeds = [b"escrow_v2", escrow_state.reservation_id.as_ref(), escrow_state.customer.as_ref()],
         bump = escrow_state.state_bump
@@ -1888,6 +1910,9 @@ pub struct EscrowStateV2 {
     pub total_amount: u64,
     pub allocated_amount: u64,
     pub funded_amount: u64,
+    /// Sum of milestones whose release was requested but not yet settled.
+    /// Prevents two milestones from being promised the same vault balance.
+    pub reserved_amount: u64,
     pub released_amount: u64,
     pub refunded_amount: u64,
 
@@ -1991,6 +2016,8 @@ pub enum ErrorCode {
     NotChallenged,
     #[msg("Resolve or refund open challenges first.")]
     ActiveChallenges,
+    #[msg("A requested release is still pending; release or resolve it first.")]
+    PendingReleases,
     #[msg("Escrow is not settled yet.")]
     EscrowNotSettled,
     #[msg("Deadline has been reached; use refund_remaining.")]

@@ -1101,3 +1101,160 @@ fn test_escrow_v2_refund_after_deadline() {
     let s = EscrowStateV2::try_deserialize(&mut s_acc.data.as_slice()).unwrap();
     assert_eq!(s.status, EscrowV2Status::Refunded);
 }
+
+#[test]
+fn test_escrow_v2_reservation_and_refund_race() {
+    let mut svm = setup_svm();
+    let admin = Keypair::new();
+    let oracle = Keypair::new();
+    let customer = Keypair::new();
+    let business = Keypair::new();
+    let treasury = Keypair::new();
+    let cranker = Keypair::new();
+    for kp in [&admin, &oracle, &customer, &business, &cranker] {
+        svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap();
+    }
+    init_protocol(&mut svm, &admin, &oracle, &treasury.pubkey());
+
+    let mint = Keypair::new().pubkey();
+    create_mint_account(&mut svm, &mint, TOKEN_PROGRAM_ID, 6);
+    let customer_ata = Keypair::new().pubkey();
+    let business_ata = Keypair::new().pubkey();
+    let treasury_ata = Keypair::new().pubkey();
+    create_token_account(&mut svm, &customer_ata, &mint, &customer.pubkey(), TOKEN_PROGRAM_ID, 100_000_000);
+    create_token_account(&mut svm, &business_ata, &mint, &business.pubkey(), TOKEN_PROGRAM_ID, 0);
+    create_token_account(&mut svm, &treasury_ata, &mint, &treasury.pubkey(), TOKEN_PROGRAM_ID, 0);
+
+    let reservation_id = [13u8; 32];
+    let (escrow_state, vault) = escrow_v2_pdas(&reservation_id, &customer.pubkey());
+    let deadline = svm.get_sysvar::<Clock>().unix_timestamp + 1000;
+
+    let init_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::InitializeEscrowV2 {
+            customer: customer.pubkey(),
+            business: business.pubkey(),
+            mint,
+            protocol_config: config_pda(),
+            escrow_state,
+            vault_token_account: vault,
+            system_program: SYSTEM_PROGRAM_ID,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::InitializeEscrowV2 {
+            reservation_id,
+            policy_hash: [1u8; 32],
+            terms_hash: [2u8; 32],
+            total_amount: 100_000_000,
+            platform_fee_bps: 100,
+            release_mode: ReleaseMode::Optimistic,
+            challenge_window: 600,
+            deadline,
+            nonce: 4,
+        }
+        .data(),
+    };
+    send_ix(&mut svm, init_ix, &customer, &[&customer]).unwrap();
+
+    for (index, amount) in [(0u8, 40_000_000u64), (1u8, 60_000_000u64)] {
+        let ix = anchor_lang::solana_program::instruction::Instruction {
+            program_id: ID,
+            accounts: accounts::AddMilestone {
+                customer: customer.pubkey(),
+                escrow_state,
+                milestone: milestone_pda(&escrow_state, index),
+                system_program: SYSTEM_PROGRAM_ID,
+            }
+            .to_account_metas(None),
+            data: instruction::AddMilestone { index, amount }.data(),
+        };
+        send_ix(&mut svm, ix, &customer, &[&customer]).unwrap();
+    }
+
+    // Fund only the first milestone.
+    let fund_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::FundEscrow {
+            customer: customer.pubkey(),
+            escrow_state,
+            mint,
+            customer_token_account: customer_ata,
+            vault_token_account: vault,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::FundEscrow { amount: 40_000_000 }.data(),
+    };
+    send_ix(&mut svm, fund_ix, &customer, &[&customer]).unwrap();
+
+    let request = |index: u8| anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::RequestRelease {
+            business: business.pubkey(),
+            escrow_state,
+            milestone: milestone_pda(&escrow_state, index),
+            vault_token_account: vault,
+        }
+        .to_account_metas(None),
+        data: instruction::RequestRelease { index }.data(),
+    };
+    send_ix(&mut svm, request(0), &business, &[&business]).expect("request 0");
+
+    // The 40 already promised to milestone 0 cannot back milestone 1.
+    assert!(
+        send_ix(&mut svm, request(1), &business, &[&business]).is_err(),
+        "second request must not over-reserve the vault"
+    );
+
+    // Past the deadline, refund must wait for the pending release.
+    let mut clock = svm.get_sysvar::<Clock>();
+    clock.unix_timestamp = deadline + 10;
+    svm.set_sysvar(&clock);
+    svm.expire_blockhash();
+
+    let refund_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::RefundRemaining {
+            customer: customer.pubkey(),
+            escrow_state,
+            mint,
+            vault_token_account: vault,
+            customer_token_account: customer_ata,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::RefundRemaining {}.data(),
+    };
+    assert!(
+        send_ix(&mut svm, refund_ix.clone(), &customer, &[&customer]).is_err(),
+        "refund must not race a pending release"
+    );
+
+    // The release was requested before the deadline, so it still settles.
+    let release_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::ReleaseMilestone {
+            cranker: cranker.pubkey(),
+            escrow_state,
+            milestone: milestone_pda(&escrow_state, 0),
+            mint,
+            vault_token_account: vault,
+            business_token_account: business_ata,
+            protocol_config: config_pda(),
+            treasury_token_account: treasury_ata,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::ReleaseMilestone { index: 0 }.data(),
+    };
+    send_ix(&mut svm, release_ix, &cranker, &[&cranker]).expect("release after deadline");
+    assert_eq!(token_balance(&svm, &business_ata), 39_600_000);
+    assert_eq!(token_balance(&svm, &treasury_ata), 400_000);
+
+    // The earlier rejected attempt used the same message; rotate the blockhash
+    // so this is a new transaction rather than an AlreadyProcessed replay.
+    svm.expire_blockhash();
+    send_ix(&mut svm, refund_ix, &customer, &[&customer]).expect("refund once nothing is reserved");
+    assert!(svm.get_account(&vault).map(|a| a.lamports).unwrap_or(0) == 0);
+}
