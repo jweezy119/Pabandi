@@ -29,6 +29,7 @@ describe('harness MCP surface', () => {
         'pabandi_policy_check',
         'pabandi_receipt_get',
         'pabandi_receipt_verify',
+        'pabandi_receipt_list',
       ]),
     );
     const policyTool = TOOLS.find((tool) => tool.name === 'pabandi_policy_check')!;

@@ -2241,6 +2241,9 @@ model EscrowV2Event {
 /// the next receipt chains from.
 model AgentReceipt {
   id         String   @id
+  /// Monotonic insertion order. createdAt is the transaction start time, which
+  /// can go backwards under a lock, so it cannot order the chain.
+  seq        BigInt   @unique @default(autoincrement())
   agentId    String?
   agentKeyId String?
   userId     String?
@@ -2255,4 +2258,19 @@ model AgentReceipt {
   @@index([agentId, createdAt])
   @@index([tool])
   @@index([decision])
+}
+
+/// A Merkle root committing to a batch of agent receipts, with the on-chain
+/// memo transaction that anchors it.
+model AgentReceiptBatch {
+  id          String    @id @default(cuid())
+  root        String    @unique
+  leafCount   Int
+  agentKeyId  String?
+  txSignature String?
+  cluster     String?
+  anchoredAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([agentKeyId, createdAt])
 }

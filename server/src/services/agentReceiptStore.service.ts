@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import {
@@ -49,12 +50,17 @@ export function receiptSigningConfigured(): boolean {
   }
 }
 
-/** Digest of this actor's most recent receipt, for chaining. */
-async function previousDigest(actor: ReceiptActor): Promise<string | null> {
+/**
+ * Digest of this actor's most recent receipt, for chaining.
+ *
+ * Ordered by `seq`, not `createdAt`: createdAt is the transaction start time,
+ * which can go backwards when a transaction waits on the advisory lock.
+ */
+async function previousDigest(tx: Prisma.TransactionClient, actor: ReceiptActor): Promise<string | null> {
   if (!actor.agentKeyId) return null;
-  const last = await prisma.agentReceipt.findFirst({
+  const last = await tx.agentReceipt.findFirst({
     where: { agentKeyId: actor.agentKeyId },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { seq: 'desc' },
     select: { digest: true },
   });
   return last?.digest ?? null;
@@ -85,55 +91,64 @@ export async function recordToolReceipt(
   if (!receiptSigningConfigured()) return null;
 
   try {
-    const prev = await previousDigest(input.actor);
-    const receipt = buildReceipt({
-      issuer: { id: 'did:web:api.pabandi.com', kid: 'pabandi-harness-1' },
-      agent: {
-        id: input.actor.agentId ?? 'anonymous',
-        owner: input.actor.userId ?? 'anonymous',
-        passportJti: null,
-      },
-      request: {
-        protocol: input.protocol ?? 'mcp',
-        method: 'tools/call',
-        tool: input.tool,
-        argsHash: hashPayload(input.args ?? {}),
-        nonce: crypto.randomUUID(),
-        idempotencyKey: null,
-      },
-      policy: {
-        policyId: input.policy.policyId,
-        decision: input.policy.decision,
-        spendLimitUsd: input.policy.spendLimitUsd ?? null,
-        spendUsedUsd: input.policy.spendUsedUsd ?? null,
-        requiresHuman: input.policy.decision === 'require_human',
-      },
-      result: {
-        status: input.errorCode ? 'error' : 'ok',
-        outputHash: input.errorCode ? null : hashPayload(input.result ?? null),
-        errorCode: input.errorCode ?? null,
-      },
-      payment: null,
-      attestations: [],
-      prev,
-    });
-
-    const signed = signReceipt(receipt);
-    const digest = receiptDigest(signed);
-    await prisma.agentReceipt.create({
-      data: {
-        id: signed.id,
-        agentId: input.actor.agentId ?? null,
-        agentKeyId: input.actor.agentKeyId ?? null,
-        userId: input.actor.userId ?? null,
-        tool: input.tool,
-        decision: input.policy.decision,
+    return await prisma.$transaction(async (tx) => {
+      // Extend the chain under a per-agent lock. Without it, two concurrent
+      // calls both read the same `prev` and fork the chain into two branches.
+      if (input.actor.agentKeyId) {
+        // count(*) wraps the void-returning lock so Prisma has a column it can
+        // deserialize; the subquery still evaluates the lock.
+        await tx.$queryRaw`SELECT count(*)::int AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${input.actor.agentKeyId})::bigint)) AS lock`;
+      }
+      const prev = await previousDigest(tx, input.actor);
+      const receipt = buildReceipt({
+        issuer: { id: 'did:web:api.pabandi.com', kid: 'pabandi-harness-1' },
+        agent: {
+          id: input.actor.agentId ?? 'anonymous',
+          owner: input.actor.userId ?? 'anonymous',
+          passportJti: null,
+        },
+        request: {
+          protocol: input.protocol ?? 'mcp',
+          method: 'tools/call',
+          tool: input.tool,
+          argsHash: hashPayload(input.args ?? {}),
+          nonce: crypto.randomUUID(),
+          idempotencyKey: null,
+        },
+        policy: {
+          policyId: input.policy.policyId,
+          decision: input.policy.decision,
+          spendLimitUsd: input.policy.spendLimitUsd ?? null,
+          spendUsedUsd: input.policy.spendUsedUsd ?? null,
+          requiresHuman: input.policy.decision === 'require_human',
+        },
+        result: {
+          status: input.errorCode ? 'error' : 'ok',
+          outputHash: input.errorCode ? null : hashPayload(input.result ?? null),
+          errorCode: input.errorCode ?? null,
+        },
+        payment: null,
+        attestations: [],
         prev,
-        digest,
-        receipt: signed as never,
-      },
-    });
-    return { id: signed.id, digest };
+      });
+
+      const signed = signReceipt(receipt);
+      const digest = receiptDigest(signed);
+      await tx.agentReceipt.create({
+        data: {
+          id: signed.id,
+          agentId: input.actor.agentId ?? null,
+          agentKeyId: input.actor.agentKeyId ?? null,
+          userId: input.actor.userId ?? null,
+          tool: input.tool,
+          decision: input.policy.decision,
+          prev,
+          digest,
+          receipt: signed as never,
+        },
+      });
+      return { id: signed.id, digest };
+    }, { timeout: 20_000 });
   } catch (error) {
     logger.warn(
       `[AgentReceipts] could not record receipt for ${input.tool}: ${
@@ -161,6 +176,30 @@ export async function getReceiptForActor(id: string, actor: ReceiptActor): Promi
     return row.userId === actor.userId ? (row as ReceiptRow) : null;
   }
   return null;
+}
+
+/** Recent receipts for this actor, newest first. */
+export async function listReceiptsForActor(actor: ReceiptActor, limit = 20) {
+  const where = actor.agentKeyId
+    ? { agentKeyId: actor.agentKeyId }
+    : actor.userId
+      ? { userId: actor.userId }
+      : { id: '__none__' };
+  const take = Math.min(Math.max(Math.trunc(limit) || 20, 1), 100);
+  return prisma.agentReceipt.findMany({
+    where,
+    orderBy: { seq: 'desc' },
+    take,
+    select: {
+      id: true,
+      tool: true,
+      decision: true,
+      digest: true,
+      prev: true,
+      merkleRoot: true,
+      createdAt: true,
+    },
+  });
 }
 
 export interface ReceiptVerification {
