@@ -37,6 +37,8 @@ pub fn calculate_drpe_terms(trust_score: u8, total_amount: u64) -> Result<(u64, 
     let fee_u128 = total_u128
         .checked_mul(u128::from(fee_bps))
         .ok_or(ErrorCode::MathOverflow)?
+        .checked_add(BPS_DENOMINATOR - 1)
+        .ok_or(ErrorCode::MathOverflow)?
         / BPS_DENOMINATOR;
 
     let deposit_required = u64::try_from(deposit_u128).map_err(|_| ErrorCode::MathOverflow)?;
@@ -150,6 +152,11 @@ pub mod pabandi_escrow {
         let cpi_ctx = CpiContext::new(ctx.accounts.token_program.key(), transfer_ix);
         token_interface::transfer_checked(cpi_ctx, deposit_required, ctx.accounts.mint.decimals)?;
 
+        // Reload vault to record actual received balance (handles Token-2022 TransferFee mints)
+        ctx.accounts.vault_token_account.reload()?;
+        let actual_deposited = ctx.accounts.vault_token_account.amount;
+        require!(actual_deposited > 0, ErrorCode::InvalidAmount);
+
         // Persist escrow state
         let escrow_state = &mut ctx.accounts.escrow_state;
         escrow_state.reservation_id = reservation_id;
@@ -158,7 +165,7 @@ pub mod pabandi_escrow {
         escrow_state.mint = ctx.accounts.mint.key();
         escrow_state.trust_score = trust_score;
         escrow_state.total_amount = total_amount;
-        escrow_state.deposit_amount = deposit_required;
+        escrow_state.deposit_amount = actual_deposited;
         escrow_state.platform_fee_amount = platform_fee_amount;
         escrow_state.deadline = deadline;
         escrow_state.status = EscrowStatus::Active;
@@ -192,7 +199,8 @@ pub mod pabandi_escrow {
         escrow_state.status = EscrowStatus::Released;
         escrow_state.is_resolved = true;
 
-        let total_in_vault = escrow_state.deposit_amount;
+        let total_in_vault = ctx.accounts.vault_token_account.amount;
+        require!(total_in_vault > 0, ErrorCode::InvalidAmount);
         let actual_fee = escrow_state.platform_fee_amount.min(total_in_vault);
         let business_payout = total_in_vault
             .checked_sub(actual_fee)
@@ -302,7 +310,8 @@ pub mod pabandi_escrow {
         escrow_state.status = EscrowStatus::Resolved;
         escrow_state.is_resolved = true;
 
-        let total_in_vault = escrow_state.deposit_amount;
+        let total_in_vault = ctx.accounts.vault_token_account.amount;
+        require!(total_in_vault > 0, ErrorCode::InvalidAmount);
         let business_gross = u64::try_from(
             u128::from(total_in_vault)
                 .checked_mul(u128::from(business_bps))
@@ -418,7 +427,8 @@ pub mod pabandi_escrow {
         escrow_state.status = EscrowStatus::Refunded;
         escrow_state.is_resolved = true;
 
-        let refund_amount = escrow_state.deposit_amount;
+        let refund_amount = ctx.accounts.vault_token_account.amount;
+        require!(refund_amount > 0, ErrorCode::InvalidAmount);
         let decimals = ctx.accounts.mint.decimals;
 
         let reservation_id_bytes = escrow_state.reservation_id.as_bytes();
@@ -784,6 +794,7 @@ pub struct ProtocolConfig {
 }
 
 #[derive(Accounts)]
+#[instruction(event_type: [u8; 24], reference_id: [u8; 64])]
 pub struct IssueAttestation<'info> {
     /// CHECK: The wallet is only used as a PDA seed and stored on the account.
     pub wallet: UncheckedAccount<'info>,
@@ -803,7 +814,13 @@ pub struct IssueAttestation<'info> {
         init,
         payer = oracle,
         space = 8 + TrustAttestationAccount::INIT_SPACE,
-        seeds = [b"attestation", wallet.key().as_ref()],
+        seeds = [
+            b"attestation",
+            wallet.key().as_ref(),
+            &event_type[..],
+            &reference_id[..32],
+            &reference_id[32..],
+        ],
         bump
     )]
     pub attestation: Box<Account<'info, TrustAttestationAccount>>,
@@ -826,7 +843,13 @@ pub struct RevokeAttestation<'info> {
 
     #[account(
         mut,
-        seeds = [b"attestation", attestation.wallet.as_ref()],
+        seeds = [
+            b"attestation",
+            attestation.wallet.as_ref(),
+            &attestation.event_type[..],
+            &attestation.reference_id[..32],
+            &attestation.reference_id[32..],
+        ],
         bump = attestation.bump
     )]
     pub attestation: Box<Account<'info, TrustAttestationAccount>>,
