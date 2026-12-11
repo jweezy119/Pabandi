@@ -27,7 +27,7 @@ import {
 import { PabandiPaymentElement } from '../components/sdk/PabandiPaymentElement';
 import '../styles/pbn-tokens.css';
 
-const ORCHESTRATION_POST_CURL = `curl -X POST "https://pabandi.onrender.com/api/v1/payments" \\
+const ORCHESTRATION_POST_CURL = `curl -X POST "https://api.pabandi.com/api/v1/payments" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: idemp_${Date.now()}" \\
   -d '{
@@ -40,7 +40,7 @@ const ORCHESTRATION_POST_CURL = `curl -X POST "https://pabandi.onrender.com/api/
     "payee": { "wallet": "GsbwXfJraMomNxBcjYLcG3mxkBUiyWXAB32fGbSQQRre" }
   }'`;
 
-const CONNECTOR_RAAST_CURL = `curl -X POST "https://pabandi.onrender.com/api/v1/connectors/raast/payments" \\
+const CONNECTOR_RAAST_CURL = `curl -X POST "https://api.pabandi.com/api/v1/connectors/raast/payments" \\
   -H "Content-Type: application/json" \\
   -d '{
     "amount": 28000,
@@ -49,7 +49,7 @@ const CONNECTOR_RAAST_CURL = `curl -X POST "https://pabandi.onrender.com/api/v1/
     "payee": { "raastId": "03001234567" }
   }'`;
 
-const HTTP_402_AGENT_CURL = `curl -i -X GET "https://pabandi.onrender.com/api/v1/agent/premium-resource" \\
+const HTTP_402_AGENT_CURL = `curl -i -X GET "https://api.pabandi.com/api/v1/agent/premium-resource" \\
   -H "User-Agent: AutonomousAgent/1.0"`;
 
 const HTTP_402_RESPONSE_EXAMPLE = `HTTP/2 402 Payment Required
@@ -75,7 +75,7 @@ const MCP_CONFIG_JSON = `{
       "command": "node",
       "args": ["dist/mcp/pabandiMcpServer.js"],
       "env": {
-        "PABANDI_API_URL": "https://pabandi.onrender.com",
+        "PABANDI_API_URL": "https://api.pabandi.com",
         "PABANDI_API_KEY": "YOUR_PABANDI_API_KEY"
       }
     }
@@ -125,7 +125,7 @@ async function createPabandiEscrow({
   return { escrowPda: escrowPda.toBase58(), tx };
 }`;
 
-const PAYMENT_LINKS_POST_CURL = `curl -X POST "https://pabandi.onrender.com/api/v1/payment-links" \\
+const PAYMENT_LINKS_POST_CURL = `curl -X POST "https://api.pabandi.com/api/v1/payment-links" \\
   -H "Content-Type: application/json" \\
   -d '{
     "slug": "ali-roofing",
@@ -199,7 +199,7 @@ export default function DevelopersPage() {
     setOrchestratorLoading(true);
     setOrchestratorResponse(null);
     try {
-      const res = await fetch('https://pabandi.onrender.com/api/v1/payments', {
+      const res = await fetch('https://api.pabandi.com/api/v1/payments', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -703,7 +703,7 @@ export default function DevelopersPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono font-bold text-purple-300">POST /api/v1/connectors/solana/payments</span>
                   <button
-                    onClick={() => handleCopy('curl-solana-conn', `curl -X POST "https://pabandi.onrender.com/api/v1/connectors/solana/payments" -d '{"amount": 100, "currency": "USDC"}'`)}
+                    onClick={() => handleCopy('curl-solana-conn', `curl -X POST "https://api.pabandi.com/api/v1/connectors/solana/payments" -d '{"amount": 100, "currency": "USDC"}'`)}
                     className="p-1 text-[#8a9aa8] hover:text-[#4fd1c5]"
                   >
                     {copiedKey === 'curl-solana-conn' ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
@@ -713,7 +713,7 @@ export default function DevelopersPage() {
                   Generates canonical <code>solana:</code> URI specification with reference public keys and Anchor escrow hooks.
                 </p>
                 <pre className="p-3 rounded-xl bg-[#0a1118] border border-white/5 font-mono text-[11px] text-purple-300 overflow-x-auto">
-{`curl -X POST "https://pabandi.onrender.com/api/v1/connectors/solana/payments" \\
+{`curl -X POST "https://api.pabandi.com/api/v1/connectors/solana/payments" \\
   -H "Content-Type: application/json" \\
   -d '{"amount": 100, "currency": "USDC"}'`}
                 </pre>
