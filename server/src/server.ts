@@ -21,8 +21,10 @@ if (process.env.NODE_ENV === 'production') {
   // where it is used, so a missing value gives agent attestations a clear 503
   // while human auth, discovery and every unrelated route keep working. Killing
   // the whole API here turned one optional integration secret into a total outage.
-  if (!process.env.PTP_SIGNING_SECRET) {
-    logger.warn('PTP_SIGNING_SECRET not set — agent attestation signing/verification is disabled until configured');
+  if (!process.env.VC_SIGNING_PRIVATE_KEY && !process.env.PTP_SIGNING_SECRET) {
+    logger.warn(
+      'VC_SIGNING_PRIVATE_KEY not set and PTP_SIGNING_SECRET not set — agent attestation signing/verification is disabled until configured',
+    );
   }
   if (!process.env.ENCRYPTION_KEY) missing.push('ENCRYPTION_KEY');
   if (!process.env.TELEGRAM_BOT_SECRET && !process.env.TELEGRAM_WEBHOOK_SECRET) missing.push('TELEGRAM_BOT_SECRET');

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { logger } from '../utils/logger';
+import { signDetached, verifyDetached, vcPublicKeyPem, vcSigningConfigured } from '../trust/vcKeys';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -129,8 +130,28 @@ export function requirePtpSigningSecret(): string {
   return PTP_SIGNING_SECRET;
 }
 
-const PTP_SIGNING_KEY = PTP_SIGNING_SECRET || '';
-const PTP_PUBLIC_KEY_ID = 'ptp-pabandi-2024';
+/** Asymmetric key id. Verification needs only the published public key. */
+export const PTP_ES256_KEY_ID = 'ptp-pabandi-es256-1';
+/** Symmetric key id used by attestations issued before the ES256 migration. */
+export const PTP_LEGACY_KEY_ID = 'ptp-pabandi-2024';
+
+/**
+ * Whether PTP can sign at all. ES256 (the VC key) is preferred; the legacy
+ * HMAC secret is accepted only for verifying already-issued attestations and
+ * for local development without a keypair.
+ */
+export function ptpSigningConfigured(): boolean {
+  return vcSigningConfigured() || Boolean(PTP_SIGNING_SECRET);
+}
+
+/** Which key new attestations are signed with. Throws when neither is set. */
+function issuingPublicKeyId(): string {
+  if (vcSigningConfigured()) return PTP_ES256_KEY_ID;
+  if (PTP_SIGNING_SECRET) return PTP_LEGACY_KEY_ID;
+  throw new Error(
+    'PTP signing is not configured: set VC_SIGNING_PRIVATE_KEY (ES256) or the legacy PTP_SIGNING_SECRET',
+  );
+}
 
 // Core attestation shape (entity: individual/business)
 export interface PTPAttestation {
@@ -192,8 +213,10 @@ export interface PTPDiscoveryDocument {
   billing_endpoint: string;
   public_key_endpoint: string;
   public_key: string;
-  /** Whether attestation signing is currently configured (PTP_SIGNING_SECRET set). */
+  /** Whether attestation signing is currently configured (ES256 key or legacy HMAC secret). */
   signing_enabled: boolean;
+  /** Signature algorithms this issuer can produce or verify. */
+  supported_algorithms: string[];
   supported_risk_bands: string[];
   supported_entity_types: string[];
   documentation_url: string;
@@ -249,7 +272,7 @@ export class PTPEngine {
       nonce,
       issuer: 'pabandi.com',
       signature: '',
-      publicKeyId: PTP_PUBLIC_KEY_ID,
+      publicKeyId: issuingPublicKeyId(),
     };
 
     if (bandSpec.guaranteeMaxUSD > 0) {
@@ -277,8 +300,7 @@ export class PTPEngine {
     if (attestation.version !== PTP_VERSION) {
       return { valid: false, expired: false, signatureValid: false, attestation, verifiedAt: now, error: `Unsupported protocol version: ${attestation.version}` };
     }
-    const expectedSignature = this.signAttestation(attestation);
-    const signatureValid = attestation.signature === expectedSignature;
+    const signatureValid = this.verifyAttestationSignature(attestation);
     if (!signatureValid) {
       return { valid: false, expired: false, signatureValid: false, attestation, verifiedAt: now, error: 'Invalid signature — attestation may have been tampered with' };
     }
@@ -303,7 +325,7 @@ export class PTPEngine {
       publicKey = this.getPublicKeyPEM();
       signingEnabled = true;
     } catch {
-      publicKey = 'NOT_CONFIGURED — set PTP_SIGNING_SECRET to enable attestation signing';
+      publicKey = 'NOT_CONFIGURED — set VC_SIGNING_PRIVATE_KEY (ES256) to enable attestation signing';
       signingEnabled = false;
     }
     return {
@@ -318,6 +340,7 @@ export class PTPEngine {
       public_key_endpoint: `${baseUrl}/.well-known/ptp-key.pem`,
       public_key: publicKey,
       signing_enabled: signingEnabled,
+      supported_algorithms: [PTP_ES256_KEY_ID, `${PTP_LEGACY_KEY_ID} (legacy verify only)`],
       supported_risk_bands: ['A', 'B', 'C', 'D', 'E'],
       supported_entity_types: ['INDIVIDUAL', 'BUSINESS', 'AGENT'],
       documentation_url: 'https://docs.pabandi.com/ptp',
@@ -370,7 +393,7 @@ export class PTPEngine {
       expiresAt: now + PTP_ATTESTATION_TTL_MS,
       nonce,
       issuer: 'pabandi.com',
-      publicKeyId: PTP_PUBLIC_KEY_ID,
+      publicKeyId: issuingPublicKeyId(),
       signature: '',
     };
     if (bandSpec.guaranteeMaxUSD > 0) {
@@ -391,8 +414,7 @@ export class PTPEngine {
     if (!att || typeof att !== 'object') return { valid: false, expired: false, signatureValid: false, error: 'malformed attestation', grantedCapabilities: [] };
     if (now > att.expiresAt) return { valid: false, expired: true, signatureValid: false, error: 'Agent passport expired', grantedCapabilities: [] };
     if (att.version !== PTP_VERSION) return { valid: false, expired: false, signatureValid: false, error: `Unsupported protocol version: ${att.version}`, grantedCapabilities: [] };
-    const expected = this.signAgentAttestation(att);
-    if (att.signature !== expected) return { valid: false, expired: false, signatureValid: false, error: 'Invalid signature — agent passport tampered', grantedCapabilities: [] };
+    if (!this.verifyAgentAttestationSignature(att)) return { valid: false, expired: false, signatureValid: false, error: 'Invalid signature — agent passport tampered', grantedCapabilities: [] };
     if (att.subject?.type !== 'AGENT') return { valid: false, expired: false, signatureValid: true, error: 'Not an agent attestation', grantedCapabilities: [] };
     const granted = att.capabilities || [];
     if (requireCapability) {
@@ -421,8 +443,15 @@ export class PTPEngine {
     }
   }
 
-  private signAttestation(attestation: PTPAttestation): string {
-    const body = {
+  /**
+   * The exact bytes covered by a PTP signature.
+   *
+   * One function shared by signing and verifying: when these were two copies of
+   * the same object literal, a field added to one and not the other silently
+   * produced attestations that could not verify.
+   */
+  private attestationBody(attestation: PTPAttestation): Record<string, unknown> {
+    return {
       protocol: attestation.protocol,
       version: attestation.version,
       subject: attestation.subject,
@@ -440,11 +469,10 @@ export class PTPEngine {
       capabilities: (attestation as any).capabilities ?? null,
       ownerUserId: (attestation as any).ownerUserId ?? null,
     };
-    return crypto.createHmac('sha512', requirePtpSigningSecret()).update(JSON.stringify(body)).digest('hex');
   }
 
-  private signAgentAttestation(att: PTPAgentAttestation): string {
-    const body = {
+  private agentAttestationBody(att: PTPAgentAttestation): Record<string, unknown> {
+    return {
       protocol: att.protocol,
       version: att.version,
       subject: att.subject,
@@ -458,12 +486,59 @@ export class PTPEngine {
       issuer: att.issuer,
       publicKeyId: att.publicKeyId,
     };
-    return crypto.createHmac('sha512', requirePtpSigningSecret()).update(JSON.stringify(body)).digest('hex');
+  }
+
+  /**
+   * ES256 for new attestations; HMAC-SHA512 only for the legacy key id.
+   *
+   * The algorithm is chosen by `publicKeyId`, which is itself inside the signed
+   * body. That means an attacker cannot downgrade an ES256 attestation to the
+   * symmetric path without invalidating the payload they would have to re-sign.
+   */
+  private signBody(payload: string, publicKeyId: string): string {
+    if (publicKeyId === PTP_ES256_KEY_ID) return signDetached(payload);
+    return crypto.createHmac('sha512', requirePtpSigningSecret()).update(payload).digest('hex');
+  }
+
+  private verifyBody(payload: string, signature: string, publicKeyId: string): boolean {
+    if (publicKeyId === PTP_ES256_KEY_ID) return verifyDetached(payload, signature);
+    if (publicKeyId !== PTP_LEGACY_KEY_ID) return false;
+
+    const secret = process.env.PTP_SIGNING_SECRET;
+    if (!secret || typeof signature !== 'string') return false;
+    const expected = crypto.createHmac('sha512', secret).update(payload).digest('hex');
+    if (expected.length !== signature.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+  }
+
+  private signAttestation(attestation: PTPAttestation): string {
+    return this.signBody(JSON.stringify(this.attestationBody(attestation)), attestation.publicKeyId);
+  }
+
+  private verifyAttestationSignature(attestation: PTPAttestation): boolean {
+    return this.verifyBody(
+      JSON.stringify(this.attestationBody(attestation)),
+      attestation.signature,
+      attestation.publicKeyId,
+    );
+  }
+
+  private signAgentAttestation(att: PTPAgentAttestation): string {
+    return this.signBody(JSON.stringify(this.agentAttestationBody(att)), att.publicKeyId);
+  }
+
+  private verifyAgentAttestationSignature(att: PTPAgentAttestation): boolean {
+    return this.verifyBody(
+      JSON.stringify(this.agentAttestationBody(att)),
+      att.signature,
+      att.publicKeyId,
+    );
   }
 
   public getPublicKeyPEM(): string {
+    if (vcSigningConfigured()) return vcPublicKeyPem();
     const pubKeyHash = crypto.createHash('sha256').update(requirePtpSigningSecret()).digest('base64');
-    return `-----BEGIN PTP PUBLIC KEY-----\nVersion: PTP/1.0\nKeyID: ${PTP_PUBLIC_KEY_ID}\nKey: ${pubKeyHash}\n-----END PTP PUBLIC KEY-----`;
+    return `-----BEGIN PTP PUBLIC KEY-----\nVersion: PTP/1.0\nKeyID: ${PTP_LEGACY_KEY_ID}\nKey: ${pubKeyHash}\n-----END PTP PUBLIC KEY-----`;
   }
 }
 

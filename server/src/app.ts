@@ -366,7 +366,9 @@ app.get('/health', (_req, res) => {
         (process.env.TWILIO_PHONE_NUMBER || '').trim()
     );
     debugInfo.whopConfigured = Boolean((process.env.WHOP_API_KEY || '').trim());
-    debugInfo.ptpSigningConfigured = Boolean((process.env.PTP_SIGNING_SECRET || '').trim());
+    debugInfo.ptpSigningConfigured = Boolean(
+      (process.env.VC_SIGNING_PRIVATE_KEY || process.env.PTP_SIGNING_SECRET || '').trim(),
+    );
     debugInfo.security = {
       aiGuardActive: true,
       aiProvidersConfigured: Boolean(
@@ -549,6 +551,34 @@ app.get('/.well-known/jwks.json', (_req, res) => {
     res.json(getJwks());
   } catch {
     res.json({ keys: [] });
+  }
+});
+
+// PTP discovery at the canonical path. The engine route lives under
+// /api/v1/agent-passport/discovery, but the protocol and README both advertise
+// /.well-known/ptp.json, and a discovery document you cannot fetch is not one.
+app.get('/.well-known/ptp.json', (_req, res) => {
+  try {
+    const { ptpEngine } = require('./protocol/ptp.spec');
+    const baseUrl = process.env.PUBLIC_API_URL || process.env.API_URL || 'https://api.pabandi.com';
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(ptpEngine.getDiscoveryDocument(baseUrl));
+  } catch (e: any) {
+    res.status(503).json({ error: e.message });
+  }
+});
+
+// PTP public key. Advertised by /.well-known/ptp.json since v1, but the route
+// did not exist, so no third party could actually verify an attestation.
+app.get('/.well-known/ptp-key.pem', (_req, res) => {
+  try {
+    const { ptpEngine } = require('./protocol/ptp.spec');
+    res.setHeader('Content-Type', 'application/x-pem-file');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(ptpEngine.getPublicKeyPEM());
+  } catch (e: any) {
+    res.status(503).json({ error: e.message });
   }
 });
 
