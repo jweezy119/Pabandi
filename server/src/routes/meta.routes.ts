@@ -12,8 +12,10 @@ const scope = (id: string) => ({ OR: [{ businessId: id }, { serviceBusinessId: i
 async function findObject(businessId: string, name: string) {
   const object = await prisma.crmObjectDefinition.findFirst({
     where: {
-      ...scope(businessId),
-      OR: [{ name }, { pluralName: name }, { id: name }],
+      AND: [
+        scope(businessId),
+        { OR: [{ name }, { pluralName: name }, { id: name }] },
+      ],
     },
     include: { fields: { orderBy: { position: 'asc' } } },
   });

@@ -114,16 +114,45 @@ export class OfframpService {
     const intent = await prisma.offrampIntent.findUnique({ where: { id: intentId } });
     if (!intent) throw new CustomError('Intent not found', 404);
 
-    if (intent.status !== 'PENDING_ESCROW_LOCK' && intent.status !== 'PENDING_LP') {
+    if (intent.status !== 'PENDING_ESCROW_LOCK') {
       throw new CustomError(`Cannot confirm lock for intent in status ${intent.status}`, 400);
     }
 
-    const updated = await prisma.offrampIntent.update({
-      where: { id: intentId },
-      data: {
-        lockedTxHash: lockedTxHash.trim(),
-        status: 'PENDING_LP',
-      },
+    const expectedMint =
+      process.env.SOLANA_USDC_MINT ||
+      ((process.env.SOLANA_CLUSTER || 'devnet').toLowerCase().includes('mainnet')
+        ? 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+        : '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU');
+    const expectedRecipient =
+      process.env.SOLANA_ESCROW_VAULT || process.env.PLATFORM_WALLET_ADDRESS;
+    if (!expectedRecipient) {
+      throw new CustomError('Escrow vault wallet is not configured', 500);
+    }
+
+    const minRawAmount = BigInt(Math.round(Number(intent.amountUsdc) * 1_000_000));
+    const { verifySolanaTokenTransfer } = await import('../routes/solanaUsdc.routes');
+    const check = await verifySolanaTokenTransfer({
+      txSignature: lockedTxHash.trim(),
+      expectedRecipient,
+      expectedMint,
+      minRawAmount,
+    });
+    if (!check.verified) {
+      throw new CustomError(`On-chain escrow lock verification failed: ${check.reason}`, 400);
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const resUpdate = await tx.offrampIntent.updateMany({
+        where: { id: intentId, status: 'PENDING_ESCROW_LOCK' },
+        data: {
+          lockedTxHash: lockedTxHash.trim(),
+          status: 'PENDING_LP',
+        },
+      });
+      if (resUpdate.count === 0) {
+        throw new CustomError('Intent escrow lock was already confirmed concurrently', 409);
+      }
+      return tx.offrampIntent.findUniqueOrThrow({ where: { id: intentId } });
     });
 
     logger.info(`[Offramp] Escrow lock confirmed on Solana for intent ${intentId}. Tx: ${lockedTxHash}`);

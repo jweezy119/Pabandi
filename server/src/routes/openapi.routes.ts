@@ -14,7 +14,7 @@ const spec = {
     version: '1.0.0',
     description: 'CRM, bookings, escrow, trust and payouts for AI agents and businesses.',
   },
-  servers: [{ url: 'https://pabandi.onrender.com/api/v1' }],
+  servers: [{ url: 'https://api.pabandi.com/api/v1' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },

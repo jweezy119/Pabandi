@@ -25,6 +25,11 @@ export const createCheckoutSession = async (req: Request, res: Response) => {
       return fail(res, 'Business not found', 404);
     }
 
+    const authUser = (req as any).user;
+    if (!authUser?.id || (business.ownerId !== authUser.id && authUser.role !== 'ADMIN')) {
+      return fail(res, 'Not authorized to create checkout sessions for this business', 403);
+    }
+
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24);
 
@@ -119,39 +124,22 @@ export const getCheckoutSession = async (req: Request, res: Response) => {
 };
 
 export const completeCheckoutSession = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-
-    const session = await prisma.checkoutSession.findUnique({
-      where: { id }
-    });
-
-    if (!session) {
-      return fail(res, 'Checkout session not found', 404);
-    }
-
-    if (session.status !== 'PENDING') {
-      return fail(res, `Session is already ${session.status}`, 400);
-    }
-
-    const updatedSession = await prisma.checkoutSession.update({
-      where: { id },
-      data: { status: 'PAID' }
-    });
-
-    const redirectUrl = new URL(updatedSession.successUrl);
-    redirectUrl.searchParams.append('session_id', updatedSession.id);
-    redirectUrl.searchParams.append('status', 'success');
-
-    return ok(res, { redirectUrl: redirectUrl.toString() });
-  } catch (error) {
-    logger.error('Error completing checkout session:', error);
-    return fail(res, 'Failed to complete checkout session', 500);
-  }
+  // Security: Checkout sessions MUST NOT be marked PAID by unauthenticated client calls.
+  // Settlement occurs exclusively via verified payment webhooks (Stripe, Square, Safepay, PayLio, or on-chain verification).
+  return fail(
+    res,
+    'Direct client checkout completion is disabled. Payment must settle via verified webhook or on-chain confirmation.',
+    403
+  );
 };
 
 export const createEmbedCheckoutSession = async (req: Request, res: Response) => {
   try {
+    const authUser = (req as any).user;
+    if (!authUser?.id) {
+      return fail(res, 'Authentication required', 401);
+    }
+
     const { businessId, amount, currency, successUrl, cancelUrl, escrowTerms, metadata, source } = req.body;
 
     if (!businessId || !amount || !successUrl || !cancelUrl) {
@@ -161,6 +149,10 @@ export const createEmbedCheckoutSession = async (req: Request, res: Response) =>
     const business = await prisma.business.findUnique({ where: { id: businessId } });
     if (!business) {
       return fail(res, 'Business not found', 404);
+    }
+
+    if (business.ownerId !== authUser.id && authUser.role !== 'ADMIN') {
+      return fail(res, 'Not authorized to create checkout sessions for this business', 403);
     }
 
     const expiresAt = new Date();
@@ -226,11 +218,14 @@ export const createPartnerEmbedCheckoutSession = async (req: any, res: Response)
     if (!partnerBusinessId || !businessId) {
       return fail(res, 'Missing businessId or partner API key business context', 400);
     }
+    if (businessId !== partnerBusinessId && !apiClient?.scopes?.includes('*')) {
+      return fail(res, 'API key is not authorized to create checkout sessions for another business', 403);
+    }
     if (!amount || !successUrl || !cancelUrl) {
       return fail(res, 'Missing required fields for embed checkout session', 400);
     }
 
-    const targetBusinessId = businessId || partnerBusinessId as string;
+    const targetBusinessId = partnerBusinessId as string;
     const business = await prisma.business.findUnique({ where: { id: targetBusinessId } });
     if (!business) {
       return fail(res, 'Business not found', 404);
@@ -678,18 +673,15 @@ export const paylioCallback = async (req: Request, res: Response) => {
       return res.status(400).send('Invalid PayLio session');
     }
 
+    // Security: NEVER trust unauthenticated query params (?status=paid) to mark a session PAID.
+    // Only redirect based on the server-verified session.status (updated via signed PayLio IPN/webhook).
     let finalStatus = session.status;
-    if (status === 'paid') {
-      finalStatus = 'PAID';
-    } else if (['canceled', 'failed'].includes(status)) {
+    if (['canceled', 'failed'].includes(status) && session.status === 'PENDING') {
       finalStatus = 'CANCELLED';
-    }
-
-    if (finalStatus !== session.status) {
-      await prisma.checkoutSession.update({
-        where: { id: session.id },
+      await prisma.checkoutSession.updateMany({
+        where: { id: session.id, status: 'PENDING' },
         data: {
-          status: finalStatus as any,
+          status: 'CANCELLED',
           metadata: {
             ...metadata,
             lastCallbackStatus: status,
@@ -697,8 +689,7 @@ export const paylioCallback = async (req: Request, res: Response) => {
           },
         },
       });
-
-      logger.info(`[PayLio] callback for ${id}: ${status} -> ${finalStatus}`);
+      logger.info(`[PayLio] callback for ${id}: ${status} -> CANCELLED`);
     }
 
     const FRONTEND = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'https://pabandi.com';

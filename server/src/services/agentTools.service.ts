@@ -14,6 +14,14 @@ import { payoutService } from './payout.service';
 import { issuePaidProof } from './paidProof.service';
 import { reserveAgentSpend, releaseAgentSpend } from './agentKeys.service';
 import { logAgentAction } from './agentAudit.service';
+import {
+  assertReleasableStatus,
+  normalizeReleaseEvidence,
+  resolveAgentDeposit,
+  validateAgentPayoutAmount,
+  validateBookingWindow,
+  validateCheckinEvidence,
+} from './agentBookingPolicy';
 
 export interface AgentToolUser {
   id: string;
@@ -116,40 +124,62 @@ export async function createBookingForAgent(
     slotEnd: string;
     serviceType: string;
     numberOfGuests?: number;
+    /** Deprecated and ignored. The deposit is derived server-side; see below. */
     depositAmount?: number;
   }
 ) {
   if (!input.businessId || !input.slotStart || !input.slotEnd || !input.serviceType) {
     throw new Error('businessId, slotStart, slotEnd, serviceType are required');
   }
+  const serviceType = String(input.serviceType).trim().slice(0, 200);
+  if (!serviceType) throw new Error('serviceType is required');
 
-  const depositAmount = input.depositAmount ?? 0;
+  const { slotStart, slotEnd } = validateBookingWindow(input.slotStart, input.slotEnd);
 
-  const business = await prisma.business.findUnique({ where: { id: input.businessId }, select: { id: true, ownerId: true } });
+  const business = await prisma.business.findUnique({
+    where: { id: input.businessId },
+    select: { id: true, ownerId: true, depositAmount: true },
+  });
   if (!business) throw new Error('Business not found');
 
+  // Overlaps matter, not just identical start times: an agent can otherwise
+  // reserve the same slot twice with a one-minute offset and block the merchant.
   const existing = await prisma.booking.findFirst({
     where: {
-      businessId: input.businessId,
-      slotStart: new Date(input.slotStart),
+      businessId: business.id,
       status: { in: ['pending', 'confirmed'] },
+      AND: [{ slotStart: { lt: slotEnd } }, { slotEnd: { gt: slotStart } }],
     },
+    select: { id: true },
   });
   if (existing) throw new Error('Slot already booked');
+
+  const client = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { trustScore: true },
+  });
+  // The caller's depositAmount is deliberately never consulted. It used to let
+  // an agent choose its own escrow amount (or skip it entirely) regardless of
+  // the merchant's deposit policy and the client's trust band.
+  const depositAmount = resolveAgentDeposit({
+    trustScore: client?.trustScore,
+    businessDepositAmount: business.depositAmount,
+  });
 
   const spendReserved = depositAmount > 0 ? await reserveAgentSpend(user, depositAmount) : false;
   let booking;
   try {
     booking = await prisma.booking.create({
       data: {
-        businessId: input.businessId,
+        businessId: business.id,
         clientId: user.id,
-        slotStart: new Date(input.slotStart),
-        slotEnd: new Date(input.slotEnd),
-        serviceType: input.serviceType,
-        depositAmount: input.depositAmount ?? 0,
+        slotStart,
+        slotEnd,
+        serviceType,
+        depositAmount,
         depositPaid: false,
-        status: 'pending',
+        depositStatus: depositAmount > 0 ? 'pending' : 'waived',
+        status: depositAmount > 0 ? 'pending' : 'confirmed',
       },
     });
   } catch (err) {
@@ -164,7 +194,7 @@ export async function createBookingForAgent(
     action: 'booking.create',
     resourceType: 'booking',
     resourceId: booking.id,
-    amountUsd: input.depositAmount ?? 0,
+    amountUsd: depositAmount,
     currency: 'USD',
     status: 'success',
   });
@@ -173,9 +203,9 @@ export async function createBookingForAgent(
   try {
     risk = await assessBookingRisk({
       bookingId: booking.id,
-      businessId: input.businessId,
+      businessId: business.id,
       slotStart: booking.slotStart,
-      serviceType: input.serviceType,
+      serviceType,
     });
   } catch (error: any) {
     logger.error('[AgentTools] risk assessment failed:', error?.message || error);
@@ -185,10 +215,10 @@ export async function createBookingForAgent(
     try {
       await ensureBookingEscrow({
         bookingId: booking.id,
-        businessId: input.businessId,
+        businessId: business.id,
         sellerPartyId: business.ownerId,
         buyerPartyId: user.id,
-        amount: input.depositAmount ?? 0,
+        amount: depositAmount,
         currency: 'USD',
         slotStart: booking.slotStart,
         slotEnd: booking.slotEnd,
@@ -201,7 +231,32 @@ export async function createBookingForAgent(
   return { ...booking, risk };
 }
 
-export async function getBookingForAgent(bookingId: string) {
+/**
+ * A booking id is an identifier, not an authorization. Both the REST and MCP
+ * surfaces call this with the resolved agent user, so a scoped key can no longer
+ * walk other tenants' bookings by guessing ids.
+ */
+export async function assertBookingAccess(user: AgentToolUser, bookingId: string) {
+  if (!user) throw new Error('Authentication required');
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: {
+      id: true,
+      clientId: true,
+      business: { select: { ownerId: true } },
+    },
+  });
+  if (!booking) throw new Error('Booking not found');
+  const allowed =
+    booking.clientId === user.id ||
+    booking.business?.ownerId === user.id ||
+    user.role === 'ADMIN';
+  if (!allowed) throw new Error('Not authorized to access this booking');
+  return booking;
+}
+
+export async function getBookingForAgent(bookingId: string, user?: AgentToolUser) {
+  await assertBookingAccess(user as AgentToolUser, bookingId);
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: { business: true },
@@ -214,22 +269,25 @@ export async function getBookingForAgent(bookingId: string) {
 export async function markBookingCheckin(
   user: AgentToolUser,
   bookingId: string,
-  input: { locationVerified: boolean; distanceMeters?: number | null; overrideReason?: string | null }
+  input: { locationVerified?: unknown; distanceMeters?: unknown; overrideReason?: unknown }
 ) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
     include: { business: true },
   });
   if (!booking) throw new Error('Booking not found');
-  if (booking.clientId !== user.id && booking.business?.ownerId !== user.id && user.role !== 'ADMIN') {
-    throw new Error('Not authorized to check in this booking');
+  // The client must not be able to check themselves in: that would let a party
+  // with a financial interest assert the very fact that releases the deposit.
+  if (booking.business?.ownerId !== user.id && user.role !== 'ADMIN') {
+    throw new Error('Only the business owner or an admin can check in this booking');
   }
 
+  const evidence = validateCheckinEvidence(input);
   const ok = await releaseOnAttendance({
     bookingId,
-    locationVerified: Boolean(input.locationVerified),
-    distanceMeters: input.distanceMeters ?? null,
-    overrideReason: input.overrideReason ?? null,
+    locationVerified: evidence.locationVerified,
+    distanceMeters: evidence.distanceMeters,
+    overrideReason: evidence.overrideReason,
   });
 
   await logAgentAction({
@@ -258,18 +316,17 @@ export async function releaseBookingEscrow(
   if (!isOwner && user.role !== 'ADMIN') throw new Error('Only the business owner or an admin can release escrow');
 
   const escrowBefore = await getBookingEscrow(bookingId);
+  // An agent must not release an escrow that was never funded, nor settle a
+  // dispute it has no authority to decide. Only a completed, verified check-in
+  // unlocks a release; disputes need a human reviewer.
+  assertReleasableStatus(escrowBefore?.status);
+  const evidence = normalizeReleaseEvidence(input, escrowBefore);
   const releaseAmount = escrowBefore?.amount ?? booking.depositAmount ?? 0;
   const spendReserved = releaseAmount > 0 ? await reserveAgentSpend(user, releaseAmount) : false;
 
   let ok: boolean;
   try {
-    ok = await advanceBookingEscrow(bookingId, 'released', {
-      source: 'agent-release',
-      reason: input.reason || 'Released by agent after verified completion',
-      rail: input.rail,
-      txHash: input.txHash,
-      receiptRef: input.receiptRef,
-    });
+    ok = await advanceBookingEscrow(bookingId, 'released', evidence);
   } catch (err) {
     if (spendReserved) await releaseAgentSpend(user, releaseAmount);
     throw err;
@@ -289,7 +346,7 @@ export async function releaseBookingEscrow(
     amountUsd: releaseAmount,
     currency: 'USD',
     status: ok ? 'success' : 'failed',
-    metadata: { rail: input.rail, txHash: input.txHash, receiptRef: input.receiptRef },
+    metadata: { rail: evidence.rail, txHash: evidence.txHash, receiptRef: evidence.receiptRef },
   });
 
   const escrow = await getBookingEscrow(bookingId);
@@ -301,9 +358,9 @@ export async function releaseBookingEscrow(
     workerId,
     amount,
     currency,
-    rail: input.rail,
-    txHash: input.txHash,
-    receiptRef: input.receiptRef,
+    rail: evidence.rail,
+    txHash: evidence.txHash,
+    receiptRef: evidence.receiptRef,
   });
 
   return { bookingId, released: ok, proof };
@@ -315,7 +372,20 @@ export async function refundBookingForAgent(user: AgentToolUser, bookingId: stri
   if (booking.clientId !== user.id && booking.business?.ownerId !== user.id && user.role !== 'ADMIN') {
     throw new Error('Not authorized to refund this booking');
   }
-  const ok = await refundBookingDeposit(bookingId, reason || 'Refunded by agent');
+  const refundAmount = Number(booking.depositAmount ?? 0);
+  const spendReserved = refundAmount > 0 ? await reserveAgentSpend(user, refundAmount) : false;
+  let ok = false;
+  try {
+    ok = await refundBookingDeposit(bookingId, reason || 'Refunded by agent');
+    if (!ok && spendReserved) {
+      await releaseAgentSpend(user, refundAmount);
+    }
+  } catch (err) {
+    if (spendReserved) {
+      await releaseAgentSpend(user, refundAmount);
+    }
+    throw err;
+  }
 
   await logAgentAction({
     agentKeyId: user.agentKeyId!,
@@ -376,7 +446,7 @@ export async function requestPayoutForAgent(
   user: AgentToolUser,
   input: { amountUsdc: number; method?: 'BANK' | 'CONNECT' | 'LOCAL' | 'CASHAPP'; destinationRef?: string }
 ) {
-  const amount = Number(input.amountUsdc);
+  const amount = validateAgentPayoutAmount(input.amountUsdc);
   const spendReserved = amount > 0 ? await reserveAgentSpend(user, amount) : false;
   let payout;
   try {

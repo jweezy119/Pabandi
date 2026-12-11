@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { authenticate, authorize } from '../middleware/auth.middleware';
 import {
   createIntent,
@@ -39,7 +40,7 @@ function lpAuthMiddleware(req: Request, res: Response, next: NextFunction) {
   // Constant-time comparison to avoid timing attacks on the API key
   const expectedBuf = Buffer.from(expected);
   const providedBuf = Buffer.from(apiKey);
-  if (expectedBuf.length !== providedBuf.length || !expectedBuf.equals(providedBuf)) {
+  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
     return res.status(401).json({ success: false, error: 'Unauthorized LP' });
   }
   next();
@@ -59,10 +60,10 @@ router.post('/settlement/receipt', authenticate, authorize('BUSINESS_OWNER', 'AD
 router.post('/quote', authenticate, getOfframpQuote);
 
 // Operator Dashboard (LP View) Routes
-router.get('/operator/intents', authenticate, getOperatorIntents);
-router.post('/operator/:intentId/mark-sent', authenticate, operatorMarkSent);
-router.post('/operator/:intentId/upload-receipt', authenticate, operatorUploadReceipt);
-router.post('/operator/clean-test-intents', authenticate, cleanTestIntents);
+router.get('/operator/intents', authenticate, authorize('OPERATOR', 'ADMIN'), getOperatorIntents);
+router.post('/operator/:intentId/mark-sent', authenticate, authorize('OPERATOR', 'ADMIN'), operatorMarkSent);
+router.post('/operator/:intentId/upload-receipt', authenticate, authorize('OPERATOR', 'ADMIN'), operatorUploadReceipt);
+router.post('/operator/clean-test-intents', authenticate, authorize('OPERATOR', 'ADMIN'), cleanTestIntents);
 
 // LP Facing Routes — rate-limited at the IP level before LP key check
 router.get('/lp/stream', lpAuthRateLimiter, lpAuthMiddleware, streamLpIntents);

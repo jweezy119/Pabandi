@@ -98,7 +98,7 @@ export async function verifyUSDCpayment({
         method: 'getTransaction',
         params: [
           txSig,
-          { encoding: 'jsonParsed', commitment: 'confirmed' },
+          { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 1 },
         ],
       }),
     });
@@ -117,25 +117,29 @@ export async function verifyUSDCpayment({
     if (!tx) {
       return { verified: false, error: 'Transaction not found or not confirmed' };
     }
+    if (tx.meta?.err) {
+      return { verified: false, error: `Transaction failed on-chain: ${JSON.stringify(tx.meta.err)}` };
+    }
 
+    const preBalances = tx.meta?.preTokenBalances || [];
     const postBalances = tx.meta?.postTokenBalances || [];
     const platformWallet = PLATFORM_WALLET;
-    
-    const usdcTransfer = postBalances.find((b: any) => 
-      b.mint === USDC_MINT && 
-      b.owner === platformWallet
-    );
 
-    if (usdcTransfer) {
-      const amount = usdcTransfer.uiTokenAmount?.uiAmount || 0;
-      return { 
-        verified: true, 
-        amount,
+    const sumWalletUsdc = (balances: any[]) =>
+      balances
+        .filter((b: any) => b.mint === USDC_MINT && b.owner === platformWallet)
+        .reduce((acc: bigint, b: any) => acc + BigInt(b.uiTokenAmount?.amount || '0'), 0n);
+
+    const deltaRaw = sumWalletUsdc(postBalances) - sumWalletUsdc(preBalances);
+    if (deltaRaw > 0n) {
+      return {
+        verified: true,
+        amount: Number(deltaRaw) / 1_000_000,
         destination: platformWallet,
       };
     }
 
-    return { verified: false, error: 'No USDC transfer to platform wallet found in transaction' };
+    return { verified: false, error: 'No positive USDC balance delta to platform wallet found in transaction' };
   } catch (err: any) {
     logger.error(`[PaymentService] verifyUSDCpayment error: ${err.message}`);
     return { verified: false, error: err.message };

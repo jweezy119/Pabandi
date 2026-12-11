@@ -102,7 +102,8 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
         req.body = JSON.parse(rawBody);
       } catch {}
     } else {
-      rawBody = JSON.stringify(req.body ?? {});
+      logger.warn(`[SquareWebhook] Missing raw request body for ${webhookUrl}; rejecting.`);
+      return res.status(400).json({ error: 'Raw request body required for webhook signature verification' });
     }
 
     const isValid = await squareService.verifyWebhook(rawBody, signature, webhookUrl);
@@ -155,7 +156,14 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
           });
 
           if (invoice && invoice.status.toLowerCase() !== 'paid') {
-            const grossUsd = result.amountCents != null ? result.amountCents / 100 : Number(invoice.subtotal) || 150;
+            const expectedCents = Math.round(Number(invoice.subtotal) * 100);
+            if (result.amountCents == null || result.amountCents !== expectedCents) {
+              logger.error(
+                `[SquareWebhook] Invoice ${invoice.id} amount mismatch: got ${result.amountCents} cents, expected ${expectedCents} cents. Ignoring.`
+              );
+              return res.json({ received: true, ignored: 'amount_mismatch' });
+            }
+            const grossUsd = result.amountCents / 100;
             const platformFeeUsd = +(grossUsd * 0.03).toFixed(2);
             const netUsdc = +(grossUsd - platformFeeUsd).toFixed(2);
             const guaranteedRate = Number(process.env.PLATFORM_FX_RATE_USD_PKR) || 280.00;
@@ -181,14 +189,17 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
               dispatchedAt: new Date().toISOString(),
             };
 
-            await prisma.invoice.update({
-              where: { id: invoice.id },
+            const claimed = await prisma.invoice.updateMany({
+              where: { id: invoice.id, status: { notIn: ['PAID', 'paid'] } },
               data: {
                 status: 'PAID',
                 paidAt: new Date(),
                 notes: JSON.stringify(updatedMetadata),
               },
             });
+            if (claimed.count === 0) {
+              return res.json({ received: true, duplicate: true });
+            }
 
             // Look up payee / business destination
             let destinationAccount: string | null = null;
@@ -485,7 +496,28 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
       return res.status(400).json({ success: false, error: 'Payment source token (sourceId) is required' });
     }
 
-    const amountCents = Math.round((Number(amount) || 0) * 100);
+    const ours = parseInvoiceNote(note || referenceId);
+    let amountCents = Math.round((Number(amount) || 0) * 100);
+    if (ours?.invoiceId) {
+      const targetInvoice = await prisma.invoice.findUnique({
+        where: { id: ours.invoiceId },
+        select: { id: true, subtotal: true, status: true },
+      });
+      if (!targetInvoice) {
+        return res.status(404).json({ success: false, error: 'Referenced invoice not found' });
+      }
+      if (targetInvoice.status.toLowerCase() === 'paid') {
+        return res.status(409).json({ success: false, error: 'Invoice is already paid' });
+      }
+      const expectedCents = Math.round(Number(targetInvoice.subtotal) * 100);
+      if (amountCents !== expectedCents) {
+        return res.status(400).json({
+          success: false,
+          error: `Payment amount (${amountCents} cents) does not match invoice subtotal (${expectedCents} cents)`,
+        });
+      }
+      amountCents = expectedCents;
+    }
     if (amountCents <= 0) {
       return res.status(400).json({ success: false, error: 'Invalid payment amount' });
     }
@@ -500,7 +532,6 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
     });
 
     // Check if this payment settled a cross-border invoice
-    const ours = parseInvoiceNote(note || referenceId);
     if (ours?.invoiceId) {
       try {
         const invoice = await prisma.invoice.findUnique({
