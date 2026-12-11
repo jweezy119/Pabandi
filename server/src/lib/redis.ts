@@ -1,4 +1,5 @@
 import Redis, { type RedisOptions } from 'ioredis';
+import { Redis as UpstashRedis } from '@upstash/redis';
 import { logger } from '../utils/logger';
 
 /**
@@ -24,6 +25,17 @@ import { logger } from '../utils/logger';
  */
 
 const REDIS_URL = process.env.REDIS_URL ?? '';
+
+/**
+ * Upstash REST credentials.
+ *
+ * Separate from REDIS_URL on purpose: the REST API is HTTP, so it works from
+ * serverless/edge runtimes that cannot hold a TCP connection, but it cannot
+ * back BullMQ, which needs a real connection. Both clients can point at the
+ * same database; they are different transports, not different stores.
+ */
+const UPSTASH_REDIS_REST_URL = process.env.UPSTASH_REDIS_REST_URL ?? '';
+const UPSTASH_REDIS_REST_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? '';
 
 /** ioredis default is 10s; these are short so a dead Redis cannot stall a request. */
 const BASE_OPTIONS: RedisOptions = {
@@ -125,6 +137,34 @@ export function isRedisAvailable(): boolean {
 
 export function isRedisConfigured(): boolean {
   return REDIS_URL !== '';
+}
+
+let upstashClient: UpstashRedis | null = null;
+
+/**
+ * Upstash REST client, created on first use.
+ *
+ * Returns null when the REST credentials are absent, matching the contract of
+ * `getRedis()`: Redis is optional everywhere in this codebase, and callers must
+ * handle its absence rather than crash. The token is validated lazily by the
+ * first request instead of at import time, so a missing/misconfigured Upstash
+ * account cannot take down a process that never uses it.
+ */
+export function getUpstashRedis(): UpstashRedis | null {
+  if (!UPSTASH_REDIS_REST_URL || !UPSTASH_REDIS_REST_TOKEN) {
+    return null;
+  }
+  if (!upstashClient) {
+    upstashClient = new UpstashRedis({
+      url: UPSTASH_REDIS_REST_URL,
+      token: UPSTASH_REDIS_REST_TOKEN,
+    });
+  }
+  return upstashClient;
+}
+
+export function isUpstashConfigured(): boolean {
+  return UPSTASH_REDIS_REST_URL !== '' && UPSTASH_REDIS_REST_TOKEN !== '';
 }
 
 /**
