@@ -76,7 +76,12 @@ describe('agent and webhook replay hardening', () => {
     const keys = src('services/agentKeys.service.ts');
     expect(keys).toMatch(/randomBytes\(32\)\.toString\('hex'\)/);
     const hmac = src('middleware/agentHmac.middleware.ts');
-    expect(hmac).toMatch(/key\.hmacSecret \|\| key\.keyHash/);
+    // The dedicated secret is REQUIRED. Falling back to keyHash would make the
+    // HMAC key something the API key record already exposes, and would let a
+    // stolen hash sign requests. Keys without hmacSecret must be rotated.
+    expect(hmac).toMatch(/key\.hmacSecret/);
+    expect(hmac).not.toMatch(/hmacSecret \|\| key\.keyHash/);
+    expect(hmac).toMatch(/if \(!key\.hmacSecret\)/);
     expect(hmac).toMatch(/markSeen/);
   });
 
