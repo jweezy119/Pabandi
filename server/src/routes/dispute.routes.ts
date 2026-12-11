@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { authenticate } from '../middleware/auth.middleware';
 import { disputeService } from '../services/dispute.service';
+import { canArbitrate, sulhaService } from '../services/sulha.service';
 import { prisma } from '../utils/database';
 
 const router = Router();
@@ -59,7 +60,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const dispute = await prisma.dispute.findUnique({
       where: { id: req.params.id },
-      include: { reporter: true, user: true },
+      include: { reporter: true, user: true, sulhaVotes: { orderBy: { createdAt: 'asc' } } },
     });
     if (!dispute) return res.status(404).json({ error: 'Dispute not found' });
     return res.json({ dispute });
@@ -70,37 +71,74 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 router.post('/:id/vote', authenticate, async (req: any, res: Response) => {
   try {
-    const disputeId = req.params.id;
-    const jurorId = req.user.id;
-    const { voteForId, reason } = req.body;
-
+    const { voteForId, businessBps, reason } = req.body;
     if (!voteForId) {
       return res.status(400).json({ error: 'Must specify voteForId' });
     }
 
-    const vote = await disputeService.castVote(disputeId, jurorId, voteForId, reason);
+    const vote = await sulhaService.castVote({
+      disputeId: req.params.id,
+      arbiter: { id: req.user.id, role: req.user.role },
+      voteForId,
+      businessBps,
+      reason,
+    });
     return res.status(200).json({ success: true, vote });
   } catch (error: any) {
-    return res.status(400).json({ error: error.message });
+    return res.status(error.status || 400).json({ error: error.message });
   }
 });
 
 router.post('/:id/evidence', authenticate, async (req: any, res: Response) => {
   try {
-    const dispute = await prisma.dispute.findUnique({ where: { id: req.params.id } });
-    if (!dispute) return res.status(404).json({ error: 'Dispute not found' });
     const evidenceUrls = req.body.evidenceUrls || (req.body.evidence ? [req.body.evidence] : []);
-    const updated = await prisma.dispute.update({
-      where: { id: req.params.id },
-      data: {
-        evidenceUrls: {
-          push: evidenceUrls,
-        },
-      },
-    });
-    return res.status(201).json({ success: true, dispute: updated });
+    const dispute = await sulhaService.addEvidence(
+      req.params.id,
+      { id: req.user.id, role: req.user.role },
+      evidenceUrls,
+    );
+    return res.status(201).json({ success: true, dispute });
   } catch (error: any) {
-    return res.status(400).json({ error: error.message });
+    return res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
+router.post('/:id/recommendation', authenticate, async (req: any, res: Response) => {
+  try {
+    if (!canArbitrate({ id: req.user.id, role: req.user.role })) {
+      return res.status(403).json({ error: 'Only an arbiter may request a recommendation' });
+    }
+    const dispute = await sulhaService.requestRecommendation(req.params.id);
+    return res.json({ success: true, dispute });
+  } catch (error: any) {
+    return res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
+router.post('/:id/resolve', authenticate, async (req: any, res: Response) => {
+  try {
+    const dispute = await sulhaService.resolveCase({
+      disputeId: req.params.id,
+      resolver: { id: req.user.id, role: req.user.role },
+      businessBps: req.body.businessBps,
+      reason: req.body.reason,
+    });
+    return res.json({ success: true, dispute });
+  } catch (error: any) {
+    return res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
+router.post('/:id/appeal', authenticate, async (req: any, res: Response) => {
+  try {
+    const appeal = await sulhaService.appealCase({
+      disputeId: req.params.id,
+      filedById: req.user.id,
+      reason: String(req.body.reason || ''),
+    });
+    return res.status(201).json({ success: true, dispute: appeal });
+  } catch (error: any) {
+    return res.status(error.status || 400).json({ error: error.message });
   }
 });
 
