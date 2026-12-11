@@ -21,6 +21,9 @@ pub const V2_MAX_MILESTONES: u8 = 8;
 /// goes to the business. Below this, the challenge is upheld and the bond is
 /// returned to the customer.
 pub const CHALLENGE_UPHELD_BPS: u16 = 5_000;
+/// Split applied when a challenge times out: neutral, and fixed, so a caller
+/// settling a stalled case cannot award themselves more.
+pub const CHALLENGE_TIMEOUT_BPS: u16 = 5_000;
 
 /// Platform fee with the same rounding as `calculate_drpe_terms`: round up, so a
 /// dust-sized fee can never round to zero and make settlement free.
@@ -561,6 +564,7 @@ pub mod pabandi_escrow {
         platform_fee_bps: u16,
         release_mode: ReleaseMode,
         challenge_window: i64,
+        arbitration_window: i64,
         deadline: i64,
         nonce: u64,
     ) -> Result<()> {
@@ -568,6 +572,7 @@ pub mod pabandi_escrow {
         require!(total_amount > 0, ErrorCode::InvalidAmount);
         require!(u128::from(platform_fee_bps) <= BPS_DENOMINATOR, ErrorCode::InvalidSplit);
         require!(challenge_window >= 0, ErrorCode::InvalidChallengeWindow);
+        require!(arbitration_window >= 0, ErrorCode::InvalidChallengeWindow);
 
         let clock = Clock::get()?;
         require!(deadline > clock.unix_timestamp, ErrorCode::InvalidDeadline);
@@ -594,6 +599,7 @@ pub mod pabandi_escrow {
         state.platform_fee_bps = platform_fee_bps;
         state.release_mode = release_mode;
         state.challenge_window = challenge_window;
+        state.arbitration_window = arbitration_window;
         state.deadline = deadline;
         state.milestone_count = 0;
         state.settled_count = 0;
@@ -642,6 +648,7 @@ pub mod pabandi_escrow {
         milestone.challenge_reason_hash = [0u8; 32];
         milestone.resolution_hash = [0u8; 32];
         milestone.release_requested_at = 0;
+        milestone.challenged_at = 0;
         milestone.status = MilestoneStatus::Pending;
         milestone.bump = ctx.bumps.milestone;
 
@@ -821,6 +828,7 @@ pub mod pabandi_escrow {
             .checked_add(received)
             .ok_or(ErrorCode::MathOverflow)?;
         milestone.challenge_reason_hash = reason_hash;
+        milestone.challenged_at = Clock::get()?.unix_timestamp;
         milestone.status = MilestoneStatus::Challenged;
         state.challenged_count = state
             .challenged_count
@@ -934,6 +942,24 @@ pub mod pabandi_escrow {
         let milestone = &mut ctx.accounts.milestone;
         require!(milestone.status == MilestoneStatus::Challenged, ErrorCode::NotChallenged);
 
+        // The arbitration authority decides any split. Once the arbitration
+        // window has elapsed, anyone may settle it instead — but only with the
+        // fixed neutral split, so a stalled challenge cannot be turned into a
+        // self-serving payout by whoever calls first.
+        let is_authority = ctx.accounts.oracle_trigger.key() == ctx.accounts.protocol_config.oracle;
+        if !is_authority {
+            require!(state.arbitration_window > 0, ErrorCode::ArbitrationDisabled);
+            let timeout_at = milestone
+                .challenged_at
+                .checked_add(state.arbitration_window)
+                .ok_or(ErrorCode::MathOverflow)?;
+            require!(
+                Clock::get()?.unix_timestamp >= timeout_at,
+                ErrorCode::ArbitrationTimeoutNotReached
+            );
+            require!(business_bps == CHALLENGE_TIMEOUT_BPS, ErrorCode::InvalidSplit);
+        }
+
         let amount = milestone.amount;
         let bond = milestone.bond_amount;
         let required = amount.checked_add(bond).ok_or(ErrorCode::MathOverflow)?;
@@ -952,7 +978,9 @@ pub mod pabandi_escrow {
         let customer_refund = amount.checked_sub(business_gross).ok_or(ErrorCode::MathOverflow)?;
         let fee = calculate_fee(business_gross, state.platform_fee_bps)?.min(business_gross);
         let business_payout = business_gross.checked_sub(fee).ok_or(ErrorCode::MathOverflow)?;
-        let (bond_to_business, bond_to_customer) = if business_bps >= CHALLENGE_UPHELD_BPS {
+        // On a timeout the authority never judged the challenge, so the bond is
+        // returned rather than awarded on a split it did not decide.
+        let (bond_to_business, bond_to_customer) = if is_authority && business_bps >= CHALLENGE_UPHELD_BPS {
             (bond, 0)
         } else {
             (0, bond)
@@ -1636,9 +1664,7 @@ pub struct ReleaseMilestone<'info> {
 #[derive(Accounts)]
 #[instruction(index: u8)]
 pub struct ResolveChallenge<'info> {
-    #[account(
-        constraint = oracle_trigger.key() == protocol_config.oracle @ ErrorCode::UnauthorizedOracle
-    )]
+    /// The arbitration authority (or, after the timeout, any signer).
     pub oracle_trigger: Signer<'info>,
 
     #[account(seeds = [b"protocol_config"], bump = protocol_config.bump)]
@@ -1919,6 +1945,9 @@ pub struct EscrowStateV2 {
     pub platform_fee_bps: u16,
     pub release_mode: ReleaseMode,
     pub challenge_window: i64,
+    /// How long a challenge may sit unresolved before either party can claim a
+    /// neutral split. 0 disables the timeout (oracle-only resolution).
+    pub arbitration_window: i64,
     pub deadline: i64,
 
     pub milestone_count: u8,
@@ -1944,6 +1973,8 @@ pub struct MilestoneState {
     pub challenge_reason_hash: [u8; 32],
     pub resolution_hash: [u8; 32],
     pub release_requested_at: i64,
+    /// When the challenge was filed. The arbitration timeout runs from here.
+    pub challenged_at: i64,
     pub status: MilestoneStatus,
     pub bump: u8,
 }
@@ -2018,6 +2049,10 @@ pub enum ErrorCode {
     ActiveChallenges,
     #[msg("A requested release is still pending; release or resolve it first.")]
     PendingReleases,
+    #[msg("This escrow has no arbitration timeout configured.")]
+    ArbitrationDisabled,
+    #[msg("Arbitration timeout has not been reached.")]
+    ArbitrationTimeoutNotReached,
     #[msg("Escrow is not settled yet.")]
     EscrowNotSettled,
     #[msg("Deadline has been reached; use refund_remaining.")]
