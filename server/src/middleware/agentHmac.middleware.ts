@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { prisma } from '../utils/database';
 import { CustomError } from './errorHandler';
 import { logger } from '../utils/logger';
+import { getRedis } from '../lib/redis';
 
 interface AgentUser {
   id: string;
@@ -21,17 +22,54 @@ interface SignedRequest extends Request {
 }
 
 /**
- * Signatures are timestamp-bounded but still replayable inside that window.
- * Keep a bounded, in-process set of accepted signatures; a Redis-backed set can
- * replace this when agents run across multiple instances.
+ * Signatures are timestamp-bounded (5-minute window) and deduplicated by their
+ * canonical expected signature in a TTL-expiring Map (evicting expired entries
+ * rather than clearing the entire cache).
  */
-const seenSignatures = new Set<string>();
-const MAX_SEEN = 5000;
+const REPLAY_TTL_MS = 360_000; // 6 minutes (> 5 min skew window)
+const REPLAY_TTL_SECONDS = Math.ceil(REPLAY_TTL_MS / 1000);
+const seenSignatures = new Map<string, number>();
+const MAX_SEEN = 10000;
 
-function markSeen(key: string): boolean {
-  if (seenSignatures.has(key)) return false;
-  if (seenSignatures.size >= MAX_SEEN) seenSignatures.clear();
-  seenSignatures.add(key);
+/**
+ * Mark a signature as used, returning false if it was already seen.
+ *
+ * Redis is the shared guard: with two Fly machines (or any horizontally scaled
+ * deployment) a per-process Map lets the same signed request be replayed once
+ * per instance. The Map stays as a fallback for when Redis is unconfigured or
+ * unreachable, because losing replay protection entirely is worse than the
+ * single-instance gap it leaves.
+ */
+async function markSeen(key: string): Promise<boolean> {
+  const redis = await getRedis();
+  if (redis) {
+    try {
+      const result = await redis.set(
+        `agent:hmac:seen:${key}`,
+        '1',
+        'EX',
+        REPLAY_TTL_SECONDS,
+        'NX',
+      );
+      return result === 'OK';
+    } catch {
+      // Fall through to the in-memory guard rather than failing the request.
+    }
+  }
+
+  const now = Date.now();
+  const existing = seenSignatures.get(key);
+  if (existing && existing > now) return false;
+  if (seenSignatures.size >= MAX_SEEN) {
+    for (const [k, exp] of seenSignatures) {
+      if (exp <= now) seenSignatures.delete(k);
+    }
+    if (seenSignatures.size >= MAX_SEEN) {
+      const oldestKey = seenSignatures.keys().next().value;
+      if (oldestKey) seenSignatures.delete(oldestKey);
+    }
+  }
+  seenSignatures.set(key, now + REPLAY_TTL_MS);
   return true;
 }
 
@@ -47,20 +85,27 @@ function parseSignedHeaders(header: string): string[] {
 
 function buildCanonicalRequest(req: Request, signedHeaders: string[]): string {
   const method = req.method.toUpperCase();
-  const path = req.originalUrl || req.url;
-  
+  const rawUrl = req.originalUrl || req.url;
+  const path = rawUrl.split('?')[0];
+
   const headerParts = signedHeaders.map(h => {
     const value = req.headers[h];
-    return `${h}:${Array.isArray(value) ? value[0] : value || ''}`;
+    return `${h}:${Array.isArray(value) ? value.join(',') : value || ''}`;
   });
-  
+
   const queryString = Object.entries(req.query)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${Array.isArray(v) ? v[0] : v}`)
+    .map(([k, v]) => `${k}=${Array.isArray(v) ? v.map(String).sort().join(',') : String(v ?? '')}`)
     .join('&');
-  
-  const bodyHash = crypto.createHash('sha256').update(JSON.stringify(req.body || {})).digest('hex');
-  
+
+  const rawBody: Buffer | undefined = Buffer.isBuffer((req as any).rawBody)
+    ? (req as any).rawBody
+    : Buffer.isBuffer(req.body)
+      ? req.body
+      : undefined;
+  const bodyPayload = rawBody ?? Buffer.from(JSON.stringify(req.body || {}), 'utf8');
+  const bodyHash = crypto.createHash('sha256').update(bodyPayload).digest('hex');
+
   return [
     method,
     path,
@@ -101,35 +146,42 @@ export const verifyAgentHmac = async (
   const signedHeadersHeader = req.headers['x-pabandi-signed-headers'] as string;
   const signedHeaders = parseSignedHeaders(signedHeadersHeader);
 
+  if (!signedHeaders.includes('x-pabandi-timestamp')) {
+    logger.warn(`[AgentHmac] x-pabandi-timestamp not in signed headers for agent ${agentKeyId}`);
+    return next(new CustomError('x-pabandi-timestamp must be included in x-pabandi-signed-headers', 401));
+  }
+
   const key = await prisma.agentApiKey.findUnique({
     where: { id: agentKeyId },
-    select: { keyHash: true, hmacSecret: true, ownerUserId: true },
+    select: { hmacSecret: true, ownerUserId: true },
   });
 
   if (!key) {
     return next(new CustomError('Agent key not found', 401));
   }
+  if (!key.hmacSecret) {
+    return next(new CustomError('Agent key must be rotated to enable HMAC signing', 401));
+  }
 
   const canonicalRequest = buildCanonicalRequest(req, signedHeaders);
   const expectedSignature = crypto
-    .createHmac('sha256', key.hmacSecret || key.keyHash)
+    .createHmac('sha256', key.hmacSecret)
     .update(canonicalRequest)
     .digest('hex');
 
-  // timingSafeEqual throws for unequal lengths; a malformed signature header
-  // must be a 401, never a 500.
+  // Require canonical lowercase 64-hex SHA-256 digest before timingSafeEqual.
+  if (!/^[0-9a-f]{64}$/.test(providedSignature)) {
+    logger.warn(`[AgentHmac] Malformed signature format from agent ${agentKeyId} (ip: ${req.ip})`);
+    return next(new CustomError('Invalid request signature', 401));
+  }
   const provided = Buffer.from(providedSignature, 'hex');
   const expected = Buffer.from(expectedSignature, 'hex');
-  if (
-    provided.length !== expected.length ||
-    !/^[0-9a-f]+$/i.test(providedSignature) ||
-    !crypto.timingSafeEqual(provided, expected)
-  ) {
+  if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
     logger.warn(`[AgentHmac] Invalid signature from agent ${agentKeyId} (ip: ${req.ip})`);
     return next(new CustomError('Invalid request signature', 401));
   }
 
-  if (!markSeen(`${agentKeyId}:${providedSignature}`)) {
+  if (!(await markSeen(`${agentKeyId}:${expectedSignature}`))) {
     logger.warn(`[AgentHmac] Replayed signature from agent ${agentKeyId}`);
     return next(new CustomError('Request signature has already been used', 401));
   }

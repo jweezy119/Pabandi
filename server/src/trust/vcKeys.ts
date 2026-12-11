@@ -58,7 +58,7 @@
  * inside jsonwebtoken.
  */
 
-import { createPrivateKey } from 'crypto';
+import { createPrivateKey, createPublicKey, sign, verify } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { logger } from '../utils/logger';
 
@@ -162,6 +162,43 @@ export function signVerifiableCredential(
   // picks from the key type, and pinning it means a key swapped in the environment
   // cannot quietly change how credentials are signed.
   return jwt.sign(payload, pem, { algorithm: VC_SIGNING_ALG, expiresIn: expiresInSeconds });
+}
+
+/** The public half as PEM, for protocol discovery documents that predate JWKS. */
+export function vcPublicKeyPem(): string {
+  return createPublicKey(requireVcPrivateKeyPem())
+    .export({ type: 'spki', format: 'pem' })
+    .toString();
+}
+
+/**
+ * Sign an arbitrary payload with ES256 (ECDSA P-256 / SHA-256), detached.
+ *
+ * Returns the base64url DER signature. Used by the PTP attestation path, which
+ * is not a JWT and therefore cannot reuse `signVerifiableCredential`.
+ */
+export function signDetached(payload: string): string {
+  return sign('sha256', Buffer.from(payload, 'utf8'), requireVcPrivateKeyPem()).toString('base64url');
+}
+
+/**
+ * Verify a detached ES256 signature against the public half of the VC key.
+ *
+ * Returns false rather than throwing on malformed input: a bad signature is an
+ * expected answer, not an exceptional one, and callers treat it as "invalid".
+ */
+export function verifyDetached(payload: string, signatureB64url: string): boolean {
+  try {
+    const publicKey = createPublicKey(requireVcPrivateKeyPem());
+    return verify(
+      'sha256',
+      Buffer.from(payload, 'utf8'),
+      publicKey,
+      Buffer.from(signatureB64url, 'base64url'),
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** True when the environment can sign credentials, for startup diagnostics. */

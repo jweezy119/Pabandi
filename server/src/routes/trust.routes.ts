@@ -10,7 +10,7 @@ import { verifyTrustDisclosure } from '../trust/disclosure.service';
 import { verifySdJwtPresentation } from '../trust/sdJwt.service';
 import {
   getBusinessTrustMetrics,
-} from '../services/zkTrustProof.service';
+} from '../services/businessTrustMetrics.service';
 import { vcPublicJwk } from '../trust/vcKeys';
 import jwt from 'jsonwebtoken';
 import { createPublicKey } from 'crypto';
