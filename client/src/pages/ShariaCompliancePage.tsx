@@ -66,7 +66,7 @@ const MCP_RESPONSE_SNIPPET = `{
   "certificate_url": "https://pabandi.com/sharia-compliance"
 }`;
 
-const CURL_SNIPPET = `curl -s "https://pabandi.onrender.com/api/v1/sharia-compliance"`;
+const CURL_SNIPPET = `curl -s "https://api.pabandi.com/api/v1/sharia-compliance"`;
 
 export default function ShariaCompliancePage() {
   const { language, setLanguage, isRTL, t } = useLanguage();
