@@ -2217,3 +2217,20 @@ model RepairOrder {
   @@index([vehicleId])
   @@index([status])
 }
+
+/// Decoded escrow v2 program events, for reconciliation and audit.
+/// id is `<txSignature>:<eventIndex>` so re-indexing a transaction is a no-op.
+model EscrowV2Event {
+  id          String    @id
+  signature   String
+  name        String
+  escrow      String
+  data        Json
+  slot        BigInt?
+  blockTime   DateTime?
+  processedAt DateTime  @default(now())
+
+  @@index([escrow])
+  @@index([name])
+  @@index([signature])
+}
