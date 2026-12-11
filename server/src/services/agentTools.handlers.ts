@@ -10,7 +10,7 @@ import { jevStatus } from './jev.service';
 import { searchAgentDocs } from './agentSearch.service';
 import { agentTrustTools } from './agentTrustTools.service';
 import { evaluatePolicy, type TrustBand } from './agentPolicy.service';
-import { getReceiptForActor, verifyStoredReceipt } from './agentReceiptStore.service';
+import { getReceiptForActor, listReceiptsForActor, verifyStoredReceipt } from './agentReceiptStore.service';
 import { prisma } from '../utils/database';
 import { guardOutput, sanitizeUntrusted } from '../security/aiGuard';
 
@@ -188,4 +188,9 @@ export const agentToolHandlers: Record<string, Handler> = {
       agentKeyId: user?.agentKeyId,
       userId: user?.id,
     }),
+  pabandi_receipt_list: async (args, user) =>
+    listReceiptsForActor(
+      { agentId: user?.agentId, agentKeyId: user?.agentKeyId, userId: user?.id },
+      Number(args.limit || 20),
+    ),
 };

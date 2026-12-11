@@ -66,6 +66,7 @@ const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
   pabandi_policy_check: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_receipt_get: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_receipt_verify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_receipt_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
 };
 
 const RAW_TOOLS: McpTool[] = [
@@ -575,6 +576,15 @@ const RAW_TOOLS: McpTool[] = [
       type: 'object',
       properties: { id: { type: 'string' } },
       required: ['id'],
+    },
+  },
+  {
+    name: 'pabandi_receipt_list',
+    description: 'List your recent agent receipts, newest first: tool, policy decision, digest and Merkle batch root.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'number', minimum: 1, maximum: 100 } },
     },
   },
 ];
