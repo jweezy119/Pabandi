@@ -717,9 +717,12 @@ fn test_escrow_v2_optimistic_release() {
             escrow_state,
             milestone: milestone0,
             vault_token_account: vault,
+            mint,
+            business_token_account: business_ata,
+            token_program: TOKEN_PROGRAM_ID,
         }
         .to_account_metas(None),
-        data: instruction::RequestRelease { index: 0 }.data(),
+        data: instruction::RequestRelease { index: 0, bond_amount: 0 }.data(),
     };
     send_ix(&mut svm, request_ix, &business, &[&business]).expect("request release");
 
@@ -731,9 +734,12 @@ fn test_escrow_v2_optimistic_release() {
             escrow_state,
             milestone: milestone0,
             vault_token_account: vault,
+            mint,
+            business_token_account: business_ata,
+            token_program: TOKEN_PROGRAM_ID,
         }
         .to_account_metas(None),
-        data: instruction::RequestRelease { index: 0 }.data(),
+        data: instruction::RequestRelease { index: 0, bond_amount: 0 }.data(),
     };
     assert!(send_ix(&mut svm, bad_request_ix, &customer, &[&customer]).is_err());
 
@@ -864,9 +870,12 @@ fn test_escrow_v2_challenge_and_resolution() {
             escrow_state,
             milestone: milestone0,
             vault_token_account: vault,
+            mint,
+            business_token_account: business_ata,
+            token_program: TOKEN_PROGRAM_ID,
         }
         .to_account_metas(None),
-        data: instruction::RequestRelease { index: 0 }.data(),
+        data: instruction::RequestRelease { index: 0, bond_amount: 0 }.data(),
     };
     send_ix(&mut svm, request_ix, &business, &[&business]).unwrap();
 
@@ -1199,9 +1208,12 @@ fn test_escrow_v2_reservation_and_refund_race() {
             escrow_state,
             milestone: milestone_pda(&escrow_state, index),
             vault_token_account: vault,
+            mint,
+            business_token_account: business_ata,
+            token_program: TOKEN_PROGRAM_ID,
         }
         .to_account_metas(None),
-        data: instruction::RequestRelease { index }.data(),
+        data: instruction::RequestRelease { index, bond_amount: 0 }.data(),
     };
     send_ix(&mut svm, request(0), &business, &[&business]).expect("request 0");
 
@@ -1355,9 +1367,12 @@ fn test_escrow_v2_arbitration_timeout_neutral_split() {
             escrow_state,
             milestone: milestone0,
             vault_token_account: vault,
+            mint,
+            business_token_account: business_ata,
+            token_program: TOKEN_PROGRAM_ID,
         }
         .to_account_metas(None),
-        data: instruction::RequestRelease { index: 0 }.data(),
+        data: instruction::RequestRelease { index: 0, bond_amount: 0 }.data(),
     };
     send_ix(&mut svm, request_ix, &business, &[&business]).unwrap();
 
@@ -1423,4 +1438,160 @@ fn test_escrow_v2_arbitration_timeout_neutral_split() {
     assert_eq!(token_balance(&svm, &business_ata), 49_250_000);
     assert_eq!(token_balance(&svm, &treasury_ata), 750_000);
     assert_eq!(token_balance(&svm, &customer_ata), 150_000_000);
+}
+
+#[test]
+fn test_escrow_v2_request_bond_routes_to_winner() {
+    let mut svm = setup_svm();
+    let admin = Keypair::new();
+    let oracle = Keypair::new();
+    let customer = Keypair::new();
+    let business = Keypair::new();
+    let treasury = Keypair::new();
+    for kp in [&admin, &oracle, &customer, &business] {
+        svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap();
+    }
+    init_protocol(&mut svm, &admin, &oracle, &treasury.pubkey());
+
+    let mint = Keypair::new().pubkey();
+    create_mint_account(&mut svm, &mint, TOKEN_PROGRAM_ID, 6);
+    let customer_ata = Keypair::new().pubkey();
+    let business_ata = Keypair::new().pubkey();
+    let treasury_ata = Keypair::new().pubkey();
+    create_token_account(&mut svm, &customer_ata, &mint, &customer.pubkey(), TOKEN_PROGRAM_ID, 200_000_000);
+    create_token_account(&mut svm, &business_ata, &mint, &business.pubkey(), TOKEN_PROGRAM_ID, 20_000_000);
+    create_token_account(&mut svm, &treasury_ata, &mint, &treasury.pubkey(), TOKEN_PROGRAM_ID, 0);
+
+    let reservation_id = [19u8; 32];
+    let (escrow_state, vault) = escrow_v2_pdas(&reservation_id, &customer.pubkey());
+    let deadline = svm.get_sysvar::<Clock>().unix_timestamp + 3600;
+    let milestone0 = milestone_pda(&escrow_state, 0);
+
+    let init_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::InitializeEscrowV2 {
+            customer: customer.pubkey(),
+            business: business.pubkey(),
+            mint,
+            protocol_config: config_pda(),
+            escrow_state,
+            vault_token_account: vault,
+            system_program: SYSTEM_PROGRAM_ID,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::InitializeEscrowV2 {
+            reservation_id,
+            policy_hash: [1u8; 32],
+            terms_hash: [2u8; 32],
+            total_amount: 100_000_000,
+            platform_fee_bps: 150,
+            release_mode: ReleaseMode::Optimistic,
+            challenge_window: 600,
+            arbitration_window: 0,
+            deadline,
+            nonce: 6,
+        }
+        .data(),
+    };
+    send_ix(&mut svm, init_ix, &customer, &[&customer]).unwrap();
+
+    let add_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::AddMilestone {
+            customer: customer.pubkey(),
+            escrow_state,
+            milestone: milestone0,
+            system_program: SYSTEM_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::AddMilestone { index: 0, amount: 100_000_000 }.data(),
+    };
+    send_ix(&mut svm, add_ix, &customer, &[&customer]).unwrap();
+
+    let fund_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::FundEscrow {
+            customer: customer.pubkey(),
+            escrow_state,
+            mint,
+            customer_token_account: customer_ata,
+            vault_token_account: vault,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::FundEscrow { amount: 100_000_000 }.data(),
+    };
+    send_ix(&mut svm, fund_ix, &customer, &[&customer]).unwrap();
+
+    let request_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::RequestRelease {
+            business: business.pubkey(),
+            escrow_state,
+            milestone: milestone0,
+            vault_token_account: vault,
+            mint,
+            business_token_account: business_ata,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::RequestRelease { index: 0, bond_amount: 5_000_000 }.data(),
+    };
+    send_ix(&mut svm, request_ix, &business, &[&business]).expect("request with bond");
+    assert_eq!(token_balance(&svm, &business_ata), 15_000_000);
+    assert_eq!(token_balance(&svm, &vault), 105_000_000);
+
+    let challenge_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::ChallengeRelease {
+            customer: customer.pubkey(),
+            escrow_state,
+            milestone: milestone0,
+            mint,
+            customer_token_account: customer_ata,
+            vault_token_account: vault,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::ChallengeRelease {
+            index: 0,
+            reason_hash: [4u8; 32],
+            bond_amount: 10_000_000,
+        }
+        .data(),
+    };
+    send_ix(&mut svm, challenge_ix, &customer, &[&customer]).unwrap();
+
+    let resolve_ix = anchor_lang::solana_program::instruction::Instruction {
+        program_id: ID,
+        accounts: accounts::ResolveChallenge {
+            oracle_trigger: oracle.pubkey(),
+            protocol_config: config_pda(),
+            escrow_state,
+            milestone: milestone0,
+            mint,
+            vault_token_account: vault,
+            business_token_account: business_ata,
+            customer_token_account: customer_ata,
+            treasury_token_account: treasury_ata,
+            token_program: TOKEN_PROGRAM_ID,
+        }
+        .to_account_metas(None),
+        data: instruction::ResolveChallenge {
+            index: 0,
+            business_bps: 3_000,
+            resolution_hash: [5u8; 32],
+        }
+        .data(),
+    };
+    send_ix(&mut svm, resolve_ix, &oracle, &[&oracle]).expect("resolve");
+
+    // Challenge upheld: both bonds go to the customer.
+    // business: 20 - 5 bond + 29.55 payout = 44.55
+    assert_eq!(token_balance(&svm, &business_ata), 44_550_000);
+    // customer: 200 - 100 funded - 10 challenge + 70 refund + 10 + 5 bonds = 175
+    assert_eq!(token_balance(&svm, &customer_ata), 175_000_000);
+    assert_eq!(token_balance(&svm, &treasury_ata), 450_000);
+    assert_eq!(token_balance(&svm, &vault), 0);
 }

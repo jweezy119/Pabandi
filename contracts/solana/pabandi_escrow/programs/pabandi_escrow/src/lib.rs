@@ -643,6 +643,7 @@ pub mod pabandi_escrow {
         milestone.index = index;
         milestone.amount = amount;
         milestone.released = 0;
+        milestone.request_bond_amount = 0;
         milestone.bond_amount = 0;
         milestone.evidence_hash = [0u8; 32];
         milestone.challenge_reason_hash = [0u8; 32];
@@ -749,7 +750,7 @@ pub mod pabandi_escrow {
 
     /// The business asks for a milestone to be released. This starts the
     /// challenge window; it does not move money.
-    pub fn request_release(ctx: Context<RequestRelease>, index: u8) -> Result<()> {
+    pub fn request_release(ctx: Context<RequestRelease>, index: u8, bond_amount: u64) -> Result<()> {
         let state = &mut ctx.accounts.escrow_state;
         let clock = Clock::get()?;
         require!(clock.unix_timestamp < state.deadline, ErrorCode::DeadlineReached);
@@ -768,6 +769,36 @@ pub mod pabandi_escrow {
             .reserved_amount
             .checked_add(milestone.amount)
             .ok_or(ErrorCode::MathOverflow)?;
+
+        // Optional request bond. It is held with the milestone and returned to
+        // the business if the request stands or the business wins; it goes to
+        // the customer if a challenge is upheld.
+        if bond_amount > 0 {
+            let before = ctx.accounts.vault_token_account.amount;
+            let transfer = TransferChecked {
+                from: ctx.accounts.business_token_account.to_account_info(),
+                mint: ctx.accounts.mint.to_account_info(),
+                to: ctx.accounts.vault_token_account.to_account_info(),
+                authority: ctx.accounts.business.to_account_info(),
+            };
+            token_interface::transfer_checked(
+                CpiContext::new(ctx.accounts.token_program.key(), transfer),
+                bond_amount,
+                ctx.accounts.mint.decimals,
+            )?;
+            ctx.accounts.vault_token_account.reload()?;
+            let received = ctx
+                .accounts
+                .vault_token_account
+                .amount
+                .checked_sub(before)
+                .ok_or(ErrorCode::MathOverflow)?;
+            require!(received > 0, ErrorCode::InvalidAmount);
+            milestone.request_bond_amount = milestone
+                .request_bond_amount
+                .checked_add(received)
+                .ok_or(ErrorCode::MathOverflow)?;
+        }
 
         milestone.status = MilestoneStatus::ReleaseRequested;
         milestone.release_requested_at = clock.unix_timestamp;
@@ -903,7 +934,24 @@ pub mod pabandi_escrow {
             )?;
         }
 
+        // The request stood: return the business's request bond.
+        let request_bond = milestone.request_bond_amount;
+        if request_bond > 0 {
+            let transfer = TransferChecked {
+                from: ctx.accounts.vault_token_account.to_account_info(),
+                mint: ctx.accounts.mint.to_account_info(),
+                to: ctx.accounts.business_token_account.to_account_info(),
+                authority: ctx.accounts.vault_token_account.to_account_info(),
+            };
+            token_interface::transfer_checked(
+                CpiContext::new_with_signer(ctx.accounts.token_program.key(), transfer, signer),
+                request_bond,
+                decimals,
+            )?;
+        }
+
         milestone.released = amount;
+        milestone.request_bond_amount = 0;
         milestone.status = MilestoneStatus::Released;
         state.released_amount = state
             .released_amount
@@ -962,7 +1010,11 @@ pub mod pabandi_escrow {
 
         let amount = milestone.amount;
         let bond = milestone.bond_amount;
-        let required = amount.checked_add(bond).ok_or(ErrorCode::MathOverflow)?;
+        let request_bond = milestone.request_bond_amount;
+        let required = amount
+            .checked_add(bond)
+            .and_then(|value| value.checked_add(request_bond))
+            .ok_or(ErrorCode::MathOverflow)?;
         require!(
             ctx.accounts.vault_token_account.amount >= required,
             ErrorCode::InsufficientVaultBalance
@@ -992,11 +1044,20 @@ pub mod pabandi_escrow {
         let signer: &[&[&[u8]]] = &[seeds];
         let decimals = ctx.accounts.mint.decimals;
 
+        // Same rule for the request bond: the business keeps it when the
+        // request stands or wins; the customer gets it when the challenge is
+        // upheld. On a timeout each side gets its own bond back.
+        let request_bond_to_business =
+            if !is_authority || business_bps >= CHALLENGE_UPHELD_BPS { request_bond } else { 0 };
+        let request_bond_to_customer = request_bond - request_bond_to_business;
+
         let business_total = business_payout
             .checked_add(bond_to_business)
+            .and_then(|value| value.checked_add(request_bond_to_business))
             .ok_or(ErrorCode::MathOverflow)?;
         let customer_total = customer_refund
             .checked_add(bond_to_customer)
+            .and_then(|value| value.checked_add(request_bond_to_customer))
             .ok_or(ErrorCode::MathOverflow)?;
 
         if business_total > 0 {
@@ -1042,6 +1103,7 @@ pub mod pabandi_escrow {
         milestone.resolution_hash = resolution_hash;
         milestone.released = amount;
         milestone.bond_amount = 0;
+        milestone.request_bond_amount = 0;
         milestone.status = MilestoneStatus::Released;
         state.challenged_count = state.challenged_count.saturating_sub(1);
         state.settled_count = state.settled_count.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
@@ -1556,10 +1618,27 @@ pub struct RequestRelease<'info> {
     pub milestone: Box<Account<'info, MilestoneState>>,
 
     #[account(
+        mut,
         seeds = [b"escrow_v2_vault", escrow_state.key().as_ref()],
-        bump = escrow_state.vault_bump
+        bump = escrow_state.vault_bump,
+        token::mint = mint,
+        token::authority = vault_token_account,
+        token::token_program = token_program
     )]
     pub vault_token_account: Box<InterfaceAccount<'info, TokenAccount>>,
+
+    #[account(address = escrow_state.mint)]
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+
+    #[account(
+        mut,
+        token::mint = mint,
+        token::authority = business,
+        token::token_program = token_program
+    )]
+    pub business_token_account: Box<InterfaceAccount<'info, TokenAccount>>,
+
+    pub token_program: Interface<'info, TokenInterface>,
 }
 
 #[derive(Accounts)]
@@ -1968,6 +2047,9 @@ pub struct MilestoneState {
     pub index: u8,
     pub amount: u64,
     pub released: u64,
+    /// Bond posted by the business when it requested release.
+    pub request_bond_amount: u64,
+    /// Bond posted by the customer when it challenged.
     pub bond_amount: u64,
     pub evidence_hash: [u8; 32],
     pub challenge_reason_hash: [u8; 32],
