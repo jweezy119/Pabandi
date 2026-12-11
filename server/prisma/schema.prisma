@@ -618,11 +618,39 @@ model Dispute {
   aiReview     Json?
   aiConfidence Float?
 
+  /// Sulha workflow: OPEN | EVIDENCE | REVIEW | RECOMMENDED | RESOLVED | APPEALED | CLOSED
+  sulhaState        String  @default("OPEN")
+  /// Final split on a 0..10000 scale, the share awarded to the merchant.
+  resolutionBps     Int?
+  /// Hash of the signed resolution receipt.
+  resolutionHash    String?
+  resolutionReceipt Json?
+  /// Set on the appeal case, pointing at the case it appeals.
+  appealedFromId    String?
+
   user     User? @relation("DisputesAgainst", fields: [userId], references: [id], onDelete: Cascade)
   reporter User? @relation("DisputesFiled", fields: [reportedById], references: [id])
+  sulhaVotes SulhaVote[]
 
   @@index([userId])
   @@index([contextType, contextId])
+  @@index([sulhaState])
+}
+
+/// One arbiter's vote on a Sulha case. One vote per arbiter per case.
+model SulhaVote {
+  id          String   @id @default(cuid())
+  disputeId   String
+  arbiterId   String
+  voteForId   String
+  businessBps Int
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  dispute Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+
+  @@unique([disputeId, arbiterId])
+  @@index([disputeId])
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
