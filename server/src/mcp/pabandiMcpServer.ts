@@ -1,6 +1,8 @@
 import { AgentToolUser } from '../services/agentTools.service';
 import { agentToolHandlers } from '../services/agentTools.handlers';
 import { TOOL_SCOPES, userHasScope } from '../services/agentScopes.service';
+import { evaluatePolicy } from '../services/agentPolicy.service';
+import { recordToolReceipt } from '../services/agentReceiptStore.service';
 
 export interface McpToolAnnotations {
   readOnlyHint?: boolean;
@@ -61,6 +63,9 @@ const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
   pabandi_crm_wallet_screening_history: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_agent_notifications: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_trust_attestation_verify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_policy_check: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_receipt_get: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_receipt_verify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
 };
 
 const RAW_TOOLS: McpTool[] = [
@@ -538,6 +543,40 @@ const RAW_TOOLS: McpTool[] = [
       },
     },
   },
+  {
+    name: 'pabandi_policy_check',
+    description: 'Evaluate a proposed action against this agent key\'s limits before calling it. Returns allow, deny or require_human with reason codes. Executes nothing.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tool: { type: 'string' },
+        amountUsd: { type: 'number', minimum: 0 },
+        counterpartyTrustBand: { type: 'string', enum: ['A', 'B', 'C', 'D', 'E'] },
+      },
+      required: ['tool'],
+    },
+  },
+  {
+    name: 'pabandi_receipt_get',
+    description: 'Fetch a signed receipt for one of your agent tool calls by id.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'pabandi_receipt_verify',
+    description: 'Verify a stored receipt: its Ed25519 signature and its link to the previous receipt in the chain.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+    },
+  },
 ];
 
 export const TOOLS: McpTool[] = RAW_TOOLS.map((tool) => ({
@@ -712,10 +751,74 @@ export async function callTool(name: string, args: Record<string, unknown>, user
     };
   }
 
+  // Deterministic policy gate. Only an explicitly named USD amount is used:
+  // many tools have an `amount` that is not money (counts, PAB, task numbers),
+  // and misreading one would deny valid calls.
+  const amountUsd =
+    typeof (args as any)?.amountUsd === 'number' ? (args as any).amountUsd : undefined;
+  const policyEvaluation = evaluatePolicy(
+    { tool: name, amountUsd },
+    {
+      spendLimitUsd: user?.spendLimitUsd ?? undefined,
+      spendUsedUsd: user?.spendUsedUsd ?? undefined,
+      requireHumanAboveUsd: process.env.AGENT_HUMAN_APPROVAL_ABOVE_USD
+        ? Number(process.env.AGENT_HUMAN_APPROVAL_ABOVE_USD)
+        : undefined,
+    },
+  );
+  const actor = { agentId: user?.agentId, agentKeyId: user?.agentKeyId, userId: user?.id };
+  const receiptPolicy = {
+    policyId: 'mcp-default',
+    decision: policyEvaluation.decision,
+    spendLimitUsd: user?.spendLimitUsd ?? null,
+    spendUsedUsd: user?.spendUsedUsd ?? null,
+  };
+
+  if (policyEvaluation.decision !== 'allow') {
+    if (user) {
+      await recordToolReceipt({
+        actor,
+        tool: name,
+        args,
+        policy: receiptPolicy,
+        errorCode: policyEvaluation.decision === 'deny' ? 'POLICY_DENIED' : 'APPROVAL_REQUIRED',
+      });
+    }
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            code: policyEvaluation.decision === 'deny' ? 'POLICY_DENIED' : 'APPROVAL_REQUIRED',
+            error: `Policy ${policyEvaluation.decision} for ${name}`,
+            reasons: policyEvaluation.reasons,
+            remediation:
+              policyEvaluation.decision === 'deny'
+                ? 'Reduce the amount or use a key with a higher spend limit.'
+                : 'A human must approve this action before it can run.',
+          }),
+        },
+      ],
+      isError: true,
+    };
+  }
+
   try {
     const result = await agentToolHandlers[name]?.(args as any, user);
+    if (user) {
+      await recordToolReceipt({ actor, tool: name, args, policy: receiptPolicy, result });
+    }
     return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: false };
   } catch (error: any) {
+    if (user) {
+      await recordToolReceipt({
+        actor,
+        tool: name,
+        args,
+        policy: receiptPolicy,
+        errorCode: 'TOOL_EXECUTION_ERROR',
+      });
+    }
     return {
       content: [
         {

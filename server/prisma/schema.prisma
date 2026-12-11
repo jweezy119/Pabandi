@@ -2234,3 +2234,25 @@ model EscrowV2Event {
   @@index([name])
   @@index([signature])
 }
+
+/// Signed receipts for agent tool calls (RFC 0001 Phase 2).
+/// `receipt` holds the full signed document; the columns are the queryable
+/// projections of it. `digest` is the hash of the signed receipt, which is what
+/// the next receipt chains from.
+model AgentReceipt {
+  id         String   @id
+  agentId    String?
+  agentKeyId String?
+  userId     String?
+  tool       String
+  decision   String
+  prev       String?
+  digest     String
+  receipt    Json
+  merkleRoot String?
+  createdAt  DateTime @default(now())
+
+  @@index([agentId, createdAt])
+  @@index([tool])
+  @@index([decision])
+}
