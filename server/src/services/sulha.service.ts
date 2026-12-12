@@ -40,14 +40,24 @@ export interface Actor {
   role: string;
 }
 
-/** Arbiters are platform staff or an explicit allowlist. */
-export function canArbitrate(actor: Actor): boolean {
+/**
+ * Arbiters are platform staff, an explicit env allowlist, or an onboarded
+ * `SulhaArbiter` row. The database check is last so staff and env-listed
+ * arbiters keep working if the table is unavailable.
+ */
+export async function canArbitrate(actor: Actor): Promise<boolean> {
   if (actor.role === 'ADMIN' || actor.role === 'OPERATOR') return true;
   const allowed = (process.env.SULHA_ARBITER_IDS || '')
     .split(',')
     .map((id) => id.trim())
     .filter(Boolean);
-  return allowed.includes(actor.id);
+  if (allowed.includes(actor.id)) return true;
+
+  const registered = await prisma.sulhaArbiter.findUnique({
+    where: { userId: actor.id },
+    select: { active: true },
+  });
+  return Boolean(registered?.active);
 }
 
 function assertState(state: string, allowed: SulhaState[], action: string): void {
@@ -130,7 +140,7 @@ export const sulhaService = {
     assertState(dispute.sulhaState, EVIDENCE_STATES, 'Adding evidence');
 
     const isParty = actor.id === dispute.reportedById || actor.id === dispute.userId;
-    if (!isParty && !canArbitrate(actor)) {
+    if (!isParty && !(await canArbitrate(actor))) {
       throw new SulhaError('Only the parties or an arbiter may add evidence', 403);
     }
 
@@ -174,7 +184,7 @@ export const sulhaService = {
     businessBps?: number;
     reason?: string;
   }) {
-    if (!canArbitrate(params.arbiter)) {
+    if (!(await canArbitrate(params.arbiter))) {
       throw new SulhaError('Only an arbiter may vote', 403);
     }
 
@@ -229,7 +239,7 @@ export const sulhaService = {
     businessBps?: number;
     reason?: string;
   }) {
-    if (!canArbitrate(params.resolver)) {
+    if (!(await canArbitrate(params.resolver))) {
       throw new SulhaError('Only an arbiter may resolve', 403);
     }
     const dispute = await loadCase(params.disputeId);
@@ -315,6 +325,80 @@ export const sulhaService = {
 
     await prisma.dispute.update({ where: { id: dispute.id }, data: { sulhaState: 'APPEALED' } });
     return appeal;
+  },
+
+  // ── Arbiter onboarding ────────────────────────────────────────────────
+  async registerArbiter(params: {
+    actor: Actor;
+    userId: string;
+    expertise?: string[];
+    stakePab?: number;
+    notes?: string;
+  }) {
+    if (params.actor.role !== 'ADMIN') {
+      throw new SulhaError('Only an admin may onboard an arbiter', 403);
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true },
+    });
+    if (!user) throw new SulhaError('User not found', 404);
+
+    return prisma.sulhaArbiter.upsert({
+      where: { userId: params.userId },
+      create: {
+        userId: params.userId,
+        expertise: params.expertise ?? [],
+        stakePab: params.stakePab ?? 0,
+        notes: params.notes,
+      },
+      update: {
+        active: true,
+        ...(params.expertise ? { expertise: params.expertise } : {}),
+        ...(params.stakePab !== undefined ? { stakePab: params.stakePab } : {}),
+        ...(params.notes !== undefined ? { notes: params.notes } : {}),
+      },
+    });
+  },
+
+  async deactivateArbiter(params: { actor: Actor; userId: string }) {
+    if (params.actor.role !== 'ADMIN') {
+      throw new SulhaError('Only an admin may remove an arbiter', 403);
+    }
+    const existing = await prisma.sulhaArbiter.findUnique({ where: { userId: params.userId } });
+    if (!existing) throw new SulhaError('Arbiter not found', 404);
+    return prisma.sulhaArbiter.update({
+      where: { userId: params.userId },
+      data: { active: false },
+    });
+  },
+
+  async listArbiters() {
+    return prisma.sulhaArbiter.findMany({
+      orderBy: { createdAt: 'asc' },
+      include: {
+        user: { select: { id: true, email: true, firstName: true, lastName: true } },
+      },
+    });
+  },
+
+  /** Open cases for the arbitration queue, oldest first. */
+  async listOpenCases(limit = 25) {
+    return prisma.dispute.findMany({
+      where: { sulhaState: { in: ['EVIDENCE', 'REVIEW', 'RECOMMENDED'] } },
+      orderBy: { createdAt: 'asc' },
+      take: Math.min(Math.max(Math.trunc(limit) || 25, 1), 100),
+      select: {
+        id: true,
+        contextType: true,
+        contextId: true,
+        sulhaState: true,
+        outcome: true,
+        aiConfidence: true,
+        description: true,
+        createdAt: true,
+      },
+    });
   },
 
   async getCase(disputeId: string) {

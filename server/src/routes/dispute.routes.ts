@@ -56,6 +56,56 @@ router.post('/context', authenticate, async (req: any, res: Response) => {
   }
 });
 
+// Arbiter onboarding and the arbitration queue. Registered BEFORE /:id,
+// otherwise Express matches "arbiters" and "queue" as dispute ids.
+router.get('/arbiters', authenticate, async (_req: any, res: Response) => {
+  try {
+    const arbiters = await sulhaService.listArbiters();
+    return res.json({ success: true, arbiters });
+  } catch (error: any) {
+    return res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
+router.post('/arbiters', authenticate, async (req: any, res: Response) => {
+  try {
+    const arbiter = await sulhaService.registerArbiter({
+      actor: { id: req.user.id, role: req.user.role },
+      userId: String(req.body.userId || ''),
+      expertise: req.body.expertise,
+      stakePab: req.body.stakePab,
+      notes: req.body.notes,
+    });
+    return res.status(201).json({ success: true, arbiter });
+  } catch (error: any) {
+    return res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
+router.delete('/arbiters/:userId', authenticate, async (req: any, res: Response) => {
+  try {
+    const arbiter = await sulhaService.deactivateArbiter({
+      actor: { id: req.user.id, role: req.user.role },
+      userId: req.params.userId,
+    });
+    return res.json({ success: true, arbiter });
+  } catch (error: any) {
+    return res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
+router.get('/queue', authenticate, async (req: any, res: Response) => {
+  try {
+    if (!(await canArbitrate({ id: req.user.id, role: req.user.role }))) {
+      return res.status(403).json({ error: 'Arbiter access required' });
+    }
+    const queue = await sulhaService.listOpenCases(Number(req.query.limit || 25));
+    return res.json({ success: true, queue });
+  } catch (error: any) {
+    return res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const dispute = await prisma.dispute.findUnique({
@@ -105,7 +155,7 @@ router.post('/:id/evidence', authenticate, async (req: any, res: Response) => {
 
 router.post('/:id/recommendation', authenticate, async (req: any, res: Response) => {
   try {
-    if (!canArbitrate({ id: req.user.id, role: req.user.role })) {
+    if (!(await canArbitrate({ id: req.user.id, role: req.user.role }))) {
       return res.status(403).json({ error: 'Only an arbiter may request a recommendation' });
     }
     const dispute = await sulhaService.requestRecommendation(req.params.id);

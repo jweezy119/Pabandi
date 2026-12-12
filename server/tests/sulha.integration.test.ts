@@ -126,6 +126,50 @@ describe('Sulha workflow', () => {
     ).rejects.toThrow(/already been appealed|not allowed/i);
   }, 30_000);
 
+  it('onboards an arbiter, lets them vote, then revokes access', async () => {
+    await expect(
+      sulha.registerArbiter({ actor: { id: partyA.id, role: 'CUSTOMER' }, userId: partyB.id }),
+    ).rejects.toThrow(/admin/i);
+
+    const arbiter = await sulha.registerArbiter({
+      actor: ADMIN,
+      userId: partyB.id,
+      expertise: ['escrow'],
+      stakePab: 10,
+    });
+    expect(arbiter.active).toBe(true);
+
+    const dispute = await sulha.openCase({
+      contextType: 'ESCROW',
+      contextId: `${SCOPE}_onboard`,
+      filedById: partyA.id,
+      againstId: partyB.id,
+      reason: 'late delivery',
+    });
+
+    const queue = await sulha.listOpenCases(50);
+    expect(queue.map((row: any) => row.id)).toContain(dispute.id);
+
+    // partyB is a CUSTOMER by role; only the SulhaArbiter row lets them vote.
+    const vote = await sulha.castVote({
+      disputeId: dispute.id,
+      arbiter: { id: partyB.id, role: 'CUSTOMER' },
+      voteForId: partyA.id,
+      businessBps: 4000,
+    });
+    expect(vote.businessBps).toBe(4000);
+
+    await sulha.deactivateArbiter({ actor: ADMIN, userId: partyB.id });
+    await expect(
+      sulha.castVote({
+        disputeId: dispute.id,
+        arbiter: { id: partyB.id, role: 'CUSTOMER' },
+        voteForId: partyA.id,
+        businessBps: 1000,
+      }),
+    ).rejects.toThrow(/arbiter/i);
+  }, 30_000);
+
   it('rejects a vote for someone who is not a party', async () => {
     const dispute = await sulha.openCase({
       contextType: 'BOOKING',
