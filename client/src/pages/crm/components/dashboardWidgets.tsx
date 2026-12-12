@@ -13,6 +13,22 @@ import type { DashboardData } from './useDashboardData';
  * with nothing to say says so.
  */
 
+/**
+ * Defensive number formatting.
+ *
+ * The stats type says these are numbers, but a partial API response (or a
+ * field the server stopped returning) is `undefined` at runtime, and
+ * `undefined.toLocaleString()` takes the whole dashboard down. A missing
+ * figure is shown as 0 rather than crashing the page.
+ */
+function num(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function money(value: unknown): string {
+  return `$${num(value).toLocaleString()}`;
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex-1 flex items-center justify-center text-sm text-[var(--soft-stone)] py-6">
@@ -43,18 +59,18 @@ export function StatsOverviewWidget({ data }: { data?: DashboardData }) {
   const stats = data?.stats;
   if (!stats) return <Empty>No business linked to this account yet.</Empty>;
 
-  const completionRate = stats.totalJobs
-    ? Math.round((stats.completedJobs / stats.totalJobs) * 100)
-    : 0;
+  const totalJobs = num(stats.totalJobs);
+  const completedJobs = num(stats.completedJobs);
+  const completionRate = totalJobs ? Math.round((completedJobs / totalJobs) * 100) : 0;
 
   return (
     <Card padding="lg" className="h-full">
       <p className="text-sm text-[var(--soft-stone)] mb-4">Key business metrics at a glance</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Tile label="Active clients" value={String(stats.activeClients)} tone="sage" />
-        <Tile label="Total jobs" value={String(stats.totalJobs)} />
-        <Tile label="Completed" value={`${stats.completedJobs} (${completionRate}%)`} tone="ochre" />
-        <Tile label="Revenue this month" value={`$${stats.monthlyRevenue.toLocaleString()}`} />
+        <Tile label="Active clients" value={String(num(stats.activeClients))} tone="sage" />
+        <Tile label="Total jobs" value={String(totalJobs)} />
+        <Tile label="Completed" value={`${completedJobs} (${completionRate}%)`} tone="ochre" />
+        <Tile label="Revenue this month" value={money(stats.monthlyRevenue)} />
       </div>
     </Card>
   );
@@ -73,8 +89,9 @@ export function GoalsWidget({ data }: { data?: DashboardData }) {
   const stats = data?.stats;
   if (!stats) return <Empty>No business linked to this account yet.</Empty>;
 
-  const costs = stats.monthlyExpenses + stats.payrollCosts;
-  const net = stats.monthlyRevenue - costs;
+  const revenue = num(stats.monthlyRevenue);
+  const costs = num(stats.monthlyExpenses) + num(stats.payrollCosts);
+  const net = revenue - costs;
 
   return (
     <Card padding="lg" className="h-full flex flex-col">
@@ -91,15 +108,15 @@ export function GoalsWidget({ data }: { data?: DashboardData }) {
       <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-[var(--warm-sand)]">
         <div>
           <div className="text-xs text-[var(--soft-stone)] uppercase tracking-wider">Revenue</div>
-          <div className="text-lg font-bold text-[var(--warm-ink)]">${stats.monthlyRevenue.toLocaleString()}</div>
+          <div className="text-lg font-bold text-[var(--warm-ink)]">{money(revenue)}</div>
         </div>
         <div>
           <div className="text-xs text-[var(--soft-stone)] uppercase tracking-wider">Expenses</div>
-          <div className="text-lg font-bold text-[var(--warm-ink)]">${stats.monthlyExpenses.toLocaleString()}</div>
+          <div className="text-lg font-bold text-[var(--warm-ink)]">{money(stats.monthlyExpenses)}</div>
         </div>
         <div>
           <div className="text-xs text-[var(--soft-stone)] uppercase tracking-wider">Payroll</div>
-          <div className="text-lg font-bold text-[var(--warm-ink)]">${stats.payrollCosts.toLocaleString()}</div>
+          <div className="text-lg font-bold text-[var(--warm-ink)]">{money(stats.payrollCosts)}</div>
         </div>
       </div>
     </Card>
