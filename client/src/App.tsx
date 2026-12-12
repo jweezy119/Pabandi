@@ -82,6 +82,7 @@ const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const PostProjectPage = lazy(() => import('./pages/marketplace/PostProjectPage'));
 const AdminRevenuePage = lazy(() => import('./pages/marketplace/AdminRevenuePage'));
 const IngestionPage = lazy(() => import('./pages/admin/IngestionPage'));
+const ActivationFunnelPage = lazy(() => import('./pages/admin/ActivationFunnelPage'));
 const CompanyIntelPage = lazy(() => import('./pages/admin/CompanyIntelPage'));
 const WhatsAppAdminDashboard = lazy(() => import('./pages/admin/WhatsAppAdminDashboard'));
 const DemoWalkthroughPage = lazy(() => import('./pages/DemoWalkthroughPage'));
@@ -734,6 +735,7 @@ function AnimatedAppRoutes() {
             <Route path="r/:code" element={<PlaceholderPage />} />
             <Route path="city/:slug" element={<PlaceholderPage />} />
             <Route path="admin/ingest" element={<IngestionPage />} />
+            <Route path="admin/funnel" element={<ActivationFunnelPage />} />
             <Route path="admin/company-intel" element={<CompanyIntelPage />} />
             <Route path="admin/setup" element={<PlaceholderPage />} />
           </Route>
