@@ -78,6 +78,38 @@ html[data-theme="dark"] [class~="bg-[var(--warm-ink)]"] {
   color: var(--pab-on-accent) !important;
 }
 
+/* ── Accent text on light surfaces ───────────────────────────────────
+   The accent tokens are tuned as FILLS: light enough that dark ink sits on
+   them comfortably. Used as text on cream or warm-sand they measure
+   1.5–2.8:1 (clay 2.84, sage 2.63, ochre 1.90, rose 1.89, sky 1.49), which is
+   the "colours are off, can't read it" light mode. These are the same hues at
+   text weight; every one is >= 4.5:1 on cream, warm-sand and white. */
+:root {
+  --pab-text-clay: #8f4a2e;
+  --pab-text-terracotta: #7d3a22;
+  --pab-text-sage: #45633a;
+  --pab-text-ochre: #6f4a08;
+  --pab-text-rose: #84333e;
+  --pab-text-sky: #3a5c77;
+}
+
+html[data-theme="light"] [class~="text-[var(--clay)]"] { color: var(--pab-text-clay) !important; }
+html[data-theme="light"] [class~="text-[var(--terracotta)]"] { color: var(--pab-text-terracotta) !important; }
+html[data-theme="light"] [class~="text-[var(--sage)]"] { color: var(--pab-text-sage) !important; }
+html[data-theme="light"] [class~="text-[var(--muted-ochre)]"] { color: var(--pab-text-ochre) !important; }
+html[data-theme="light"] [class~="text-[var(--dusty-rose)]"] { color: var(--pab-text-rose) !important; }
+html[data-theme="light"] [class~="text-[var(--sky-wash)]"] { color: var(--pab-text-sky) !important; }
+
+/* Inline styles escape class selectors. Match only elements that mention the
+   accent as a colour and do not also declare a background, so accent FILLS
+   keep the ink the rules above set. */
+html[data-theme="light"] [style*="color: var(--clay)"]:not([style*="background"]) { color: var(--pab-text-clay) !important; }
+html[data-theme="light"] [style*="color: var(--terracotta)"]:not([style*="background"]) { color: var(--pab-text-terracotta) !important; }
+html[data-theme="light"] [style*="color: var(--sage)"]:not([style*="background"]) { color: var(--pab-text-sage) !important; }
+html[data-theme="light"] [style*="color: var(--muted-ochre)"]:not([style*="background"]) { color: var(--pab-text-ochre) !important; }
+html[data-theme="light"] [style*="color: var(--dusty-rose)"]:not([style*="background"]) { color: var(--pab-text-rose) !important; }
+html[data-theme="light"] [style*="color: var(--sky-wash)"]:not([style*="background"]) { color: var(--pab-text-sky) !important; }
+
 /* ═══════════════════════════════════════════════════════════════════
    Theme consistency: the authenticated OS shell follows the theme toggle.
 
