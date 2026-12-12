@@ -92,6 +92,7 @@ const domainRoutes: [string, string][] = [
 
   // 4. Escrow & Disputes Domain
   ['/escrow', './escrow.routes'],
+  ['/property-manager', './propertyManager.routes'],
   ['/disputes', './dispute.routes'],
 
   // 5. Payments & Invoicing Domain

@@ -2217,3 +2217,246 @@ model RepairOrder {
   @@index([vehicleId])
   @@index([status])
 }
+
+// ─── Property OS ──────────────────────────────────────────────────────────
+// The Property OS pages were UI-only: no routes and no models existed.
+// These are the models behind /property-manager. The manager is scoped by
+// userId (no User relation, to keep this vertical independent of auth schema).
+
+model PropertyManagerProfile {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  companyName             String?
+  phone                   String?
+  role                    String?
+  slug                    String?  @unique
+  brandColor              String?
+  tagline                 String?
+  businessType            String?
+  screeningEnabled        Boolean  @default(false)
+  backgroundCheckRequired Boolean  @default(false)
+  paymentRemindersEnabled Boolean  @default(true)
+  settings                Json?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  properties   Property[]
+  tenants      PropertyTenant[]
+  leases       PropertyLease[]
+  tickets      PropertyMaintenanceTicket[]
+  payments     PropertyRentPayment[]
+  activity     PropertyActivity[]
+  webhooks     PropertyWebhook[]
+  appointments PropertyAppointment[]
+  applications PropertyApplication[]
+}
+
+model Property {
+  id            String   @id @default(cuid())
+  managerId     String
+  title         String
+  address       String?
+  city          String?
+  state         String?
+  type          String   @default("RESIDENTIAL")
+  unitCount     Int      @default(1)
+  occupiedUnits Int      @default(0)
+  rentAmount    Float    @default(0)
+  petFee        Float    @default(0)
+  lateFee       Float    @default(0)
+  lateGraceDays Int      @default(5)
+  utilities     String[] @default([])
+  status        String   @default("ACTIVE")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  manager      PropertyManagerProfile   @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  units        PropertyUnit[]
+  tenants      PropertyTenant[]
+  leases       PropertyLease[]
+  tickets      PropertyMaintenanceTicket[]
+  payments     PropertyRentPayment[]
+  appointments PropertyAppointment[]
+  applications PropertyApplication[]
+
+  @@index([managerId])
+}
+
+model PropertyUnit {
+  id         String  @id @default(cuid())
+  propertyId String
+  unitNumber String
+  beds       Int     @default(1)
+  baths      Float   @default(1)
+  sqft       Int     @default(0)
+  rentAmount Float   @default(0)
+  status     String  @default("VACANT")
+
+  property Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenants  PropertyTenant[]
+  leases   PropertyLease[]
+
+  @@index([propertyId])
+}
+
+model PropertyTenant {
+  id         String   @id @default(cuid())
+  managerId  String
+  propertyId String?
+  unitId     String?
+  firstName  String
+  lastName   String
+  email      String
+  phone      String?
+  status     String   @default("ACTIVE")
+  riskBand   String?
+  riskScore  Int?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  manager  PropertyManagerProfile    @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  property Property?                 @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  unit     PropertyUnit?             @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  leases   PropertyLease[]
+  payments PropertyRentPayment[]
+  tickets  PropertyMaintenanceTicket[]
+
+  @@index([managerId])
+  @@index([email])
+}
+
+model PropertyLease {
+  id            String   @id @default(cuid())
+  managerId     String
+  propertyId    String
+  unitId        String?
+  tenantId      String?
+  tenantName    String?
+  tenantEmail   String?
+  leaseType     String   @default("STANDARD")
+  startDate     DateTime
+  endDate       DateTime
+  rentAmount    Float
+  depositAmount Float    @default(0)
+  status        String   @default("ACTIVE")
+  notes         String?
+  documentUrl   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  manager  PropertyManagerProfile @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  property Property               @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit     PropertyUnit?          @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  tenant   PropertyTenant?        @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  payments PropertyRentPayment[]
+
+  @@index([managerId])
+  @@index([status])
+}
+
+model PropertyMaintenanceTicket {
+  id              String   @id @default(cuid())
+  managerId       String
+  propertyId      String?
+  tenantId        String?
+  title           String
+  description     String?
+  priority        String   @default("MEDIUM")
+  status          String   @default("OPEN")
+  cost            Float?
+  contractor      String?
+  contractorEmail String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  manager  PropertyManagerProfile @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  property Property?              @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  tenant   PropertyTenant?        @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([managerId])
+  @@index([status])
+}
+
+model PropertyRentPayment {
+  id         String    @id @default(cuid())
+  managerId  String
+  propertyId String?
+  tenantId   String?
+  leaseId    String?
+  amount     Float
+  period     String?
+  status     String    @default("PAID")
+  method     String?
+  paidAt     DateTime  @default(now())
+  dueDate    DateTime?
+
+  manager  PropertyManagerProfile @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  property Property?              @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  tenant   PropertyTenant?        @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  lease    PropertyLease?         @relation(fields: [leaseId], references: [id], onDelete: SetNull)
+
+  @@index([managerId])
+  @@index([paidAt])
+}
+
+model PropertyActivity {
+  id        String   @id @default(cuid())
+  managerId String
+  kind      String
+  message   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  manager PropertyManagerProfile @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@index([managerId, createdAt])
+}
+
+model PropertyWebhook {
+  id        String   @id @default(cuid())
+  managerId String
+  url       String
+  events    String[] @default([])
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  manager PropertyManagerProfile @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@index([managerId])
+}
+
+model PropertyAppointment {
+  id          String    @id @default(cuid())
+  managerId   String
+  propertyId  String?
+  tenantEmail String
+  tenantName  String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  notes       String?
+  status      String    @default("SCHEDULED")
+  createdAt   DateTime  @default(now())
+
+  manager  PropertyManagerProfile @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  property Property?              @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([managerId])
+}
+
+model PropertyApplication {
+  id            String   @id @default(cuid())
+  managerId     String
+  propertyId    String?
+  tenantEmail   String
+  tenantName    String?
+  status        String   @default("PENDING")
+  decisionNotes String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  manager  PropertyManagerProfile @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  property Property?              @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([managerId])
+}

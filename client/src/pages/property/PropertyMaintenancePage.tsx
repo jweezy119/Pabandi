@@ -51,7 +51,10 @@ export default function PropertyMaintenancePage() {
         requireEscrow: contractorForm.requireEscrow,
       });
       if (res.data?.success) {
-        setDispatchSuccess(`Dispatched to ContactOS Job #${res.data?.data?.job?.id?.slice(-6) || ''}. Escrow funds locked in contract.`);
+        const ticketId = res.data?.data?.ticket?.id;
+        setDispatchSuccess(
+          `Contractor dispatched${ticketId ? ` on ticket #${ticketId.slice(-6)}` : ''}. Cost and scope saved.`,
+        );
         setTimeout(() => {
           setDispatchModalTicket(null);
           setDispatchSuccess(null);
