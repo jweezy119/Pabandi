@@ -216,6 +216,7 @@ model User {
 
   @@index([email])
   @@index([role])
+  sulhaArbiter SulhaArbiter?
 }
 
 model Business {
@@ -2301,4 +2302,22 @@ model AgentReceiptBatch {
   createdAt   DateTime  @default(now())
 
   @@index([agentKeyId, createdAt])
+}
+
+/// An onboarded Sulha arbiter. Platform roles still work; this table lets an
+/// admin grant arbitration rights to a specific account and keeps a record of
+/// why.
+model SulhaArbiter {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  active    Boolean  @default(true)
+  expertise String[] @default([])
+  stakePab  Float    @default(0)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([active])
 }

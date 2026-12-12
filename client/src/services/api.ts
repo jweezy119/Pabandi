@@ -510,6 +510,12 @@ export const disputeService = {
     apiClient.post(`/disputes/${disputeId}/resolve`, data).then(res => res.data),
   appeal: (disputeId: string, reason: string) =>
     apiClient.post(`/disputes/${disputeId}/appeal`, { reason }).then(res => res.data),
+  queue: () => apiClient.get('/disputes/queue').then(res => res.data),
+  arbiters: () => apiClient.get('/disputes/arbiters').then(res => res.data),
+  registerArbiter: (data: { userId: string; expertise?: string[]; stakePab?: number; notes?: string }) =>
+    apiClient.post('/disputes/arbiters', data).then(res => res.data),
+  deactivateArbiter: (userId: string) =>
+    apiClient.delete(`/disputes/arbiters/${userId}`).then(res => res.data),
 };
 
 export const payoutService = {
