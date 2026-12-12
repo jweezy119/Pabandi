@@ -225,7 +225,7 @@ export function TrustDossier({
                       </span>
                     </span>
                     <span className="money-number shrink-0" style={{ fontSize: 13 }}>
-                      ${j.price.toLocaleString()}
+                      ${Number(j.price ?? 0).toLocaleString()}
                     </span>
                   </div>
                 );
