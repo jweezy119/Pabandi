@@ -5,6 +5,11 @@ import { EMAIL_QUEUE, runEmailJob } from './email.queue';
 import type { EmailJob } from './email.queue';
 import { syncAllChannels } from '../services/channelSync.service';
 import { anchorReceiptBatch } from '../services/agentReceiptAnchor.service';
+import {
+  EscrowV2Indexer,
+  createPrismaEventRepo,
+  createSolanaReader,
+} from '../services/escrowV2Indexer.service';
 
 /**
  * Dedicated worker process. Render runs this as a separate service with
@@ -64,6 +69,32 @@ if (process.env.RECEIPT_ANCHOR_ENABLED === 'true') {
   };
   setInterval(() => void anchor(), intervalMs);
   void anchor();
+}
+
+// Escrow v2 event indexer. Off by default: it needs a reachable RPC and the
+// v2 program to actually be deployed, and it advances a Redis cursor.
+if (process.env.ESCROW_V2_INDEXER_ENABLED === 'true') {
+  const indexer = new EscrowV2Indexer({
+    reader: createSolanaReader(),
+    repo: createPrismaEventRepo(),
+  });
+  const intervalMs = Number(process.env.ESCROW_V2_INDEXER_INTERVAL_MS || 60_000);
+  const tick = async () => {
+    try {
+      const result = await indexer.poll(25);
+      if (result.scanned > 0) {
+        logger.info(
+          `[Worker] escrow v2 indexer: scanned ${result.scanned}, inserted ${result.inserted}`,
+        );
+      }
+    } catch (error) {
+      logger.warn(
+        `[Worker] escrow v2 indexer failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+  setInterval(() => void tick(), intervalMs);
+  void tick();
 }
 
 logger.info(`[Worker] listening on ${EMAIL_QUEUE}`);
