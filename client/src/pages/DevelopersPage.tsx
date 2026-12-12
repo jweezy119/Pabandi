@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { apiUrl } from '../utils/apiHost';
 import { Link } from 'react-router-dom';
 import {
   Code2,
@@ -199,7 +200,7 @@ export default function DevelopersPage() {
     setOrchestratorLoading(true);
     setOrchestratorResponse(null);
     try {
-      const res = await fetch('https://pabandi.onrender.com/api/v1/payments', {
+      const res = await fetch(apiUrl('/api/v1/payments'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
