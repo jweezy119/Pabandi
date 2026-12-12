@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import { Building2, Users, Bot, Tag } from 'lucide-react';
 import { GUARANTEE_STEPS } from '../components/GuaranteeVisuals';
 import { LiveEscrowPreview } from '../components/landing/LiveEscrowPreview';
+import LiquidDistortion from '../components/landing/LiquidDistortion';
 import { apiClient, API_HOST } from '../services/api';
 import GlassNavHeader, { type GlassNavLink } from '../components/GlassNavHeader';
 import './LandingGlass.css';
@@ -350,6 +351,7 @@ export default function LandingPage() {
       <main>
         {/* ── Hero ──────────────────────────────────────────────────────── */}
         <section className="pg-hero" aria-labelledby="pg-hero-title">
+          <LiquidDistortion className="hero" variant="mixed" seed={3} opacity={0.55} />
           <div className="pg-container pg-hero-grid">
             <div>
               <Link to="/agents" className="pg-pill">
@@ -433,6 +435,7 @@ export default function LandingPage() {
 
         {/* ── Products ──────────────────────────────────────────────────── */}
         <section id="products" className="pg-section" aria-labelledby="pg-products-title">
+          <LiquidDistortion className="right" variant="indigo" seed={7} opacity={0.4} />
           <div className="pg-container">
             <Reveal className="pg-head">
               <span className="pg-eyebrow">Products</span>
@@ -515,6 +518,7 @@ export default function LandingPage() {
 
         {/* ── Proof ─────────────────────────────────────────────────────── */}
         <section className="pg-section" aria-labelledby="pg-proof-title">
+          <LiquidDistortion className="left" variant="teal" seed={11} opacity={0.4} />
           <div className="pg-container">
             <Reveal className="pg-head center">
               <span className="pg-eyebrow">Network</span>
@@ -557,6 +561,7 @@ export default function LandingPage() {
 
         {/* ── Pricing ───────────────────────────────────────────────────── */}
         <section className="pg-section" aria-labelledby="pg-pricing-title">
+          <LiquidDistortion className="low" variant="clay" seed={17} opacity={0.35} />
           <div className="pg-container">
             <Reveal className="pg-head center">
               <span className="pg-eyebrow">Pricing</span>
