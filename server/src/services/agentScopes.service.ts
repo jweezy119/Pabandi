@@ -41,6 +41,10 @@ export const TOOL_SCOPES: Record<string, string[]> = {
   pabandi_crm_wallet_screening_history: ['crm_read'],
   pabandi_agent_notifications: ['identity'],
   pabandi_trust_attestation_verify: ['trust'],
+  pabandi_policy_check: ['trust'],
+  pabandi_receipt_get: ['identity'],
+  pabandi_receipt_verify: ['identity'],
+  pabandi_receipt_list: ['identity'],
 };
 
 export function userHasScope(user: AgentToolUser | undefined, toolName: string): boolean {

@@ -3,7 +3,19 @@ import { Redis as UpstashRedis } from '@upstash/redis';
 import { logger } from '../utils/logger';
 
 /**
- * Optional Redis connection, shared by the trust cache and the BullMQ queues.
+ * Optional Redis connections, split by what the data is for.
+ *
+ * ─── WHY TWO HANDLES ────────────────────────────────────────────────────────
+ * Not all Redis use here is equal. BullMQ queues are durable work: a lost key
+ * is a lost job. Sessions, idempotency keys, replay guards, cache entries and
+ * indexer cursors are reconstructible: a lost key costs a re-login or a
+ * recomputation. Mixing them in one database means cache pressure or a cache
+ * flush can reach the queue, and it makes an eviction policy that is right for
+ * one wrong for the other.
+ *
+ * `REDIS_URL` is the queue/worker connection. `CACHE_REDIS_URL` is the cache and
+ * session connection, defaulting to `REDIS_URL` so existing deployments keep
+ * working unchanged. Point them at separate Upstash databases to isolate them.
  *
  * ─── WHY REDIS IS OPTIONAL HERE ─────────────────────────────────────────────
  * Everything that uses Redis in this codebase has a correct behaviour without
@@ -14,9 +26,8 @@ import { logger } from '../utils/logger';
  * That matters because a hard Redis dependency inverts the purpose of this
  * phase. The stated goal is to stop the API crashing. A server that refuses to
  * boot when its cache is unreachable crashes harder than one that quietly reads
- * a row it needed to read anyway. So `REDIS_URL` absent, or a Redis that is
- * down, or a Redis that hangs, all resolve to "no cache" rather than to an
- * exception on a request path.
+ * a row it needed to read anyway. So an absent URL, a down Redis, or a hanging
+ * Redis all resolve to "no cache" rather than to an exception on a request path.
  *
  * The same applies to how failures are reported. ioredis emits 'error' on every
  * failed reconnect; an unhandled 'error' event on an EventEmitter throws, which
@@ -25,15 +36,9 @@ import { logger } from '../utils/logger';
  */
 
 const REDIS_URL = process.env.REDIS_URL ?? '';
+const CACHE_REDIS_URL = process.env.CACHE_REDIS_URL ?? REDIS_URL;
 
-/**
- * Upstash REST credentials.
- *
- * Separate from REDIS_URL on purpose: the REST API is HTTP, so it works from
- * serverless/edge runtimes that cannot hold a TCP connection, but it cannot
- * back BullMQ, which needs a real connection. Both clients can point at the
- * same database; they are different transports, not different stores.
- */
+/** Upstash REST credentials (lazy; unrelated to the TCP connections). */
 const UPSTASH_REDIS_REST_URL = process.env.UPSTASH_REDIS_REST_URL ?? '';
 const UPSTASH_REDIS_REST_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? '';
 
@@ -50,121 +55,128 @@ const BASE_OPTIONS: RedisOptions = {
   lazyConnect: true,
 };
 
-let client: Redis | null = null;
-let connecting: Promise<Redis | null> | null = null;
-let available = false;
-let lastFailureLogged = 0;
+interface RedisHandle {
+  get(): Promise<Redis | null>;
+  isAvailable(): boolean;
+  isConfigured(): boolean;
+  close(): Promise<void>;
+}
 
-/**
- * Get the shared client, connecting on first use.
- *
- * Never rejects. Resolves to null when Redis is not configured or not
- * reachable, which is the signal every caller checks.
- */
-export async function getRedis(): Promise<Redis | null> {
-  if (!REDIS_URL) {
-    return null;
-  }
+function createHandle(url: string, label: string): RedisHandle {
+  let client: Redis | null = null;
+  let connecting: Promise<Redis | null> | null = null;
+  let available = false;
+  let lastFailureLogged = 0;
 
-  if (client && available) {
-    return client;
-  }
-
-  // Coalesce concurrent first-callers onto one connection attempt. Without
-  // this, a cold start with ten requests in flight opens ten clients.
-  if (!connecting) {
-    connecting = (async () => {
-      try {
-        if (!client) {
-          client = new Redis(REDIS_URL, BASE_OPTIONS);
-          attachHandlers(client);
-        }
-
-        await client.connect();
-        available = true;
-        return client;
-      } catch (error) {
-        available = false;
-        // Throttled: a down Redis produces an error every retryStrategy tick,
-        // and one log line per retry buries everything else.
-        const now = Date.now();
-        if (now - lastFailureLogged > 60_000) {
-          lastFailureLogged = now;
-          logger.warn(
-            `[Redis] unavailable, continuing without cache: ${error instanceof Error ? error.message : String(error)}`
-          );
-        }
-        return null;
-      } finally {
-        connecting = null;
+  function attachHandlers(instance: Redis): void {
+    instance.on('error', (err: Error) => {
+      available = false;
+      const now = Date.now();
+      if (now - lastFailureLogged > 60_000) {
+        lastFailureLogged = now;
+        logger.warn(`[${label}] connection error: ${err.message}`);
       }
-    })();
+    });
+    instance.on('ready', () => {
+      available = true;
+      logger.info(`[${label}] connected`);
+    });
+    // A 'ready' after a drop is the only place `available` can truthfully go
+    // back to true, since get() short-circuits on it.
+    instance.on('end', () => {
+      available = false;
+    });
   }
 
-  return connecting;
+  return {
+    async get(): Promise<Redis | null> {
+      if (!url) return null;
+      if (client && available) return client;
+
+      // Coalesce concurrent first-callers onto one connection attempt. Without
+      // this, a cold start with ten requests in flight opens ten clients.
+      if (!connecting) {
+        connecting = (async () => {
+          try {
+            if (!client) {
+              client = new Redis(url, BASE_OPTIONS);
+              attachHandlers(client);
+            }
+            await client.connect();
+            available = true;
+            return client;
+          } catch (error) {
+            available = false;
+            // Throttled: a down Redis produces an error every retryStrategy
+            // tick, and one log line per retry buries everything else.
+            const now = Date.now();
+            if (now - lastFailureLogged > 60_000) {
+              lastFailureLogged = now;
+              logger.warn(
+                `[${label}] unavailable, continuing without it: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
+            return null;
+          } finally {
+            connecting = null;
+          }
+        })();
+      }
+      return connecting;
+    },
+
+    isAvailable(): boolean {
+      return available;
+    },
+
+    isConfigured(): boolean {
+      return url !== '';
+    },
+
+    async close(): Promise<void> {
+      if (!client) return;
+      const instance = client;
+      client = null;
+      available = false;
+      connecting = null;
+      try {
+        await instance.quit();
+      } catch {
+        instance.disconnect();
+      }
+    },
+  };
 }
 
-function attachHandlers(instance: Redis): void {
-  instance.on('error', (err: Error) => {
-    available = false;
-    const now = Date.now();
-    if (now - lastFailureLogged > 60_000) {
-      lastFailureLogged = now;
-      logger.warn(`[Redis] connection error: ${err.message}`);
-    }
-  });
+const queueHandle = createHandle(REDIS_URL, 'Redis');
+// Same URL means one connection, not two to the same database.
+const cacheHandle = CACHE_REDIS_URL === REDIS_URL ? queueHandle : createHandle(CACHE_REDIS_URL, 'RedisCache');
 
-  instance.on('ready', () => {
-    available = true;
-    logger.info('[Redis] connected');
-  });
+/** Queue/worker connection (BullMQ, durable jobs). */
+export function getRedis(): Promise<Redis | null> {
+  return queueHandle.get();
+}
 
-  // A 'ready' after a drop is the only place `available` can truthfully go back
-  // to true, since getRedis() short-circuits on it.
-  instance.on('end', () => {
-    available = false;
-  });
+/** Cache/session connection (reconstructible data). */
+export function getCacheRedis(): Promise<Redis | null> {
+  return cacheHandle.get();
 }
 
 /**
- * Whether Redis answered most recently. Callers that have already awaited
- * `getRedis()` should branch on its result rather than this, since this is a
- * snapshot that can be stale by the next line.
+ * Whether the queue Redis answered most recently. Callers that have already
+ * awaited `getRedis()` should branch on its result rather than this, since this
+ * is a snapshot that can be stale by the next line.
  */
 export function isRedisAvailable(): boolean {
-  return available;
+  return queueHandle.isAvailable();
 }
 
 export function isRedisConfigured(): boolean {
-  return REDIS_URL !== '';
+  return queueHandle.isConfigured();
 }
 
-let upstashClient: UpstashRedis | null = null;
-
-/**
- * Upstash REST client, created on first use.
- *
- * Returns null when the REST credentials are absent, matching the contract of
- * `getRedis()`: Redis is optional everywhere in this codebase, and callers must
- * handle its absence rather than crash. The token is validated lazily by the
- * first request instead of at import time, so a missing/misconfigured Upstash
- * account cannot take down a process that never uses it.
- */
-export function getUpstashRedis(): UpstashRedis | null {
-  if (!UPSTASH_REDIS_REST_URL || !UPSTASH_REDIS_REST_TOKEN) {
-    return null;
-  }
-  if (!upstashClient) {
-    upstashClient = new UpstashRedis({
-      url: UPSTASH_REDIS_REST_URL,
-      token: UPSTASH_REDIS_REST_TOKEN,
-    });
-  }
-  return upstashClient;
-}
-
-export function isUpstashConfigured(): boolean {
-  return UPSTASH_REDIS_REST_URL !== '' && UPSTASH_REDIS_REST_TOKEN !== '';
+export function isCacheRedisConfigured(): boolean {
+  return cacheHandle.isConfigured();
 }
 
 /**
@@ -173,7 +185,7 @@ export function isUpstashConfigured(): boolean {
  * have it, so compute it.
  */
 export async function cacheGet<T>(key: string): Promise<T | null> {
-  const redis = await getRedis();
+  const redis = await getCacheRedis();
   if (!redis) return null;
 
   try {
@@ -194,7 +206,7 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
  * written must not fail the request that produced the value.
  */
 export async function cacheSet(key: string, value: unknown, ttlSeconds: number): Promise<void> {
-  const redis = await getRedis();
+  const redis = await getCacheRedis();
   if (!redis) return;
 
   try {
@@ -211,7 +223,7 @@ export async function cacheSet(key: string, value: unknown, ttlSeconds: number):
 export async function cacheDel(...keys: string[]): Promise<void> {
   if (keys.length === 0) return;
 
-  const redis = await getRedis();
+  const redis = await getCacheRedis();
   if (!redis) return;
 
   try {
@@ -222,18 +234,38 @@ export async function cacheDel(...keys: string[]): Promise<void> {
 }
 
 /**
- * Close the connection. Used by tests and by a graceful worker shutdown;
+ * Close both connections. Used by tests and by a graceful worker shutdown;
  * without it a ts-node process holding an open socket never exits.
  */
 export async function closeRedis(): Promise<void> {
-  if (!client) return;
-  const instance = client;
-  client = null;
-  available = false;
-  connecting = null;
-  try {
-    await instance.quit();
-  } catch {
-    instance.disconnect();
+  await Promise.all([queueHandle.close(), cacheHandle.close()]);
+}
+
+// ─── Upstash REST client ───────────────────────────────────────────────────
+
+let upstashClient: UpstashRedis | null = null;
+
+/**
+ * Upstash REST client, created on first use.
+ *
+ * Separate from the TCP handles on purpose: the REST API works from
+ * serverless/edge runtimes that cannot hold a connection, but it cannot back
+ * BullMQ, which needs a real connection. Returns null when unconfigured,
+ * matching the optional-Redis contract above.
+ */
+export function getUpstashRedis(): UpstashRedis | null {
+  if (!UPSTASH_REDIS_REST_URL || !UPSTASH_REDIS_REST_TOKEN) {
+    return null;
   }
+  if (!upstashClient) {
+    upstashClient = new UpstashRedis({
+      url: UPSTASH_REDIS_REST_URL,
+      token: UPSTASH_REDIS_REST_TOKEN,
+    });
+  }
+  return upstashClient;
+}
+
+export function isUpstashConfigured(): boolean {
+  return UPSTASH_REDIS_REST_URL !== '' && UPSTASH_REDIS_REST_TOKEN !== '';
 }
