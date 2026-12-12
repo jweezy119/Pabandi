@@ -58,7 +58,47 @@
   100% { transform: translate3d(40px, 30px, 0) scale(1.08); }
 }
 
-.pg-container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; position: relative; }
+/* Liquid distortion graphics --------------------------------------------- */
+/* Decorative SVG blobs warped by a fractal-noise displacement filter. The
+ * filter is static; only the filtered group is transformed, which is far
+ * cheaper than animating the turbulence itself. */
+.pg-liquid {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  contain: paint;
+}
+.pg-liquid svg { display: block; width: 100%; height: 100%; }
+.pg-liquid-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+  animation: pg-liquid-drift 30s ease-in-out infinite alternate;
+}
+.pg-liquid-group.is-static { animation: none; }
+
+@keyframes pg-liquid-drift {
+  0% { transform: rotate(0deg) scale(1) translate3d(0, 0, 0); }
+  50% { transform: rotate(7deg) scale(1.06) translate3d(12px, -8px, 0); }
+  100% { transform: rotate(-6deg) scale(0.97) translate3d(-10px, 10px, 0); }
+}
+
+/* Placement is per-section: the section is the positioning context. */
+.pg-hero { position: relative; }
+.pg-liquid.hero { width: 680px; height: 680px; top: -210px; right: -170px; }
+.pg-liquid.left { width: 520px; height: 520px; left: -220px; top: 12%; }
+.pg-liquid.right { width: 560px; height: 560px; right: -240px; top: 26%; }
+.pg-liquid.low { width: 600px; height: 600px; left: 32%; bottom: -240px; }
+
+@media (max-width: 900px) {
+  .pg-liquid { transform: scale(0.75); }
+  .pg-liquid.hero { right: -260px; top: -240px; }
+  .pg-liquid.left { left: -300px; }
+  .pg-liquid.right { right: -320px; }
+}
+
+.pg-container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
 
 /* Glass primitive --------------------------------------------------------- */
 .pg-glass {
