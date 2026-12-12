@@ -177,6 +177,20 @@ const AgentDashboardPage = lazy(() => import('./pages/me/AgentDashboardPage'));
 // splitting, so they are deferred too.
 import { MotionConfig } from 'framer-motion';
 import { useBusinessSettings } from './hooks/useBusinessSettings';
+import PropertyOSUnavailable from './pages/property/PropertyOSUnavailable';
+
+/**
+ * Property OS is UI-only right now: its pages call /property-manager/* and
+ * /property/* endpoints that the server does not implement, and there are no
+ * Property/Unit/Lease/Tenant models. The routes stay behind this flag so users
+ * get an explanation instead of a wall of 404s.
+ */
+const PROPERTY_OS_ENABLED = import.meta.env.VITE_PROPERTY_OS_ENABLED === 'true';
+
+function PropertyOSGate({ children }: { children: React.ReactNode }) {
+  if (!PROPERTY_OS_ENABLED) return <PropertyOSUnavailable />;
+  return <>{children}</>;
+}
 
 function FeatureGate({ feature, children }: { feature: string; children: React.ReactNode }) {
   const { settings } = useBusinessSettings();
@@ -316,12 +330,12 @@ function AnimatedAppRoutes() {
 
           <Route path="business" element={<BusinessPage />} />
           {/* PropertyOS (formerly AbodeOS) - Property Management */}
-          <Route path="property" element={<PropertyOSPage />} />
-          <Route path="property/tenants" element={<PropertyTenantsPage />} />
-          <Route path="property/tenants/:id" element={<PropertyTenantDetailPage />} />
-          <Route path="property/leases" element={<PropertyLeasesPage />} />
-          <Route path="property/maintenance" element={<PropertyMaintenancePage />} />
-          <Route path="property/financials" element={<PropertyFinancialsPage />} />
+          <Route path="property" element={<PropertyOSGate><PropertyOSPage /></PropertyOSGate>} />
+          <Route path="property/tenants" element={<PropertyOSGate><PropertyTenantsPage /></PropertyOSGate>} />
+          <Route path="property/tenants/:id" element={<PropertyOSGate><PropertyTenantDetailPage /></PropertyOSGate>} />
+          <Route path="property/leases" element={<PropertyOSGate><PropertyLeasesPage /></PropertyOSGate>} />
+          <Route path="property/maintenance" element={<PropertyOSGate><PropertyMaintenancePage /></PropertyOSGate>} />
+          <Route path="property/financials" element={<PropertyOSGate><PropertyFinancialsPage /></PropertyOSGate>} />
 
           {/* FreightOS (formerly SafOS) - Freight & Logistics — DISABLED to focus on A2A and ContactOS/BookingOS */}
           {/* <Route path="freight" element={<FreightOSPage />} /> */}
