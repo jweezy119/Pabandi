@@ -501,7 +501,15 @@ export const disputeService = {
   list: (status?: string) =>
     apiClient.get(`/disputes${status ? `?status=${status}` : ''}`).then(res => res.data),
   get: (id: string) => apiClient.get(`/disputes/${id}`).then(res => res.data),
-  vote: (disputeId: string, data: { voteForId: string; reason?: string }) => apiClient.post(`/disputes/${disputeId}/vote`, data).then(res => res.data),
+  vote: (disputeId: string, data: { voteForId: string; businessBps?: number; reason?: string }) => apiClient.post(`/disputes/${disputeId}/vote`, data).then(res => res.data),
+  addEvidence: (disputeId: string, evidenceUrls: string[]) =>
+    apiClient.post(`/disputes/${disputeId}/evidence`, { evidenceUrls }).then(res => res.data),
+  requestRecommendation: (disputeId: string) =>
+    apiClient.post(`/disputes/${disputeId}/recommendation`).then(res => res.data),
+  resolve: (disputeId: string, data: { businessBps?: number; reason?: string }) =>
+    apiClient.post(`/disputes/${disputeId}/resolve`, data).then(res => res.data),
+  appeal: (disputeId: string, reason: string) =>
+    apiClient.post(`/disputes/${disputeId}/appeal`, { reason }).then(res => res.data),
 };
 
 export const payoutService = {
