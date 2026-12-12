@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getRedis } from '../src/lib/redis';
+import { getCacheRedis } from '../src/lib/redis';
 
 const fakeRedis = {
   get: vi.fn(),
@@ -8,13 +8,13 @@ const fakeRedis = {
 };
 
 vi.mock('../src/lib/redis', () => ({
-  getRedis: vi.fn(),
-  isRedisConfigured: vi.fn(() => true),
+  getCacheRedis: vi.fn(),
+  isCacheRedisConfigured: vi.fn(() => true),
 }));
 
 import { RedisSessionStore, createSessionStore } from '../src/lib/redisSessionStore';
 
-const mockedGetRedis = vi.mocked(getRedis);
+const mockedGetRedis = vi.mocked(getCacheRedis);
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -9,6 +9,8 @@ import { runConcierge } from './concierge.service';
 import { jevStatus } from './jev.service';
 import { searchAgentDocs } from './agentSearch.service';
 import { agentTrustTools } from './agentTrustTools.service';
+import { evaluatePolicy, type TrustBand } from './agentPolicy.service';
+import { getReceiptForActor, listReceiptsForActor, verifyStoredReceipt } from './agentReceiptStore.service';
 import { prisma } from '../utils/database';
 import { guardOutput, sanitizeUntrusted } from '../security/aiGuard';
 
@@ -148,4 +150,47 @@ export const agentToolHandlers: Record<string, Handler> = {
     if (args.agentAttestation) return agentTrustTools.verifyAgentPassport(args.agentAttestation);
     return agentTrustTools.verifyAttestation(args.attestation);
   },
+  pabandi_policy_check: async (args, user) =>
+    evaluatePolicy(
+      {
+        tool: String(args.tool || ''),
+        amountUsd: typeof args.amountUsd === 'number' ? args.amountUsd : undefined,
+        counterpartyTrustBand: args.counterpartyTrustBand as TrustBand | undefined,
+      },
+      {
+        spendLimitUsd: user?.spendLimitUsd ?? undefined,
+        spendUsedUsd: user?.spendUsedUsd ?? undefined,
+        requireHumanAboveUsd: process.env.AGENT_HUMAN_APPROVAL_ABOVE_USD
+          ? Number(process.env.AGENT_HUMAN_APPROVAL_ABOVE_USD)
+          : undefined,
+      },
+    ),
+  pabandi_receipt_get: async (args, user) => {
+    const row = await getReceiptForActor(String(args.id || ''), {
+      agentId: user?.agentId,
+      agentKeyId: user?.agentKeyId,
+      userId: user?.id,
+    });
+    if (!row) throw new Error('Receipt not found');
+    return {
+      id: row.id,
+      tool: row.tool,
+      decision: row.decision,
+      digest: row.digest,
+      prev: row.prev,
+      createdAt: row.createdAt,
+      receipt: row.receipt,
+    };
+  },
+  pabandi_receipt_verify: async (args, user) =>
+    verifyStoredReceipt(String(args.id || ''), {
+      agentId: user?.agentId,
+      agentKeyId: user?.agentKeyId,
+      userId: user?.id,
+    }),
+  pabandi_receipt_list: async (args, user) =>
+    listReceiptsForActor(
+      { agentId: user?.agentId, agentKeyId: user?.agentKeyId, userId: user?.id },
+      Number(args.limit || 20),
+    ),
 };

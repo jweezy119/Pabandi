@@ -501,7 +501,21 @@ export const disputeService = {
   list: (status?: string) =>
     apiClient.get(`/disputes${status ? `?status=${status}` : ''}`).then(res => res.data),
   get: (id: string) => apiClient.get(`/disputes/${id}`).then(res => res.data),
-  vote: (disputeId: string, data: { voteForId: string; reason?: string }) => apiClient.post(`/disputes/${disputeId}/vote`, data).then(res => res.data),
+  vote: (disputeId: string, data: { voteForId: string; businessBps?: number; reason?: string }) => apiClient.post(`/disputes/${disputeId}/vote`, data).then(res => res.data),
+  addEvidence: (disputeId: string, evidenceUrls: string[]) =>
+    apiClient.post(`/disputes/${disputeId}/evidence`, { evidenceUrls }).then(res => res.data),
+  requestRecommendation: (disputeId: string) =>
+    apiClient.post(`/disputes/${disputeId}/recommendation`).then(res => res.data),
+  resolve: (disputeId: string, data: { businessBps?: number; reason?: string }) =>
+    apiClient.post(`/disputes/${disputeId}/resolve`, data).then(res => res.data),
+  appeal: (disputeId: string, reason: string) =>
+    apiClient.post(`/disputes/${disputeId}/appeal`, { reason }).then(res => res.data),
+  queue: () => apiClient.get('/disputes/queue').then(res => res.data),
+  arbiters: () => apiClient.get('/disputes/arbiters').then(res => res.data),
+  registerArbiter: (data: { userId: string; expertise?: string[]; stakePab?: number; notes?: string }) =>
+    apiClient.post('/disputes/arbiters', data).then(res => res.data),
+  deactivateArbiter: (userId: string) =>
+    apiClient.delete(`/disputes/arbiters/${userId}`).then(res => res.data),
 };
 
 export const payoutService = {
@@ -676,37 +690,6 @@ export const trustPassportService = {
 export const treasuryService = {
   getSummary: () => apiClient.get('/treasury/summary'),
 };
-
-/**
- * Sulha (Optimistic Arbitration) — the staked arbitrator panel API.
- *
- * The dashboard at /contact/arbitration reads the queue and settles cases;
- * `resolve` carries the signing arbitrator's passport id, and the server
- * (not this client) decides whether that passport may rule.
- */
-export const sulhaService = {
-  queue: () => apiClient.get<{ success: boolean; data: { queue: SulhaDisputeRow[] } }>('/sulha/panel/queue').then((r) => r.data),
-  resolve: (disputeId: string, payload: { passportId: string; verdict: 'seller' | 'buyer'; note?: string }) =>
-    apiClient.post<{ success: boolean; data: { dispute: SulhaDisputeRow } }>(`/sulha/panel/${disputeId}/resolve`, payload).then((r) => r.data),
-};
-
-export interface SulhaDisputeRow {
-  id: string;
-  escrowId: string;
-  raisedByPassport: string;
-  reason: string;
-  evidenceJson: {
-    urls?: string[];
-    hashes?: string[];
-    appended?: Array<{ passportId: string; evidence: Record<string, unknown>; at: string }>;
-    notes?: string;
-    [key: string]: unknown;
-  };
-  status: string;
-  aiConfidence: number | null;
-  resolutionNotes: string | null;
-  createdAt: string;
-}
 
 export const economyService = {
   getStats: () => apiClient.get('/economy/stats'),

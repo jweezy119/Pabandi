@@ -216,6 +216,7 @@ model User {
 
   @@index([email])
   @@index([role])
+  sulhaArbiter SulhaArbiter?
 }
 
 model Business {
@@ -618,11 +619,39 @@ model Dispute {
   aiReview     Json?
   aiConfidence Float?
 
+  /// Sulha workflow: OPEN | EVIDENCE | REVIEW | RECOMMENDED | RESOLVED | APPEALED | CLOSED
+  sulhaState        String  @default("OPEN")
+  /// Final split on a 0..10000 scale, the share awarded to the merchant.
+  resolutionBps     Int?
+  /// Hash of the signed resolution receipt.
+  resolutionHash    String?
+  resolutionReceipt Json?
+  /// Set on the appeal case, pointing at the case it appeals.
+  appealedFromId    String?
+
   user     User? @relation("DisputesAgainst", fields: [userId], references: [id], onDelete: Cascade)
   reporter User? @relation("DisputesFiled", fields: [reportedById], references: [id])
+  sulhaVotes SulhaVote[]
 
   @@index([userId])
   @@index([contextType, contextId])
+  @@index([sulhaState])
+}
+
+/// One arbiter's vote on a Sulha case. One vote per arbiter per case.
+model SulhaVote {
+  id          String   @id @default(cuid())
+  disputeId   String
+  arbiterId   String
+  voteForId   String
+  businessBps Int
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  dispute Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+
+  @@unique([disputeId, arbiterId])
+  @@index([disputeId])
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -2216,4 +2245,79 @@ model RepairOrder {
   @@index([businessId])
   @@index([vehicleId])
   @@index([status])
+}
+
+/// Decoded escrow v2 program events, for reconciliation and audit.
+/// id is `<txSignature>:<eventIndex>` so re-indexing a transaction is a no-op.
+model EscrowV2Event {
+  id          String    @id
+  signature   String
+  name        String
+  escrow      String
+  data        Json
+  slot        BigInt?
+  blockTime   DateTime?
+  processedAt DateTime  @default(now())
+
+  @@index([escrow])
+  @@index([name])
+  @@index([signature])
+}
+
+/// Signed receipts for agent tool calls (RFC 0001 Phase 2).
+/// `receipt` holds the full signed document; the columns are the queryable
+/// projections of it. `digest` is the hash of the signed receipt, which is what
+/// the next receipt chains from.
+model AgentReceipt {
+  id         String   @id
+  /// Monotonic insertion order. createdAt is the transaction start time, which
+  /// can go backwards under a lock, so it cannot order the chain.
+  seq        BigInt   @unique @default(autoincrement())
+  agentId    String?
+  agentKeyId String?
+  userId     String?
+  tool       String
+  decision   String
+  prev       String?
+  digest     String
+  receipt    Json
+  merkleRoot String?
+  createdAt  DateTime @default(now())
+
+  @@index([agentId, createdAt])
+  @@index([tool])
+  @@index([decision])
+}
+
+/// A Merkle root committing to a batch of agent receipts, with the on-chain
+/// memo transaction that anchors it.
+model AgentReceiptBatch {
+  id          String    @id @default(cuid())
+  root        String    @unique
+  leafCount   Int
+  agentKeyId  String?
+  txSignature String?
+  cluster     String?
+  anchoredAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([agentKeyId, createdAt])
+}
+
+/// An onboarded Sulha arbiter. Platform roles still work; this table lets an
+/// admin grant arbitration rights to a specific account and keeps a record of
+/// why.
+model SulhaArbiter {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  active    Boolean  @default(true)
+  expertise String[] @default([])
+  stakePab  Float    @default(0)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([active])
 }
