@@ -13,6 +13,24 @@ describe('activation funnel', () => {
     expect(needsOnboarding({ preferredMode: 'business', profileType: 'SERVICE_BUSINESS' })).toBe(false);
   });
 
+  it('keeps the client and server event allowlists identical', () => {
+    const names = (source: string) =>
+      [...source.matchAll(/'([a-z0-9_]+)'/g)]
+        .map((match) => match[1])
+        .filter((name) => /^[a-z]+(_[a-z]+)+$/.test(name))
+        .filter((name) => !['token', 'authorization'].includes(name))
+        .sort();
+
+    const client = read('lib/analytics.ts');
+    const server = read('../../server/src/routes/analytics.routes.ts');
+    // Only the EVENT list region, so unrelated string literals (headers, keys)
+    // cannot make the comparison noisy.
+    const clientList = client.slice(client.indexOf('const EVENTS'), client.indexOf('] as const'));
+    const serverList = server.slice(server.indexOf('const EVENT_NAMES'), server.indexOf(']);', server.indexOf('const EVENT_NAMES')));
+
+    expect(names(clientList)).toEqual(names(serverList));
+  });
+
   it('sends only allowlisted, non-identifying events', () => {
     const source = read('lib/analytics.ts');
     for (const name of ['signup_started', 'account_created', 'first_booking_created', 'deposit_paid', 'booking_error']) {

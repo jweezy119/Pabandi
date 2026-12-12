@@ -3,6 +3,7 @@ import { useQuery } from 'react-query';
 import { useMutation, useQueryClient } from 'react-query';
 import { businessService } from '../services/api';
 import { Button, Chip, Surface, Stack, Badge, tokens } from '../design-system';
+import { track } from '../lib/analytics';
 
 function RiskBadge({ score }: { score: number }) {
   const level = score >= 75 ? 'CRITICAL' : score >= 50 ? 'HIGH' : score >= 30 ? 'MODERATE' : 'LOW';
@@ -45,7 +46,13 @@ export default function BusinessCrmPage() {
   const qc = useQueryClient();
   const generateLinkMutation = useMutation(
     () => businessService.generateBookingLink(businessId!),
-    { onSuccess: () => qc.invalidateQueries('my-business') }
+    {
+      onSuccess: () => {
+        // The distribution step: a merchant can now bring its own customers in.
+        track('booking_link_shared');
+        qc.invalidateQueries('my-business');
+      },
+    }
   );
 
   useEffect(() => {

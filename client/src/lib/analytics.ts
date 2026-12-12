@@ -16,6 +16,7 @@ const EVENTS = new Set([
   'onboarding_started', 'onboarding_completed',
   'first_booking_started', 'first_booking_created',
   'deposit_checkout_opened', 'deposit_paid', 'booking_error',
+  'booking_link_shared', 'agent_key_created',
 ] as const);
 
 export type ProductEventName = (typeof EVENTS extends Set<infer T> ? T : never) & string;

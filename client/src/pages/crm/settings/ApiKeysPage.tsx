@@ -3,6 +3,7 @@ import DashboardLayout from '../../../components/DashboardLayout';
 import { Card } from '../../../components/primitives/Card';
 import { Button } from '../../../components/primitives/Button';
 import { getAuthToken } from '../../../utils/authToken';
+import { track } from '../../../lib/analytics';
 
 const RAW_API_BASE = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
 const API_BASE = RAW_API_BASE.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '');
@@ -147,6 +148,9 @@ export function ApiKeysPage() {
         setErrorMsg(created?.error || 'Error generating key');
         return;
       }
+
+      // The agent funnel's first step: a developer can now call the MCP.
+      track('agent_key_created', { moneyScope: selectedPreset.hasMoneyScope });
 
       setRevealedKey({
         id: created.id,
