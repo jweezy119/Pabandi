@@ -5,6 +5,24 @@ import { resolve } from 'node:path';
 const read = (rel: string) => readFileSync(resolve(__dirname, '../..', rel), 'utf8');
 const css = () => read('src/styles/contrast-fixes.css');
 
+/** WCAG 2 relative luminance and contrast ratio. */
+function luminance(hex: string): number {
+  const value = hex.replace('#', '');
+  const channels = [0, 2, 4]
+    .map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255)
+    .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrast(foreground: string, background: string): number {
+  const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function tokenIn(sheet: string, name: string): string | undefined {
+  return sheet.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1];
+}
+
 describe('readable text on every colour', () => {
   it('defines a contrasting ink for both palettes', () => {
     const sheet = css();
@@ -85,5 +103,37 @@ describe('readable text on every colour', () => {
     const hook = read('src/hooks/useModeTransition.ts');
     expect(hook).not.toMatch(/setTimeout\(r, 600\)/);
     expect(hook).not.toMatch(/setTimeout\(r, 1200\)/);
+  });
+
+  it('accent text tones meet WCAG AA on every light surface', () => {
+    const sheet = css();
+    const warm = read('src/styles/warm-clay.css');
+    const surfaces = ['cream', 'warm-sand']
+      .map((name) => tokenIn(warm, name))
+      .filter((value): value is string => Boolean(value));
+    expect(surfaces).toHaveLength(2);
+
+    // The accent FILL tokens are the ones that fail as text. Asserting they
+    // fail keeps this test honest: if they ever become readable, the darker
+    // tones are no longer needed and this should be revisited.
+    expect(contrast(tokenIn(warm, 'clay')!, surfaces[0])).toBeLessThan(4.5);
+
+    for (const name of [
+      'pab-text-clay',
+      'pab-text-terracotta',
+      'pab-text-sage',
+      'pab-text-ochre',
+      'pab-text-rose',
+      'pab-text-sky',
+    ]) {
+      const foreground = tokenIn(sheet, name);
+      expect(foreground, `${name} must be defined`).toBeDefined();
+      for (const background of surfaces) {
+        expect(
+          contrast(foreground!, background),
+          `${name} (${foreground}) on ${background} (${background})`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });
