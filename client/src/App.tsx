@@ -23,6 +23,7 @@ const UniversalPaymentLinkPage = lazy(() => import('./pages/UniversalPaymentLink
 const OutreachPage = lazy(() => import('./pages/outreach/OutreachPage'));
 const DeveloperDashboardPage = lazy(() => import('./pages/DeveloperDashboardPage'));
 const IamConsolePage = lazy(() => import('./pages/developer/IamConsolePage'));
+const SulhaCasePage = lazy(() => import('./pages/SulhaCasePage'));
 const AgentPaymentsPage = lazy(() => import('./pages/AgentPaymentsPage'));
 const AgentsLandingPage = lazy(() => import('./pages/AgentsLandingPage'));
 const AgentsRegisterPage = lazy(() => import('./pages/AgentsRegisterPage'));
@@ -313,6 +314,7 @@ function AnimatedAppRoutes() {
                 standalone page with hardcoded data. */}
             <Route path="dashboard" element={<Navigate to={dashboardTarget} replace />} />
             <Route path="profile" element={<PlaceholderPage />} />
+            <Route path="sulha/:id" element={<SulhaCasePage />} />
 
           <Route path="business" element={<BusinessPage />} />
           {/* PropertyOS (formerly AbodeOS) - Property Management */}
