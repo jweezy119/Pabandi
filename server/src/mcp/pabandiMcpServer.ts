@@ -110,8 +110,8 @@ const RAW_TOOLS: McpTool[] = [
   },
   {
     name: 'pabandi_get_booking',
-    description: 'Get a booking with its escrow state.',
-    requiresAuth: false,
+    description: 'Get a booking you are a party to, with its escrow state.',
+    requiresAuth: true,
     inputSchema: {
       type: 'object',
       properties: { bookingId: { type: 'string' } },
@@ -586,6 +586,14 @@ const KEY_REQUIRED_TOOLS = new Set([
 
 /** Per-key MCP budgets. /mcp has no Express rate limiter, so enforce here. */
 const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
+  // /mcp has no Express rate limiter. Money-moving tools were missing here,
+  // leaving the per-key spend cap as the only brake on a runaway agent.
+  pabandi_create_booking: { max: 5, windowMs: 60_000 },
+  pabandi_mark_checkin: { max: 10, windowMs: 60_000 },
+  pabandi_release_escrow: { max: 5, windowMs: 60_000 },
+  pabandi_refund_booking: { max: 5, windowMs: 60_000 },
+  pabandi_request_payout: { max: 3, windowMs: 60_000 },
+  pabandi_book_auto_repair: { max: 5, windowMs: 60_000 },
   pabandi_crm_search: { max: 60, windowMs: 60_000 },
   pabandi_crm_get_client: { max: 60, windowMs: 60_000 },
   pabandi_crm_upsert_client: { max: 10, windowMs: 60_000 },
@@ -678,7 +686,8 @@ export async function callTool(name: string, args: Record<string, unknown>, user
       isError: true,
     };
   }
-  if (user?.agentKeyId && !allowToolCall(user.agentKeyId, name)) {
+  const rateLimitKey = user?.agentKeyId || user?.id || 'anon';
+  if (!allowToolCall(rateLimitKey, name)) {
     return {
       content: [
         {

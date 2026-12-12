@@ -99,6 +99,11 @@ ${JSON.stringify(technicianProfiles, null, 2)}
       if (jsonMatch) {
         const rawJson = JSON.parse(jsonMatch[0]);
 
+        const validTechIds = new Set(technicians.map((t: any) => t.id));
+        const recommendedTechnicianId = validTechIds.has(rawJson.recommendedTechnicianId)
+          ? rawJson.recommendedTechnicianId
+          : (technicians[0]?.id ?? null);
+
         // Sanitize every string field in the raw JSON
         const sanitizedData = {
           triagePriority: ['EMERGENCY', 'URGENT', 'ROUTINE'].includes(rawJson.triagePriority)
@@ -106,7 +111,7 @@ ${JSON.stringify(technicianProfiles, null, 2)}
             : 'URGENT',
           problemAnalysis: sanitizeUntrustedString(rawJson.problemAnalysis || ''),
           likelyRoofSystem: sanitizeUntrustedString(rawJson.likelyRoofSystem || roofSystem || 'TPO Commercial'),
-          recommendedTechnicianId: rawJson.recommendedTechnicianId || (technicians[0]?.id ?? null),
+          recommendedTechnicianId,
           recommendedTechnicianName: sanitizeUntrustedString(rawJson.recommendedTechnicianName || technicians[0]?.name || 'Available Lead'),
           matchReason: sanitizeUntrustedString(rawJson.matchReason || 'Matched certified technician with relevant membrane repair skills.'),
           estimatedHours: Number(rawJson.estimatedHours) || 2.5,

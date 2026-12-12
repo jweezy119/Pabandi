@@ -88,9 +88,15 @@ export class UniversalEscrowService {
       throw new CustomError(explainTransition(current.status, status), 409);
     }
 
-    const escrow = await prisma.universalEscrow.update({
-      where: { referenceId },
-      data: { status },
+    const escrow = await prisma.$transaction(async (tx) => {
+      const updated = await tx.universalEscrow.updateMany({
+        where: { referenceId, status: current.status },
+        data: { status },
+      });
+      if (updated.count === 0) {
+        throw new CustomError('Escrow state changed concurrently; retry with current state', 409);
+      }
+      return tx.universalEscrow.findUniqueOrThrow({ where: { referenceId } });
     });
 
     if (status === 'released') {

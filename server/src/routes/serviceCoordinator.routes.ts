@@ -203,11 +203,14 @@ router.get('/work-orders', requireCoordinatorRole(['OWNER', 'COORDINATOR', 'TECH
         bookingStatus: source?.status ?? null,
         depositStatus: source?.depositStatus ?? null,
         depositAmount: source?.depositAmount ?? null,
-        customer: wo.customer ? {
-          ...wo.customer,
-          phoneMasked: maskPhone(decryptPii(wo.customer.phoneEncrypted || '')),
-          addressMasked: maskAddress(wo.customer.address || wo.address),
-        } : null,
+        customer: wo.customer ? (() => {
+          const { phoneEncrypted: _omitPhone, ...safeCustomer } = wo.customer;
+          return {
+            ...safeCustomer,
+            phoneMasked: maskPhone(decryptPii(wo.customer.phoneEncrypted || '')),
+            addressMasked: maskAddress(wo.customer.address || wo.address),
+          };
+        })() : null,
       };
     });
 

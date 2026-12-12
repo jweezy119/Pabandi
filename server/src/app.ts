@@ -79,7 +79,8 @@ app.use(
           'https://*.tile.openstreetmap.org',
           'https://*.openstreetmap.org',
           'https://cdnjs.cloudflare.com',
-          'https://pabandi.onrender.com',
+          'https://api.pabandi.com',
+          'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
           'https://auth.privy.io',
           'https://*.privy.io',
           'https://privy-assets-public.s3.amazonaws.com',
@@ -90,16 +91,18 @@ app.use(
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'https:', 'data:'],
         connectSrc: [
           "'self'",
-          'https://pabandi-42c5b.web.app',
           'https://pabandi.com',
           'https://www.pabandi.com',
-          'https://pabandi.onrender.com',
+          'https://api.pabandi.com',
+          'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
           'http://localhost:5000',
           'http://127.0.0.1:5000',
           'https://maps.googleapis.com',
           'https://api.devnet.solana.com',
           'wss://api.devnet.solana.com',
           'https://api.mainnet-beta.solana.com',
+          'https://*.helius-rpc.com',
+          'wss://*.helius-rpc.com',
           'https://nominatim.openstreetmap.org',
           'https://*.openstreetmap.org',
           'https://auth.privy.io',
@@ -113,7 +116,8 @@ app.use(
           "'self'",
           'https://www.google.com',
           'https://storage.googleapis.com',
-          'https://pabandi.onrender.com',
+          'https://api.pabandi.com',
+          'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
           'https://auth.privy.io',
           'https://verify.walletconnect.com',
           'https://verify.walletconnect.org',
@@ -143,15 +147,23 @@ app.use(compression());
 // CORS configuration
 const corsOrigins = [
   'http://localhost:3000',
+  'http://localhost:5173',
   'http://localhost:5500',
-  'https://pabandi-42c5b.web.app',
   'https://pabandi.com',
   'https://www.pabandi.com',
+  'https://api.pabandi.com',
+  'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
 ];
 
 const isProductionEnv = process.env.NODE_ENV === 'production';
 const frontendOrigin = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/app\/?$/, '');
-const productionOrigins = [frontendOrigin, 'https://pabandi-42c5b.web.app', 'https://pabandi.com', 'https://www.pabandi.com'];
+const productionOrigins = [
+  frontendOrigin,
+  'https://pabandi.com',
+  'https://www.pabandi.com',
+  'https://api.pabandi.com',
+  'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
+];
 
 const allowedOrigins = isProductionEnv
   ? productionOrigins.filter((v, i, a) => v && a.indexOf(v) === i)

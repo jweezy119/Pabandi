@@ -35,7 +35,7 @@ interface DocChunk {
   text: string;
 }
 
-const API_BASE = process.env.PUBLIC_API_URL || 'https://pabandi.onrender.com';
+const API_BASE = process.env.PUBLIC_API_URL || 'https://api.pabandi.com';
 const SITE_BASE = 'https://pabandi.com';
 
 // The service runs from `server/` under npm, from the repo root under some

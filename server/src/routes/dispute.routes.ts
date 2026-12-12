@@ -55,13 +55,31 @@ router.post('/context', authenticate, async (req: any, res: Response) => {
   }
 });
 
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', authenticate, async (req: any, res: Response) => {
   try {
     const dispute = await prisma.dispute.findUnique({
       where: { id: req.params.id },
-      include: { reporter: true, user: true },
+      select: {
+        id: true,
+        type: true,
+        description: true,
+        outcome: true,
+        resolvedAt: true,
+        createdAt: true,
+        contextType: true,
+        contextId: true,
+        evidenceUrls: true,
+        userId: true,
+        reportedById: true,
+        reporter: { select: { id: true, firstName: true, lastName: true } },
+        user: { select: { id: true, firstName: true, lastName: true } },
+      },
     });
     if (!dispute) return res.status(404).json({ error: 'Dispute not found' });
+    const isParty = dispute.userId === req.user?.id || dispute.reportedById === req.user?.id;
+    if (!isParty && req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     return res.json({ dispute });
   } catch (error: any) {
     return res.status(400).json({ error: error.message });
@@ -89,6 +107,10 @@ router.post('/:id/evidence', authenticate, async (req: any, res: Response) => {
   try {
     const dispute = await prisma.dispute.findUnique({ where: { id: req.params.id } });
     if (!dispute) return res.status(404).json({ error: 'Dispute not found' });
+    const isParty = dispute.userId === req.user?.id || dispute.reportedById === req.user?.id;
+    if (!isParty && req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     const evidenceUrls = req.body.evidenceUrls || (req.body.evidence ? [req.body.evidence] : []);
     const updated = await prisma.dispute.update({
       where: { id: req.params.id },

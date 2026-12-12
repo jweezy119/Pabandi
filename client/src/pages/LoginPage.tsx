@@ -41,6 +41,42 @@ const WalletIcon = () => (
   </svg>
 );
 
+const SERVICE_UNAVAILABLE_MSG =
+  'Authentication service is temporarily unavailable. Please try again in a moment.';
+
+export function formatAuthError(err: any, fallback: string): string {
+  const status = err?.response?.status;
+  if (
+    err?.code === 'ERR_NETWORK' ||
+    err?.message === 'Network Error' ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  ) {
+    const serverMsg = typeof err?.response?.data?.message === 'string' ? err.response.data.message : '';
+    if (serverMsg && status === 503) {
+      return serverMsg;
+    }
+    return SERVICE_UNAVAILABLE_MSG;
+  }
+  return err?.response?.data?.message || err?.message || fallback;
+}
+
+function parseTelegramAuthHash(hash: string): any | null {
+  if (!hash || !hash.includes('tgAuthResult=')) return null;
+  try {
+    const match = hash.match(/tgAuthResult=([^&]+)/);
+    if (!match?.[1]) return null;
+    const raw = decodeURIComponent(match[1]);
+    const b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = atob(b64);
+    const parsed = JSON.parse(decoded);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 // Inner helper that uses Privy if configured
 function PrivyButtonInner({ onAuthenticated, onError, loading, setLoading }: {
   onAuthenticated: (user: any, token: string, refreshToken?: string) => void;
@@ -72,7 +108,7 @@ function PrivyButtonInner({ onAuthenticated, onError, loading, setLoading }: {
       } catch (err: any) {
         syncingRef.current = false;
         if (mounted) {
-          onError(err?.response?.data?.message || err?.message || 'Privy wallet authentication failed');
+          onError(formatAuthError(err, 'Privy wallet authentication failed'));
           setLoading(false);
         }
       }
@@ -212,7 +248,7 @@ export default function LoginPage() {
         navigate(safeReturnTo || '/dashboard', { replace: true });
       }
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Telegram authentication failed';
+      const msg = formatAuthError(err, 'Telegram authentication failed');
       setErrorMessage(msg);
       setStatusMessage('');
     } finally {
@@ -221,11 +257,35 @@ export default function LoginPage() {
   };
 
   React.useEffect(() => {
-    // Check if opened inside a Telegram WebApp
+    // 1. Check if opened inside a Telegram WebApp
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.initData) {
       handleTelegramAuth({ initData: tg.initData });
+      return;
     }
+
+    // 2. Handle Telegram OAuth redirect fallback (#tgAuthResult=<base64json>)
+    const hashAuth = parseTelegramAuthHash(window.location.hash);
+    if (hashAuth) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      handleTelegramAuth({ authData: hashAuth });
+    }
+
+    // 3. Handle Telegram OAuth popup postMessage ({ event: 'auth_result', result })
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== 'https://oauth.telegram.org') return;
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data?.event === 'auth_result' && data?.result) {
+          handleTelegramAuth({ authData: data.result });
+        }
+      } catch {
+        // Ignore malformed non-JSON messages
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   const handleTelegramLoginClick = () => {
@@ -241,7 +301,7 @@ export default function LoginPage() {
     };
 
     // Open Telegram OAuth authorization window or fallback to bot
-    const authUrl = `https://oauth.telegram.org/auth?bot_id=9037959556&origin=${encodeURIComponent(window.location.origin)}&return_to=${encodeURIComponent(window.location.origin + '/onboarding')}&request_access=write`;
+    const authUrl = `https://oauth.telegram.org/auth?bot_id=9037959556&origin=${encodeURIComponent(window.location.origin)}&return_to=${encodeURIComponent(window.location.origin + '/login')}&request_access=write`;
     const popup = window.open(authUrl, 'telegram_login', 'width=550,height=470,scrollbars=yes');
     if (!popup || popup.closed || typeof popup.closed === 'undefined') {
       window.location.href = `https://t.me/${botUsername}?start=auth`;
@@ -254,15 +314,39 @@ export default function LoginPage() {
       setWalletLoading(true);
       setErrorMessage('');
       setStatusMessage('Connecting Solana wallet...');
-      const { address, signature } = await signMessageWithPhantom(
-        'Welcome to Pabandi!\n\nSign this message to authenticate your account and claim cold-start trust privileges.'
-      );
+      const provider = (window as any).solana;
+      if (!provider || !provider.isPhantom || !provider.connect) {
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        if (isMobile) {
+          const url = encodeURIComponent(window.location.href);
+          const ref = encodeURIComponent(window.location.origin);
+          window.location.href = `https://phantom.app/ul/browse/${url}?ref=${ref}`;
+          return;
+        }
+        throw new Error('Phantom wallet not found. Please install the Phantom browser extension.');
+      }
+      const resp = await provider.connect();
+      const walletAddress = resp.publicKey.toString();
+      setStatusMessage('Requesting sign-in challenge...');
+      const nonceRes = await authService.getWalletNonce(walletAddress);
+      const nonce = nonceRes.data?.data?.nonce || nonceRes.data?.nonce;
+      if (!nonce) {
+        throw new Error('Could not retrieve wallet sign-in challenge.');
+      }
+      const message = `Welcome to Pabandi!\n\nClick to sign in and accept the Pabandi Terms of Service: https://pabandi.app/tos\n\nThis request will not trigger a blockchain transaction or cost any gas fees.\n\nWallet address:\n${walletAddress}\n\nNonce:\n${nonce}`;
+      const { address, signature } = await signMessageWithPhantom(message);
       setStatusMessage('Verifying signature on-chain...');
       await loginWithWallet(address, signature);
       setStatusMessage('Authenticated successfully!');
-      navigate(buildOnboardingUrl(), { replace: true });
+      const authedUser = useAuthStore.getState().user;
+      if (authedUser && !needsOnboarding(authedUser)) {
+        navigate(safeReturnTo || '/dashboard', { replace: true });
+      } else {
+        navigate(buildOnboardingUrl(), { replace: true });
+      }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Wallet connection cancelled or failed.');
+      setErrorMessage(formatAuthError(err, 'Wallet connection cancelled or failed.'));
+      setStatusMessage('');
     } finally {
       setWalletLoading(false);
     }
@@ -281,15 +365,23 @@ export default function LoginPage() {
       setEmailLoading(true);
       setErrorMessage('');
       setStatusMessage('Sending magic verification code...');
-      await authService.requestVerificationCode(cleanEmail);
+      const res = await authService.requestVerificationCode(cleanEmail);
+      const devCode = import.meta.env.DEV ? (res?.data?.devCode as string | undefined) : undefined;
       setCodeSent(true);
-      setStatusMessage(`6-digit code sent to ${cleanEmail}`);
+      setStatusMessage(
+        devCode
+          ? `Dev mode code for ${cleanEmail}: ${devCode}`
+          : `6-digit code sent to ${cleanEmail}`
+      );
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Failed to send login code.';
+      const msg = formatAuthError(err, 'Failed to send login code.');
       setErrorMessage(msg);
       setStatusMessage('');
-      // Still show the 6-digit input so if the email arrived, the user can immediately enter it
-      setCodeSent(true);
+      // Only advance to code input on 429 (a valid code was likely sent moments ago).
+      // Do NOT advance on 5xx / 503 / network outages when no email was sent.
+      if (err?.response?.status === 429) {
+        setCodeSent(true);
+      }
     } finally {
       setEmailLoading(false);
     }
@@ -324,7 +416,7 @@ export default function LoginPage() {
         navigate(safeReturnTo || '/dashboard', { replace: true });
       }
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Invalid or expired verification code.';
+      const msg = formatAuthError(err, 'Invalid or expired verification code.');
       setErrorMessage(msg);
       setStatusMessage('');
     } finally {
@@ -426,7 +518,11 @@ export default function LoginPage() {
             <PrivyButtonInner
               onAuthenticated={(u, t, r) => {
                 setAuth(u, t, r);
-                navigate(buildOnboardingUrl());
+                if (needsOnboarding(u)) {
+                  navigate(buildOnboardingUrl(), { replace: true });
+                } else {
+                  navigate(safeReturnTo || '/dashboard', { replace: true });
+                }
               }}
               onError={(msg) => setErrorMessage(msg)}
               loading={walletLoading}

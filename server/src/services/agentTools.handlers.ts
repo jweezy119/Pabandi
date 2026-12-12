@@ -1,4 +1,4 @@
-import { AgentToolUser, agentTools } from './agentTools.service';
+import { AgentToolUser, agentTools, assertBookingAccess } from './agentTools.service';
 import { getPaidProofByPublicId, listPaidProofsForWorker } from './paidProof.service';
 import { webacyRiskService } from './webacyRisk.service';
 import { autoRepairService } from './autoRepair.service';
@@ -14,17 +14,24 @@ import { guardOutput, sanitizeUntrusted } from '../security/aiGuard';
 
 type Handler = (args: any, user?: AgentToolUser) => Promise<any>;
 
+// The REST concierge route applies the same shape check before the address
+// reaches a prompt. The MCP surface must not be the soft side of the door.
+const SOLANA_WALLET_RE = /^[1-9A-HJ-NP-Za-km-z]{32,64}$/;
+
 export const agentToolHandlers: Record<string, Handler> = {
   pabandi_search: (args) => searchAgentDocs(String(args.query || ''), Number(args.limit || 5)),
   pabandi_list_businesses: (args) => agentTools.listBusinesses(args),
   pabandi_get_business: (args) => agentTools.getBusinessById(String(args.businessId)),
   pabandi_create_booking: (args, user) => agentTools.createBookingForAgent(user as AgentToolUser, args),
-  pabandi_get_booking: (args) => agentTools.getBookingForAgent(String(args.bookingId)),
+  pabandi_get_booking: (args, user) =>
+    agentTools.getBookingForAgent(String(args.bookingId), user as AgentToolUser),
+  // Pass the raw boolean through: coercing with Boolean() turned the string
+  // "false" into a verified check-in. The policy validates the type strictly.
   pabandi_mark_checkin: (args, user) =>
     agentTools.markBookingCheckin(user as AgentToolUser, String(args.bookingId), {
-      locationVerified: Boolean(args.locationVerified),
-      distanceMeters: args.distanceMeters ?? null,
-      overrideReason: args.overrideReason ?? null,
+      locationVerified: args.locationVerified,
+      distanceMeters: args.distanceMeters,
+      overrideReason: args.overrideReason,
     }),
   pabandi_release_escrow: (args, user) =>
     agentTools.releaseBookingEscrow(user as AgentToolUser, String(args.bookingId), {
@@ -92,10 +99,14 @@ export const agentToolHandlers: Record<string, Handler> = {
   pabandi_ai_concierge: async (args) => {
     const query = sanitizeUntrusted(String(args.query || ''), { label: 'agent-concierge-query' });
     if (!query) throw new Error('query is required');
+    const walletAddress = args.walletAddress ? String(args.walletAddress).trim() : undefined;
+    if (walletAddress && !SOLANA_WALLET_RE.test(walletAddress)) {
+      throw new Error('invalid walletAddress');
+    }
     const result = await runConcierge({
       query,
-      city: args.city ? String(args.city) : undefined,
-      walletAddress: args.walletAddress ? String(args.walletAddress) : undefined,
+      city: args.city ? sanitizeUntrusted(String(args.city), { label: 'agent-concierge-city' }) : undefined,
+      walletAddress,
     });
     return {
       message: guardOutput(result.message),
@@ -105,9 +116,10 @@ export const agentToolHandlers: Record<string, Handler> = {
       provider: result.provider,
     };
   },
-  pabandi_get_booking_risk: async (args) => {
+  pabandi_get_booking_risk: async (args, user) => {
     const bookingId = String(args.bookingId || '');
     if (!bookingId) throw new Error('bookingId is required');
+    await assertBookingAccess(user as AgentToolUser, bookingId);
     return prisma.bookingRisk.findMany({
       where: { bookingId },
       orderBy: { createdAt: 'desc' },

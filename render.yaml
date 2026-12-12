@@ -79,17 +79,8 @@ services:
         generateValue: true
       - key: COOKIE_SESSION_SECRET
         generateValue: true
-      # THE LIVE SERVICE USES SUPABASE (free tier, 500 MB DB).
-      #
-      # Set DATABASE_URL in the Render dashboard to your Supabase connection string:
-      #   postgresql://postgres:YOUR_PASSWORD@db.yzfdpfpwxqjipnmpcnpz.supabase.co:5432/postgres?schema=public&connection_limit=10&pool_timeout=20
-      #
-      # `sync: false` keeps the dashboard value, so the blueprint does not own
-      # this value. You must set it in the Render dashboard manually.
-      #
-      # ACTION REQUIRED IN THE RENDER DASHBOARD:
-      # Set DATABASE_URL to your Supabase connection string (sync:false means
-      # this file cannot set it for you).
+      # Database: Neon Postgres (US-East, aws-us-east-1) via pooled connection string.
+      # `sync: false` keeps the dashboard value; Fly.io (fly.toml) is the primary host.
       - key: DATABASE_URL
         sync: false
       # Optional but recommended for production sessions: when set, express-session
@@ -120,8 +111,7 @@ services:
         sync: false
       - key: MICROSOFT_OAUTH_REDIRECT_URI
         value: "https://pabandi.onrender.com/api/v1/auth/social/microsoft/callback"
-      # DIRECT_URL is not needed for Supabase (it's not a Render-managed DB).
-      # Remove the fromDatabase block — Supabase is external to Render.
+      # Neon Postgres (US-East) is external to Render; DIRECT_URL is only used for migrations.
       - key: COURTLISTENER_API_KEY
         generateValue: true
       - key: COURTLISTENER_API_KEYS
@@ -224,8 +214,7 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
-      # DIRECT_URL not needed for Supabase (external to Render).
-      # Set DATABASE_URL in the Render dashboard for the worker too.
+      # Database: Neon Postgres (US-East, external to Render).
       # email.service.ts skips all sends when this is unset; the worker would
       # then drain the queue successfully while sending nothing.
       - key: RESEND_API_KEY

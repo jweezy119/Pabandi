@@ -1,8 +1,14 @@
 import crypto from 'crypto';
 
 // Encryption key resolution: 32 bytes for AES-256-GCM
-const ENCRYPTION_SECRET = process.env.PII_ENCRYPTION_KEY || process.env.JWT_SECRET || 'pabandi-default-pii-secret-key-32bytes!';
-const KEY = crypto.createHash('sha256').update(ENCRYPTION_SECRET).digest();
+const ENCRYPTION_SECRET = process.env.PII_ENCRYPTION_KEY || process.env.JWT_SECRET;
+if (!ENCRYPTION_SECRET && process.env.NODE_ENV === 'production') {
+  throw new Error('PII_ENCRYPTION_KEY must be configured in production');
+}
+const KEY = crypto
+  .createHash('sha256')
+  .update(ENCRYPTION_SECRET || 'dev-only-ephemeral-pii-key-do-not-use-in-prod')
+  .digest();
 
 /**
  * Encrypt a phone number or PII string at rest using AES-256-GCM.

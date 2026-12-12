@@ -43,7 +43,26 @@ export class SettingsService {
    * partial deal import.
    */
   static async updateSettings(businessId: string, data: any) {
-    const patch: Record<string, unknown> = { ...(data ?? {}) };
+    const WRITABLE_SETTINGS_FIELDS = [
+      'vertical',
+      'enabledFeatures',
+      'enabledModules',
+      'customFields',
+      'dashboardLayout',
+      'dashboardTheme',
+      'afterHoursJson',
+      'faqRules',
+      'raastId',
+    ] as const;
+
+    const patch: Record<string, unknown> = {};
+    if (data && typeof data === 'object') {
+      for (const field of WRITABLE_SETTINGS_FIELDS) {
+        if (data[field] !== undefined) {
+          patch[field] = data[field];
+        }
+      }
+    }
 
     const fromBag =
       patch.enabledFeatures &&

@@ -24,15 +24,21 @@ const router = Router();
  * below therefore checks that the caller is a named party on the escrow.
  */
 
-/** True when the caller is one of the escrow's parties. */
-async function isParty(referenceId: string, userId: string): Promise<boolean> {
+/** Return the caller's role on the escrow, or null if not a party. */
+async function getPartyRole(referenceId: string, userId: string): Promise<'buyer' | 'seller' | 'broker' | null> {
   const escrow = await prisma.universalEscrow.findUnique({
     where: { referenceId },
     select: { parties: true },
   });
-  if (!escrow) return false;
-  const parties = escrow.parties as { partyId?: string }[];
-  return parties.some((p) => p?.partyId === userId);
+  if (!escrow) return null;
+  const parties = escrow.parties as { partyId?: string; role?: 'buyer' | 'seller' | 'broker' }[];
+  const found = parties.find((p) => p?.partyId === userId);
+  return found?.role ?? null;
+}
+
+/** True when the caller is one of the escrow's parties. */
+async function isParty(referenceId: string, userId: string): Promise<boolean> {
+  return (await getPartyRole(referenceId, userId)) !== null;
 }
 
 const CreateEscrowSchema = z.object({
@@ -97,10 +103,20 @@ router.patch('/:referenceId/status', authenticate, writeLimiter, async (req: Aut
     const { referenceId } = req.params;
     const body = StatusUpdateSchema.parse(req.body);
 
-    if (!(await isParty(referenceId, userId))) {
-      // 403 rather than 404: the caller is authenticated, and a party check
-      // that returns "not found" would be indistinguishable from a wrong id.
+    const isAdmin = req.user?.role === 'ADMIN';
+    const role = await getPartyRole(referenceId, userId);
+    if (!role && !isAdmin) {
       throw new CustomError('Not a party to this escrow', 403);
+    }
+
+    if (body.status === 'funded' && !isAdmin) {
+      throw new CustomError('Escrow funding requires verified payment rail confirmation', 403);
+    }
+    if (body.status === 'released' && role !== 'buyer' && !isAdmin) {
+      throw new CustomError('Only buyer or admin may release escrow', 403);
+    }
+    if (body.status === 'refunded' && role !== 'seller' && !isAdmin) {
+      throw new CustomError('Only seller or admin may refund escrow', 403);
     }
 
     const escrow = await universalEscrowService.updateStatus(referenceId, body.status);

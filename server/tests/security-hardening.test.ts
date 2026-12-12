@@ -82,6 +82,7 @@ describe('agent and webhook replay hardening', () => {
     expect(hmac).toMatch(/key\.hmacSecret/);
     expect(hmac).not.toMatch(/hmacSecret \|\| key\.keyHash/);
     expect(hmac).toMatch(/if \(!key\.hmacSecret\)/);
+    expect(hmac).toMatch(/createHmac\('sha256', key\.hmacSecret\)/);
     expect(hmac).toMatch(/markSeen/);
   });
 

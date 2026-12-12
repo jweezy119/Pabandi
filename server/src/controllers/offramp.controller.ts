@@ -97,7 +97,7 @@ export const createIntent = async (req: Request, res: Response, next: NextFuncti
     });
     logger.info(`[Ledger] 3% platform fee deducted: $${platformFeeUsdc} USDC (Net: $${netPayoutUsdc} USDC). Ledger Tx: ${ledgerTx.id}`);
 
-    // 4. Create the Offramp Intent record in DB first to obtain the Contract Claim ID
+    // 4. Create the Offramp Intent record in DB in PENDING_ESCROW_LOCK until on-chain USDC lock is verified
     const intent = await offrampService.requestIntent(
       String(customerWallet),
       netPayoutUsdc,
@@ -106,21 +106,25 @@ export const createIntent = async (req: Request, res: Response, next: NextFuncti
       String(destinationRef),
       body.businessId ? String(body.businessId) : undefined,
       body.idempotencyKey ? String(body.idempotencyKey) : undefined,
-      body.lockedTxHash ? String(body.lockedTxHash) : 'simulated_anchor_lock'
+      undefined
     );
 
-    // 5. Generate and dispatch the EXACT Telegram message for the LP Bot / Operator
-    // Payload: 🚨 LIVE PAYOUT REQUEST: Send Rs. [Amount] to [Bank Name] / [IBAN]. Claim: [Contract ID]
-    const telegramMessage = await sendLivePayoutRequestToOperator({
-      amountPkr: quotePkr,
-      destination: destinationRef,
-      claimId: intent.id,
-      amountUsdc: netPayoutUsdc,
-      freelancerName,
-    });
+    // If caller supplied a lockedTxHash, verify it on-chain before dispatching to operators/LPs
+    let verifiedIntent = intent;
+    let telegramMessage: string | null = null;
+    if (body.lockedTxHash) {
+      verifiedIntent = await offrampService.confirmEscrowLock(intent.id, String(body.lockedTxHash));
+      telegramMessage = await sendLivePayoutRequestToOperator({
+        amountPkr: quotePkr,
+        destination: destinationRef,
+        claimId: verifiedIntent.id,
+        amountUsdc: netPayoutUsdc,
+        freelancerName,
+      });
+    }
 
     return ok(res, {
-      intent,
+      intent: verifiedIntent,
       breakdown: {
         grossUsdc,
         platformFeeUsdc,
@@ -144,6 +148,19 @@ export const confirmEscrowLock = async (req: Request, res: Response, next: NextF
     const { lockedTxHash } = req.body;
     if (!lockedTxHash) {
       return fail(res, 'lockedTxHash is required to confirm Anchor escrow lock', 400);
+    }
+    const existing = await prisma.offrampIntent.findUnique({ where: { id: intentId } });
+    if (!existing) {
+      return fail(res, 'Intent not found', 404);
+    }
+    const authUser = (req as any).user;
+    const isOwner =
+      authUser?.id &&
+      (existing.customerWallet === authUser.walletAddress ||
+        existing.customerWallet === authUser.id ||
+        (existing.businessId && existing.businessId === authUser.businessId));
+    if (!isOwner && authUser?.role !== 'ADMIN') {
+      return fail(res, 'Not authorized to confirm escrow lock for this intent', 403);
     }
     const intent = await offrampService.confirmEscrowLock(intentId, String(lockedTxHash));
     return ok(res, { intent });
@@ -365,11 +382,23 @@ export const emiWebhook = async (req: Request, res: Response, next: NextFunction
       return fail(res, 'Missing signature header', 401);
     }
 
-    // Use raw body when available (captured by express.json verify hook); fall back safely
-    const rawBody = (req as any).rawBody;
-    const bodyToVerify = rawBody != null && typeof rawBody === 'string'
-      ? rawBody
-      : JSON.stringify(req.body ?? {});
+    const rawBuf = Buffer.isBuffer(req.body)
+      ? req.body
+      : Buffer.isBuffer((req as any).rawBody)
+        ? (req as any).rawBody
+        : typeof (req as any).rawBody === 'string'
+          ? Buffer.from((req as any).rawBody, 'utf8')
+          : null;
+    if (!rawBuf) {
+      return fail(res, 'Raw request body is required for webhook signature verification', 400);
+    }
+    if (Buffer.isBuffer(req.body)) {
+      try {
+        req.body = JSON.parse(rawBuf.toString('utf8'));
+      } catch {
+        return fail(res, 'Invalid JSON payload', 400);
+      }
+    }
 
     const expectedSecret = process.env.SAFEPAY_WEBHOOK_SECRET || process.env.SAFEPAY_SECRET_KEY;
     if (!expectedSecret) {
@@ -379,13 +408,13 @@ export const emiWebhook = async (req: Request, res: Response, next: NextFunction
 
     const expectedHex = crypto
       .createHmac('sha256', expectedSecret)
-      .update(bodyToVerify)
+      .update(rawBuf)
       .digest('hex');
 
-    // Constant-time comparison to avoid timing-side-channel on the webhook secret
-    if (crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedHex))) {
-      // valid signature path continues below
-    } else {
+    // Constant-time comparison with explicit length guard to avoid RangeError DoS
+    const sigBuf = Buffer.from(signature, 'utf8');
+    const expBuf = Buffer.from(expectedHex, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
       logger.warn(`[Offramp] EMI webhook signature mismatch for intentId=${req.query.intentId}`);
       return fail(res, 'Invalid signature', 401);
     }

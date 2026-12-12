@@ -172,6 +172,7 @@ export async function createInvoice(businessId: string, data: InvoiceCreateData)
 }
 
 export async function getInvoices(businessId: string, filters?: { status?: string, search?: string }) {
+  if (!businessId) throw new CustomError('Business context is required', 403);
   const where: Record<string, unknown> = { businessId };
   if (filters?.status && filters.status !== 'all') {
     where.status = filters.status;
@@ -190,6 +191,7 @@ export async function getInvoices(businessId: string, filters?: { status?: strin
 }
 
 export async function getInvoice(businessId: string, invoiceId: string) {
+  if (!businessId) throw new CustomError('Business context is required', 403);
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, businessId },
     include: { client: true }
@@ -199,12 +201,16 @@ export async function getInvoice(businessId: string, invoiceId: string) {
 }
 
 export async function updateInvoice(businessId: string, invoiceId: string, data: Partial<InvoiceCreateData>) {
+  if (!businessId) throw new CustomError('Business context is required', 403);
   const invoice = await prisma.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { client: true } });
   if (!invoice) throw new CustomError('Invoice not found', 404);
   if (invoice.status !== 'draft') throw new CustomError('Only draft invoices can be edited', 400);
 
   const updateData: Record<string, unknown> = {};
-  if (data.clientId) updateData.clientId = data.clientId;
+  if (data.clientId) {
+    await assertClientInBusiness(businessId, data.clientId);
+    updateData.clientId = data.clientId;
+  }
   if (data.dateDue) updateData.dateDue = new Date(data.dateDue);
   if (data.lineItems) updateData.lineItems = data.lineItems;
   if (data.subtotal !== undefined) updateData.subtotal = data.subtotal;
@@ -351,6 +357,7 @@ export async function createSquareInvoiceLink(
 }
 
 export async function sendInvoice(businessId: string, invoiceId: string) {
+  if (!businessId) throw new CustomError('Business context is required', 403);
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, businessId },
     // walletAddress and verified are load-bearing here, not incidental: Solana
@@ -459,6 +466,7 @@ export async function sendInvoice(businessId: string, invoiceId: string) {
 }
 
 export async function markInvoicePaid(businessId: string, invoiceId: string, transactionHash?: string) {
+  if (!businessId) throw new CustomError('Business context is required', 403);
   const invoice = await prisma.invoice.findFirst({ where: { id: invoiceId, businessId }, include: { client: true } });
   if (!invoice) throw new CustomError('Invoice not found', 404);
 
@@ -490,6 +498,7 @@ export async function markInvoicePaid(businessId: string, invoiceId: string, tra
     data: { 
       status: 'paid', 
       paidAt: now,
+      ...(transactionHash ? { transactionHash } : {}),
       notes: JSON.stringify({ text: existingText, metadata: existingMetadata })
     },
     include: { client: true }
@@ -592,11 +601,44 @@ export async function getPublicInvoice(invoiceId: string) {
 }
 
 export async function payPublicInvoice(invoiceId: string, transactionHash: string) {
-  // Use a system bypass for businessId since this is a public endpoint
   const invoice = await prisma.invoice.findUnique({
-    where: { id: invoiceId }
+    where: { id: invoiceId },
+    include: { business: { select: { owner: { select: { walletAddress: true } } } } },
   });
   if (!invoice) throw new CustomError('Invoice not found', 404);
+  if (invoice.status === 'paid') {
+    throw new CustomError('Invoice is already paid', 409);
+  }
 
-  return markInvoicePaid(invoice.businessId, invoiceId, transactionHash);
+  const expectedRecipient =
+    invoice.business?.owner?.walletAddress ||
+    process.env.SOLANA_ESCROW_VAULT ||
+    process.env.PLATFORM_WALLET_ADDRESS;
+  if (!expectedRecipient) {
+    throw new CustomError('No verified settlement wallet configured for this invoice', 400);
+  }
+
+  const expectedMint =
+    process.env.SOLANA_USDC_MINT ||
+    ((process.env.SOLANA_CLUSTER || 'devnet').toLowerCase().includes('mainnet')
+      ? 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+      : '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU');
+
+  const minRawAmount = BigInt(Math.round(Number(invoice.subtotal) * 1_000_000));
+  if (minRawAmount <= 0n) {
+    throw new CustomError('Invalid invoice subtotal for on-chain settlement', 400);
+  }
+
+  const { verifySolanaTokenTransfer } = await import('../routes/solanaUsdc.routes');
+  const check = await verifySolanaTokenTransfer({
+    txSignature: transactionHash.trim(),
+    expectedRecipient,
+    expectedMint,
+    minRawAmount,
+  });
+  if (!check.verified) {
+    throw new CustomError(check.reason || 'On-chain USDC payment could not be verified', 400);
+  }
+
+  return markInvoicePaid(invoice.businessId, invoiceId, transactionHash.trim());
 }

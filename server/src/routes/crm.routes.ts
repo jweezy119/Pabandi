@@ -420,7 +420,7 @@ router.post('/clients/:id/screen-wallet', async (req: AuthRequest, res: Response
 router.post('/clients/:id/trust-disclosure', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const crm = requireCrmContext(req);
-    const baseUrl = process.env.API_PUBLIC_URL || process.env.APP_URL || 'https://pabandi.onrender.com';
+    const baseUrl = process.env.API_PUBLIC_URL || process.env.APP_URL || 'https://api.pabandi.com';
     const wantsSdJwt = req.body?.format === 'sd-jwt';
     const disclosure = wantsSdJwt
       ? await mintSdJwtDisclosure({
@@ -731,6 +731,14 @@ router.post('/jobs', async (req: AuthRequest, res: Response, next: NextFunction)
       await assertNoConflict(businessId, String(employeeId), start, scheduledTime, duration, {
         allowConflict,
       });
+    }
+
+    if (clientId) {
+      const client = await prisma.crmClient.findFirst({
+        where: { id: String(clientId), OR: [{ businessId }, { serviceBusinessId: businessId }] },
+        select: { id: true },
+      });
+      if (!client) throw new CustomError('Client not found for this business', 404);
     }
 
     const job = await prisma.booking.create({
@@ -2227,8 +2235,8 @@ router.get('/views', async (req: AuthRequest, res: Response, next: NextFunction)
     const views = await prisma.crmSavedView.findMany({
       where: {
         objectType,
+        businessId: crm.businessId,
         OR: [
-          { businessId: crm.businessId },
           { userId: crm.userId },
           { isShared: true },
         ],

@@ -173,13 +173,10 @@ export class SquareService {
     // SQUARE_WEBHOOK_SECRET used to mean "accept everything", which turns this
     // endpoint into an unauthenticated way to mark any invoice as paid.
     if (!webhookSecret) {
-      if (process.env.NODE_ENV === 'production') {
-        logger.error(
-          '[SquareWebhook] SQUARE_WEBHOOK_SECRET is unset in production. Rejecting webhook rather than accepting an unverifiable request.',
-        );
-        return false;
-      }
-      return true;
+      logger.error(
+        '[SquareWebhook] SQUARE_WEBHOOK_SECRET is unset. Rejecting webhook rather than accepting an unverifiable request.',
+      );
+      return false;
     }
 
     if (!signature) return false;
