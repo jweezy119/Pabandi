@@ -7,5 +7,6 @@ compatibility_flags = ["nodejs_compat"]
 route = { pattern = "pabandi-mcp.workers.dev/*", zone_name = "workers.dev" }
 
 [vars]
-BACKEND_URL = "https://api.pabandi.com"
+# Use the live host until api.pabandi.com has DNS records.
+BACKEND_URL = "https://pabandi.fly.dev"
 NODE_ENV = "production"
