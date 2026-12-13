@@ -83,6 +83,7 @@ const PostProjectPage = lazy(() => import('./pages/marketplace/PostProjectPage')
 const AdminRevenuePage = lazy(() => import('./pages/marketplace/AdminRevenuePage'));
 const IngestionPage = lazy(() => import('./pages/admin/IngestionPage'));
 const ActivationFunnelPage = lazy(() => import('./pages/admin/ActivationFunnelPage'));
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
 const CompanyIntelPage = lazy(() => import('./pages/admin/CompanyIntelPage'));
 const WhatsAppAdminDashboard = lazy(() => import('./pages/admin/WhatsAppAdminDashboard'));
 const DemoWalkthroughPage = lazy(() => import('./pages/DemoWalkthroughPage'));
@@ -734,6 +735,10 @@ function AnimatedAppRoutes() {
             <Route path="waitlist" element={<PlaceholderPage />} />
             <Route path="r/:code" element={<PlaceholderPage />} />
             <Route path="city/:slug" element={<PlaceholderPage />} />
+            {/* AdminDashboardPage existed but was never routed, so the
+                /admin/dashboard links inside the admin pages 404'd. */}
+            <Route path="admin" element={<AdminDashboardPage />} />
+            <Route path="admin/dashboard" element={<AdminDashboardPage />} />
             <Route path="admin/ingest" element={<IngestionPage />} />
             <Route path="admin/funnel" element={<ActivationFunnelPage />} />
             <Route path="admin/company-intel" element={<CompanyIntelPage />} />

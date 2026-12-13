@@ -41,8 +41,19 @@ export const AdminDashboardPage = () => {
             <h1 className="text-2xl font-bold" style={{ color: tokens.color.text }}>Admin Dashboard</h1>
             <p className="text-sm" style={{ color: tokens.color.textMuted }}>Manage users, businesses, and reservations</p>
           </div>
-          <div className="text-sm" style={{ color: tokens.color.textMuted }}>
-            {user.firstName} {user.lastName}
+          <div className="flex items-center gap-4 text-sm" style={{ color: tokens.color.textMuted }}>
+            <Link to="/admin/funnel" className="underline">
+              Activation funnel
+            </Link>
+            <Link to="/admin/ingest" className="underline">
+              Ingestion
+            </Link>
+            <Link to="/admin/company-intel" className="underline">
+              Company intel
+            </Link>
+            <span>
+              {user.firstName} {user.lastName}
+            </span>
           </div>
         </div>
 

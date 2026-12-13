@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import DashboardLayout from '../../components/DashboardLayout';
 import { disputeService } from '../../services/api';
 
@@ -94,9 +95,18 @@ export default function ContactArbitrationPage() {
     <DashboardLayout osName="ContactOS" osIcon="C" osColor="clay" navItems={navItems}>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--warm-ink)' }}>
-            Arbitration
-          </h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold" style={{ color: 'var(--warm-ink)' }}>
+              Arbitration
+            </h1>
+            <Link
+              to="/arbiters"
+              className="text-xs font-semibold underline"
+              style={{ color: 'var(--soft-stone)' }}
+            >
+              Arbiter roster &amp; onboarding →
+            </Link>
+          </div>
           <p className="text-sm mt-1" style={{ color: 'var(--soft-stone)' }}>
             Sulha panel for open disputes. The AI reviews first; a human arbiter
             settles. Actions are authorized server-side, so this page may be

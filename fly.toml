@@ -35,6 +35,12 @@ primary_region = "iad"
   TELEGRAM_BOT_USERNAME = "PabanBot"
   # Set to "true" after adding zero-balance ARWEAVE_SOLANA_PRIVATE_KEY via `fly secrets set`
   ARWEAVE_ANCHOR_ENABLED = "false"
+  # Must match the cluster behind SOLANA_RPC_URL (mainnet-beta here). Left unset,
+  # the API labelled every escrow "devnet" while connecting to mainnet.
+  SOLANA_CLUSTER = "mainnet-beta"
+  # Escrow release/resolve are oracle-signed. Until SOLANA_ORACLE_SECRET_KEY is
+  # set with `fly secrets set`, /api/v1/escrow-v2/program reports
+  # oracleConfigured=false and those two actions refuse.
 
 [http_service]
   internal_port = 8080
