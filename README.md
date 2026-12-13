@@ -56,8 +56,11 @@ Small service businesses lose revenue every day to no-shows, unverified bookings
 | --- | --- | --- | --- |
 | **Passport** | Who is this, and what may they do? | PTP risk bands, agent capability passports, SD-JWT disclosure | Asymmetric VCs, revocation list, real predicate proofs |
 | **Escrow** | Where is the money, and when does it move? | Solana Anchor escrow, dynamic risk pricing, oracle release | Optimistic release, milestones, challenge bonds, multisig governance |
-| **Sulha** | Who decides when we disagree? | `Dispute` rows and an AI review hook | Evidence registry, AI recommendation, bonded arbiters, on-chain resolution receipts |
-| **Harness** | How do agents participate safely? | MCP tools, HMAC requests, scopes, spend limits, x402 gateway | Passport grants, deterministic policy engine, signed hash-chained receipts |
+| **Sulha** | Who decides when we disagree? | Case workflow on `Dispute` (evidence, AI recommendation, arbiter votes, appeals), arbiter onboarding, signed resolutions | On-chain resolution receipts, bonded arbiter pool |
+| **Harness** | How do agents participate safely? | MCP tools, HMAC requests, scopes, spend limits, x402 gateway, deterministic policy gate, signed hash-chained receipts, Merkle batching | Passport grants, receipt anchoring, outcome-based settlement |
+
+The API reference is served at `/api/v1/docs` (Swagger UI) from
+[`server/openapi.yaml`](server/openapi.yaml).
 
 The full proposal, including on-chain account changes, the receipt format, the
 threat model and the phased build order, is in
