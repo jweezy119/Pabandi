@@ -117,3 +117,8 @@ playwright-report/
 playwright/.cache/
 
 server/uploads/
+
+# Production database dumps must never be committed.
+/pre_reconcile_backup_*.sql
+/backup_*.sql
+*.dump
