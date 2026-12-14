@@ -1412,27 +1412,47 @@ export const loginWithPrivy = async (req: AuthRequest, res: Response, next: Next
 
     const appId = process.env.PRIVY_APP_ID;
     const appSecret = process.env.PRIVY_APP_SECRET;
+    const privyConfigured = Boolean(appId && appSecret);
 
-    if (appId && appSecret) {
+    if (privyConfigured) {
       try {
         const { PrivyClient } = require('@privy-io/server-auth');
-        const privyClient = new PrivyClient(appId, appSecret);
+        const privyClient = new PrivyClient(appId!, appSecret!);
         const claims = await privyClient.verifyAuthToken(privyAccessToken.trim());
         privyUserId = claims.userId;
 
         try {
           const privyUser = await privyClient.getUserById(privyUserId);
-          privyUserEmail = privyUser?.email?.address?.toLowerCase();
-          privyWalletAddress = privyUser?.wallet?.address;
+          // Only accept real strings: a malformed SDK response must not reach Prisma
+          // as an object, and an empty string must not be stored as a wallet.
+          const email = privyUser?.email?.address;
+          if (typeof email === 'string' && email.trim()) privyUserEmail = email.trim().toLowerCase();
+          const wallet = privyUser?.wallet?.address;
+          if (typeof wallet === 'string' && wallet.trim()) privyWalletAddress = wallet.trim();
         } catch (fetchErr) {
           logger.warn('[PrivyAuth] Could not fetch detailed user from Privy API:', fetchErr);
         }
       } catch (verifyErr) {
-        logger.warn('[PrivyAuth] verifyAuthToken failed, falling back to token decode:', verifyErr);
+        // A configured deployment must never fall back to decoding an unverified
+        // token: `sub` is attacker-controlled, so that path would let anyone mint a
+        // token for another Privy DID and log in as that user.
+        //
+        // Log the claims that explain a refusal (expired? wrong app?) but never the
+        // token itself.
+        const decoded = jwt.decode(privyAccessToken.trim()) as any;
+        logger.warn('[PrivyAuth] Token verification failed:', {
+          message: verifyErr instanceof Error ? verifyErr.message : String(verifyErr),
+          code: (verifyErr as { code?: string })?.code,
+          aud: decoded?.aud,
+          iss: decoded?.iss,
+          exp: decoded?.exp,
+          now: Math.floor(Date.now() / 1000),
+        });
+        return res.status(401).json({ success: false, message: 'Invalid or expired Privy token' });
       }
-    }
-
-    if (!privyUserId) {
+    } else {
+      // Local/dev only: no app credentials are configured, so the best we can do is
+      // read the subject. Never reachable in production, where both are set.
       const decoded = jwt.decode(privyAccessToken.trim()) as any;
       if (!decoded || !decoded.sub) {
         return res.status(401).json({ success: false, message: 'Invalid or unverifiable Privy token' });
@@ -1440,49 +1460,84 @@ export const loginWithPrivy = async (req: AuthRequest, res: Response, next: Next
       privyUserId = decoded.sub;
     }
 
-    let user: any = null;
-
-    if (!user && privyUserEmail) {
-      user = await prisma.user.findUnique({
-        where: { email: privyUserEmail },
-        include: { business: true },
-      });
+    if (!privyUserId) {
+      return res.status(401).json({ success: false, message: 'Invalid or unverifiable Privy token' });
     }
 
-    if (!user && privyWalletAddress) {
-      user = await prisma.user.findUnique({
-        where: { walletAddress: privyWalletAddress },
-        include: { business: true },
-      });
+    // Stable local address for a Privy identity that has no email. It is also used
+    // for lookup, not just creation: otherwise the second login of a wallet-only
+    // account tried to create the same email again and failed with a unique-key 500.
+    const safeEmail =
+      privyUserEmail || `${privyUserId.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}@privy.pabandi.local`;
+
+    const findUserBy = async (where: { email: string } | { walletAddress: string }) =>
+      prisma.user.findUnique({ where: where as any, include: { business: true } });
+
+    let user: any = null;
+
+    // Wallet first: it is the strongest, unique identifier and a Privy wallet may
+    // already belong to an account whose email differs from the Privy one.
+    if (privyWalletAddress) {
+      user = await findUserBy({ walletAddress: privyWalletAddress });
+    }
+
+    if (!user && privyUserEmail) {
+      user = await findUserBy({ email: privyUserEmail });
     }
 
     if (!user) {
-      const safeEmail = privyUserEmail || `${privyUserId.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}@privy.pabandi.local`;
+      user = await findUserBy({ email: safeEmail });
+    }
+
+    if (!user) {
       const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
 
-      user = await prisma.user.create({
-        data: {
-          email: safeEmail,
-          passwordHash,
-          firstName: 'User',
-          lastName: '',
-          role: UserRole.CUSTOMER,
-          walletAddress: privyWalletAddress || null,
-          trustScore: 700.0,
-          disputeRate: 0.0,
-          verificationTier: 'BASIC',
-          gracePeriodUntil: new Date(Date.now() + 48 * 60 * 60 * 1000),
-        },
-        include: { business: true },
-      });
+      try {
+        user = await prisma.user.create({
+          data: {
+            email: safeEmail,
+            passwordHash,
+            firstName: 'User',
+            lastName: '',
+            role: UserRole.CUSTOMER,
+            walletAddress: privyWalletAddress || null,
+            trustScore: 700.0,
+            disputeRate: 0.0,
+            verificationTier: 'BASIC',
+            gracePeriodUntil: new Date(Date.now() + 48 * 60 * 60 * 1000),
+          },
+          include: { business: true },
+        });
 
-      await seedColdStartScore('user', user.id);
+        await seedColdStartScore('user', user.id);
+      } catch (createErr) {
+        // A concurrent login (or a case-insensitive email index) can win the race
+        // between the lookup above and this insert. Resolve the row that now exists
+        // instead of turning a successful login into a 500.
+        if ((createErr as { code?: string })?.code === 'P2002') {
+          user =
+            (privyWalletAddress && (await findUserBy({ walletAddress: privyWalletAddress }))) ||
+            (await findUserBy({ email: safeEmail })) ||
+            (privyUserEmail ? await findUserBy({ email: privyUserEmail }) : null);
+        }
+        if (!user) throw createErr;
+      }
     } else if (privyWalletAddress && !user.walletAddress) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: { walletAddress: privyWalletAddress },
-        include: { business: true },
-      });
+      try {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { walletAddress: privyWalletAddress },
+          include: { business: true },
+        });
+      } catch (linkErr) {
+        // The wallet is already attached to a different account. Logging in as the
+        // email-matched user is still correct; failing the whole login is not.
+        if ((linkErr as { code?: string })?.code !== 'P2002') throw linkErr;
+        logger.warn(
+          `[PrivyAuth] Wallet ${privyWalletAddress} is already linked to another account; ` +
+            `continuing without linking it to ${user.id}`,
+        );
+      }
     }
 
     const codeBusinessId = (user.business as { id?: string } | null)?.id ?? null;

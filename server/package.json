@@ -146,7 +146,6 @@
     "vitest": "^4.1.11"
   },
   "overrides": {
-    "uuid": "$uuid",
-    "zod": "$zod"
+    "uuid": "$uuid"
   }
 }
