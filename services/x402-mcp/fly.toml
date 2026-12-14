@@ -9,7 +9,7 @@ primary_region = "iad"
 
 [env]
   BIND_ADDR = "0.0.0.0:8090"
-  PABANDI_UPSTREAM_URL = "https://pabandi.onrender.com"
+  PABANDI_UPSTREAM_URL = "https://pabandi.fly.dev"
   SOLANA_NETWORK = "devnet"
   X402_ENABLED = "true"
   X402_PAID_TOOLS = "pabandi_create_booking"
