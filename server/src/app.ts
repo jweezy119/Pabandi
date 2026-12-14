@@ -214,7 +214,12 @@ app.use(
     store: sessionStore,
     resave: false,
     saveUninitialized: false,
-    rolling: true,
+    // rolling:true re-sent the cookie and re-wrote the session to Redis on EVERY
+    // response, even for stateless API calls. The API authenticates with JWTs;
+    // only the OAuth callback flow needs a session, and it completes in minutes,
+    // so refreshing a 30-day cookie on each request buys nothing and cost two
+    // Upstash commands per request (the free plan is 500k/month).
+    rolling: false,
     cookie: {
       secure: isProductionEnv,
       httpOnly: true,
@@ -228,13 +233,14 @@ app.use(
 
 // CSRF token generation middleware (the token lives in the express-session
 // above; no second session middleware must be layered on top of it).
+//
+// Deliberately lazy: a token is only minted for a session that is already
+// authenticated. Minting one on every request marked every session dirty, so
+// each visitor (and every health check) caused a Redis SET and then a GET+SET
+// on every later request. Requests without a session now touch no Redis at all.
 app.use((req: any, _res: Response, next: NextFunction) => {
-  if (req.session && !req.session.csrfToken) {
+  if (req.session?.userId && !req.session.csrfToken) {
     req.session.csrfToken = crypto.randomBytes(32).toString('hex');
-  }
-  // Also expose in cookie-session for client-side access
-  if (req.session && !req.session['csrfToken']) {
-    req.session['csrfToken'] = req.session.csrfToken;
   }
   next();
 });

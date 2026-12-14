@@ -35,7 +35,16 @@ const worker = new Worker<EmailJob>(
     logger.info(`[Worker] processing ${job.name} (${job.id})`);
     await runEmailJob(job.data);
   },
-  { connection, concurrency: 2 },
+  {
+    connection,
+    concurrency: 2,
+    // Every blocked fetch and stalled check is a command against Upstash, which
+    // is billed per request. Email is not latency-sensitive: waiting 30s (not
+    // 5s) when idle, and checking for stalled jobs every 5 minutes (not 30s),
+    // cuts the worker's baseline Redis traffic without delaying real mail.
+    drainDelay: 30,
+    stalledInterval: 300_000,
+  },
 );
 
 worker.on('completed', (job) => logger.info(`[Worker] completed ${job?.name} (${job?.id})`));
