@@ -40,6 +40,7 @@ const SQL_FILES = [
   'crm-task-tenant.sql',
   'crm-outreach-tenant.sql',
   'shipped-migrations.sql',
+  'mcp-oauth-tables.sql',
 ];
 const SQL_DIR_CANDIDATES = [
   path.join(__dirname, '..', '..', 'sql'),

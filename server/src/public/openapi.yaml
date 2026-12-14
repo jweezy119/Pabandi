@@ -206,14 +206,184 @@ paths:
               schema:
                 $ref: '#/components/schemas/TrustScore'
 
-  /api/v1/mcp:
-    get:
+  /mcp:
+    post:
       tags: [Payments]
-      summary: MCP Server
-      description: Model Context Protocol endpoint for AI agents
+      summary: MCP server (Streamable HTTP)
+      description: |
+        Model Context Protocol endpoint for AI agents (JSON-RPC 2.0).
+        Authenticate with an agent API key. Tools are listed with `tools/list`
+        and invoked with `tools/call`.
       responses:
         '200':
-          description: MCP server info
+          description: JSON-RPC response
+
+  /api/v1/agent-passport/discovery:
+    get:
+      tags: [TrustOS]
+      summary: PTP discovery document
+      description: Same document as `/.well-known/ptp.json`; advertises the verification endpoints and public key.
+      responses:
+        '200':
+          description: PTP discovery document
+
+  /.well-known/ptp.json:
+    get:
+      tags: [TrustOS]
+      summary: PTP discovery (canonical path)
+      responses:
+        '200':
+          description: Protocol name, version, endpoints, public key and supported risk bands
+
+  /.well-known/ptp-key.pem:
+    get:
+      tags: [TrustOS]
+      summary: PTP public key
+      description: ES256 (P-256) public key used to verify PTP attestations and agent passports offline.
+      responses:
+        '200':
+          description: PEM-encoded public key
+
+  /api/v1/disputes/queue:
+    get:
+      tags: [TrustOS]
+      summary: Open Sulha arbitration queue
+      description: Arbiters only. Oldest open cases first.
+      responses:
+        '200':
+          description: Open cases
+        '403':
+          description: Arbiter access required
+
+  /api/v1/disputes/{id}:
+    get:
+      tags: [TrustOS]
+      summary: Get a Sulha case
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Case with evidence, AI review and arbiter votes
+        '403':
+          description: Not a party or arbiter
+        '404':
+          description: Not found
+
+  /api/v1/disputes/{id}/resolve:
+    post:
+      tags: [TrustOS]
+      summary: Resolve a Sulha case
+      description: |
+        Arbiters only. Uses an explicit merchant split (`businessBps`) or the
+        median of recorded votes. The resolution is sealed with a signed receipt.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                businessBps:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Resolved case
+        '403':
+          description: Arbiter access required
+
+  /api/v1/property-manager/dashboard:
+    get:
+      tags: [AbodeOS]
+      summary: Property OS dashboard
+      description: Leases, tenants, maintenance and aggregate stats for the caller's manager profile.
+      responses:
+        '200':
+          description: Dashboard data
+        '401':
+          description: Authentication required
+
+  /api/v1/escrow-v2/open:
+    post:
+      tags: [Payments]
+      summary: Open an escrow v2 (milestone escrow)
+      description: |
+        Returns an UNSIGNED transaction (initialize + milestones + optional
+        funding) for the customer to sign. The server cannot sign it: the
+        on-chain program requires the customer's signature.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerWallet, businessWallet, mint, reservationId, policyHash, termsHash, totalAmount, platformFeeBps, deadline, milestones]
+              properties:
+                customerWallet: { type: string }
+                businessWallet: { type: string }
+                mint: { type: string }
+                reservationId: { type: string, description: 32 bytes of hex }
+                policyHash: { type: string }
+                termsHash: { type: string }
+                totalAmount: { type: string }
+                platformFeeBps: { type: integer }
+                challengeWindow: { type: string }
+                arbitrationWindow: { type: string }
+                deadline: { type: string }
+                milestones:
+                  type: array
+                  maxItems: 8
+                  items: { type: string }
+                fundAmount: { type: string }
+      responses:
+        '201':
+          description: Unsigned transaction plus escrow PDAs
+
+  /api/v1/escrow-v2/{escrowState}:
+    get:
+      tags: [Payments]
+      summary: Read an escrow v2 and its milestones
+      parameters:
+        - name: escrowState
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Decoded escrow state and milestones
+        '404':
+          description: Not found
+
+  /api/v1/analytics/funnel:
+    get:
+      tags: [TrustOS]
+      summary: Activation funnel
+      description: Admin only. Steps from signup to released escrow with conversion and drop-off.
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+            maximum: 365
+      responses:
+        '200':
+          description: Funnel steps
+        '403':
+          description: Admin access required
 
 components:
   schemas:

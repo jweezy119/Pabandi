@@ -48,6 +48,7 @@ const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ de
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'));
 const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'));
 const OAuthConsentPage = lazy(() => import('./pages/OAuthConsentPage'));
+const McpOAuthConsentPage = lazy(() => import('./pages/McpOAuthConsentPage'));
 const ConsumerLayout = lazy(() => import('./pages/consumer/ConsumerLayout'));
 const ConsumerHomePage = lazy(() => import('./pages/consumer/ConsumerHomePage'));
 const ConsumerReleasePage = lazy(() => import('./pages/consumer/ConsumerReleasePage'));
@@ -728,6 +729,7 @@ function AnimatedAppRoutes() {
             <Route path="notifications" element={<PlaceholderPage />} />
             <Route path="try" element={<Navigate to="/demo" replace />} />
             <Route path="oauth/authorize" element={<OAuthConsentPage />} />
+            <Route path="oauth/consent" element={<McpOAuthConsentPage />} />
             <Route path="outreach" element={<BusinessGuard><OutreachPage /></BusinessGuard>} />
             <Route path="partners/dashboard" element={<PlaceholderPage />} />
             <Route path="partners/marketplace" element={<PlaceholderPage />} />

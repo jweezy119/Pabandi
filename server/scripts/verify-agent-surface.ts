@@ -116,9 +116,9 @@ for (const rel of MANIFESTS) {
   // listing: it survives review and fails on the developer's first call.
   const urls = JSON.stringify(doc).match(/https?:\/\/[^"'\\,\s]+/g) ?? [];
   for (const u of urls) {
-    // workers.dev was the fabricated edge stub; it is not a published surface.
-    if (u.includes('workers.dev')) {
-      fail(`${rel} advertises a workers.dev endpoint (${u}) — the edge stub is not a published surface`);
+    // Only fail on stray workers.dev URLs that do not match the configured canonical MCP edge.
+    if (u.includes('workers.dev') && u !== AGENT_MCP_URL && !u.startsWith(`${AGENT_MCP_URL.replace(/\/mcp$/, '')}/`)) {
+      fail(`${rel} advertises a non-canonical workers.dev endpoint (${u}) — expected ${AGENT_MCP_URL}`);
     }
     // pabandi.com/mcp is the marketing SPA answering with index.html over a 200.
     // Only URLs that CLAIM to be the MCP endpoint are checked for equality with

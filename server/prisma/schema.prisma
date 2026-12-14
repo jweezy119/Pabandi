@@ -2583,3 +2583,57 @@ model SulhaArbiter {
 
   @@index([active])
 }
+
+/// Dynamically registered OAuth 2.1 client for MCP personal assistants (Meta Muse, Claude, ChatGPT, etc.).
+model McpOAuthClient {
+  id                      String   @id @default(cuid())
+  clientId                String   @unique
+  clientSecretHash        String?
+  clientName              String
+  redirectUris            String[] @default([])
+  grantTypes              String[] @default(["authorization_code", "refresh_token"])
+  tokenEndpointAuthMethod String   @default("none")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+/// Short-lived single-use PKCE authorization code for MCP OAuth 2.1.
+model McpOAuthCode {
+  id                  String    @id @default(cuid())
+  codeHash            String    @unique
+  clientId            String
+  userId              String
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String    @default("S256")
+  scopes              String[]  @default([])
+  spendLimitUsd       Float?
+  resource            String?
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Issued MCP OAuth 2.1 access & refresh token pair backed by a scoped AgentApiKey.
+model McpOAuthToken {
+  id               String    @id @default(cuid())
+  accessTokenHash  String    @unique
+  refreshTokenHash String?   @unique
+  clientId         String
+  userId           String
+  agentKeyId       String
+  scopes           String[]  @default([])
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([agentKeyId])
+}

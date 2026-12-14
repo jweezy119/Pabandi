@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import DashboardLayout from '../../../components/DashboardLayout';
 import { Card } from '../../../components/primitives/Card';
 import { Button } from '../../../components/primitives/Button';
+import { ConnectAssistantPanel } from '../../../components/ConnectAssistantPanel';
 import { getAuthToken } from '../../../utils/authToken';
 import { track } from '../../../lib/analytics';
 
@@ -200,6 +201,7 @@ export function ApiKeysPage() {
   return (
     <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay">
       <div className="max-w-4xl mx-auto space-y-6">
+        <ConnectAssistantPanel />
         <div className="flex items-center justify-between clay-heading pb-2">
           <div>
             <h1 className="text-2xl font-bold" style={{ color: 'var(--warm-ink)' }}>

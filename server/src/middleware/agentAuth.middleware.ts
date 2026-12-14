@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../utils/database';
 import { findAgentKeyByRaw, touchAgentKey } from '../services/agentKeys.service';
+import { OAUTH_TOKEN_PREFIX, resolveOAuthAccessToken } from '../services/mcpOAuth.service';
 import { authenticate, optionalAuthenticate, AuthRequest } from './auth.middleware';
 import { CustomError } from './errorHandler';
 
@@ -77,8 +78,26 @@ async function resolveAgentKey(req: Request) {
   } as any;
 }
 
+export function extractOAuthAccessToken(req: Request): string | null {
+  const authHeader = req.header('authorization');
+  if (authHeader && /^bearer\s+/i.test(authHeader)) {
+    const token = authHeader.replace(/^bearer\s+/i, '').trim();
+    if (token.startsWith(OAUTH_TOKEN_PREFIX)) {
+      return token;
+    }
+  }
+  return null;
+}
+
 export const authenticateAgent = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const oauthToken = extractOAuthAccessToken(req);
+    if (oauthToken) {
+      const resolved = await resolveOAuthAccessToken(oauthToken);
+      if (!resolved) throw new CustomError('Invalid or expired OAuth access token', 401);
+      (req as AuthRequest).user = resolved as any;
+      return next();
+    }
     if (extractAgentApiKey(req)) {
       await resolveAgentKey(req);
       return next();
@@ -103,6 +122,13 @@ export const requireAgentKey = (req: Request, _res: Response, next: NextFunction
 
 export const optionalAgentAuth = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const oauthToken = extractOAuthAccessToken(req);
+    if (oauthToken) {
+      const resolved = await resolveOAuthAccessToken(oauthToken);
+      if (!resolved) throw new CustomError('Invalid or expired OAuth access token', 401);
+      (req as AuthRequest).user = resolved as any;
+      return next();
+    }
     if (extractAgentApiKey(req)) {
       await resolveAgentKey(req);
       return next();

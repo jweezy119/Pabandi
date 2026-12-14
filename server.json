@@ -11,7 +11,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://pabandi.onrender.com/mcp"
+      "url": "https://pabandi.fly.dev/mcp"
     }
   ],
   "tools": [
@@ -30,7 +30,7 @@
     },
     {
       "name": "pabandi_get_booking",
-      "description": "Get a booking with its escrow state."
+      "description": "Get a booking you are a party to, with its escrow state."
     },
     {
       "name": "pabandi_mark_checkin",
@@ -179,6 +179,114 @@
     {
       "name": "pabandi_trust_attestation_verify",
       "description": "Verify a PTP trust attestation or agent passport offline using the published protocol rules. Verification only — issuance requires an authenticated owner."
+    },
+    {
+      "name": "pabandi_policy_check",
+      "description": "Evaluate a proposed action against this agent key's limits before calling it. Returns allow, deny or require_human with reason codes. Executes nothing."
+    },
+    {
+      "name": "pabandi_receipt_get",
+      "description": "Fetch a signed receipt for one of your agent tool calls by id."
+    },
+    {
+      "name": "pabandi_receipt_verify",
+      "description": "Verify a stored receipt: its Ed25519 signature and its link to the previous receipt in the chain."
+    },
+    {
+      "name": "pabandi_receipt_list",
+      "description": "List your recent agent receipts, newest first: tool, policy decision, digest and Merkle batch root."
+    },
+    {
+      "name": "pabandi_crm_dashboard",
+      "description": "Single-call Contact OS workspace snapshot: business profile, client counts, deal pipeline by stage, overdue tasks, unpaid invoices, recent jobs, custom objects, and recent activities."
+    },
+    {
+      "name": "pabandi_crm_list_clients",
+      "description": "List CRM clients in this tenant with optional status filter (ACTIVE, AT_RISK, VIP, INACTIVE) and text search."
+    },
+    {
+      "name": "pabandi_crm_list_deals",
+      "description": "List CRM deals in this tenant, optionally filtered by pipeline stage or clientId."
+    },
+    {
+      "name": "pabandi_crm_update_deal",
+      "description": "Update an existing CRM deal’s stage, value, probability, expected close date, or notes."
+    },
+    {
+      "name": "pabandi_crm_list_tasks",
+      "description": "List CRM tasks in this tenant, optionally filtered by status, priority, clientId, dealId, or overdueOnly."
+    },
+    {
+      "name": "pabandi_crm_update_task",
+      "description": "Update a CRM task’s status (e.g. mark DONE), priority, dueDate, title, or description."
+    },
+    {
+      "name": "pabandi_crm_list_invoices",
+      "description": "List tenant invoices with status, subtotal, due date, and payment link."
+    },
+    {
+      "name": "pabandi_crm_create_invoice",
+      "description": "Create a client invoice with line items and a shareable public payment link. Capped at $25,000 per call; does not move funds automatically."
+    },
+    {
+      "name": "pabandi_crm_list_jobs",
+      "description": "List Contact OS field jobs / work orders in this tenant."
+    },
+    {
+      "name": "pabandi_crm_create_job",
+      "description": "Schedule a Contact OS job / work order for a client."
+    },
+    {
+      "name": "pabandi_crm_update_job_status",
+      "description": "Update a Contact OS job status (SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED)."
+    },
+    {
+      "name": "pabandi_crm_list_templates",
+      "description": "List built-in and community Contact OS CRM Builder blueprint templates (e.g. Rental Property, Field Job, Product Catalogue) that can be installed in one call."
+    },
+    {
+      "name": "pabandi_crm_install_template",
+      "description": "Install a Contact OS CRM Builder blueprint template into this tenant as a live custom object with fields."
+    },
+    {
+      "name": "pabandi_meta_create_object",
+      "description": "Create a new custom CRM object and its typed fields inside Contact OS (e.g. Properties, Vehicles, Contracts) so the assistant can tailor a CRM experience for the user."
+    },
+    {
+      "name": "pabandi_meta_upsert_record",
+      "description": "Create or update a record inside any custom Contact OS object, validated against that object’s field definitions."
+    },
+    {
+      "name": "pabandi_trust_get_my_passport",
+      "description": "Read the authenticated owner’s Trust OS Passport: payment, show-up, and delivery scores, verification status, visibility, and on-chain Solana attestations."
+    },
+    {
+      "name": "pabandi_trust_resolve_profile",
+      "description": "Look up a public Trust OS profile by handle (e.g. @acme) or passportId, including scores and on-chain Solana attestation count."
+    },
+    {
+      "name": "pabandi_trust_issue_disclosure",
+      "description": "Generate a selective-disclosure Trust OS credential and shareable profile URL for the authenticated owner."
+    },
+    {
+      "name": "pabandi_trust_explain_client_score",
+      "description": "Explain a Contact OS client’s canonical Trust OS reliability score, contributing factors, and recommended deposit terms."
+    },
+    {
+      "name": "pabandi_dispute_list",
+      "description": "List Sulha disputes where the authenticated user is a party."
+    },
+    {
+      "name": "pabandi_dispute_get",
+      "description": "Read a Sulha dispute case including state, evidence URLs, resolution split, and messages."
+    },
+    {
+      "name": "pabandi_dispute_open",
+      "description": "Open a new Sulha dispute for a booking, escrow, or service context."
+    },
+    {
+      "name": "pabandi_dispute_submit_evidence",
+      "description": "Submit supporting evidence and a message to an open Sulha dispute case."
     }
   ],
   "payment": {

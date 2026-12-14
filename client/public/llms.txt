@@ -4,7 +4,7 @@ Pabandi is the trust and settlement layer for local services. Agents can find bu
 
 ## Hosts
 
-- API and MCP: `https://pabandi.onrender.com`
+- API and MCP: `https://pabandi.fly.dev` (`https://api.pabandi.com` once DNS is live)
 - Marketing site: `https://pabandi.com`
 
 ## Authentication
@@ -27,14 +27,14 @@ x-api-key: <pab_live_...>
 
 ## MCP Endpoint
 
-`POST https://pabandi.onrender.com/mcp`
+`POST https://pabandi.fly.dev/mcp`
 
 Protocol: JSON-RPC 2.0 Streamable HTTP. POST only. GET returns 405.
 
 Example:
 
 ```bash
-curl -X POST https://pabandi.onrender.com/mcp \
+curl -X POST https://pabandi.fly.dev/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $JWT" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
@@ -61,7 +61,7 @@ never a generated answer. This follows Cloudflare's Search for Agents contract:
 `text/plain` body or `{"q": "..."}`.
 
 ```bash
-curl --get https://pabandi.onrender.com/.well-known/search --data-urlencode "q=how do I verify webhook signatures"
+curl --get https://pabandi.fly.dev/.well-known/search --data-urlencode "q=how do I verify webhook signatures"
 ```
 
 - MCP tool: `pabandi_search`. REST twin: `GET /api/v1/agents/search?q=...`.
@@ -83,7 +83,7 @@ curl --get https://pabandi.onrender.com/.well-known/search --data-urlencode "q=h
 | `pabandi_list_businesses` | List active businesses for booking, with optional city, category, search, and cursor pagination. | auth | `POST /mcp` (tools/call) |
 | `pabandi_get_business` | Get one business by ID. | auth | `POST /mcp` (tools/call) |
 | `pabandi_create_booking` | Create a booking and its escrow record. Requires authentication. | agent key / user | `POST /mcp` (tools/call) |
-| `pabandi_get_booking` | Get a booking with its escrow state. | auth | `POST /mcp` (tools/call) |
+| `pabandi_get_booking` | Get a booking you are a party to, with its escrow state. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_mark_checkin` | Mark a booking as attended. A verified check-in moves escrow to conditions_met; an overridden check-in opens a dispute. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_release_escrow` | Release a booking escrow to the business after verified completion. Requires business owner or admin. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_refund_booking` | Refund a booking deposit under policy. Requires client, business owner, or admin. | agent key / user | `POST /mcp` (tools/call) |
@@ -121,11 +121,38 @@ curl --get https://pabandi.onrender.com/.well-known/search --data-urlencode "q=h
 | `pabandi_crm_wallet_screening_history` | Read persisted on-chain wallet screening results for a client in this tenant, newest first. Never screens a new wallet — use pabandi_screen_wallet for that. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_agent_notifications` | Read the authenticated agent owner's notifications (type, title, action URL, read state). Read-only; marking read stays in the user UI. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_trust_attestation_verify` | Verify a PTP trust attestation or agent passport offline using the published protocol rules. Verification only — issuance requires an authenticated owner. | auth | `POST /mcp` (tools/call) |
+| `pabandi_policy_check` | Evaluate a proposed action against this agent key's limits before calling it. Returns allow, deny or require_human with reason codes. Executes nothing. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_receipt_get` | Fetch a signed receipt for one of your agent tool calls by id. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_receipt_verify` | Verify a stored receipt: its Ed25519 signature and its link to the previous receipt in the chain. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_receipt_list` | List your recent agent receipts, newest first: tool, policy decision, digest and Merkle batch root. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_dashboard` | Single-call Contact OS workspace snapshot: business profile, client counts, deal pipeline by stage, overdue tasks, unpaid invoices, recent jobs, custom objects, and recent activities. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_clients` | List CRM clients in this tenant with optional status filter (ACTIVE, AT_RISK, VIP, INACTIVE) and text search. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_deals` | List CRM deals in this tenant, optionally filtered by pipeline stage or clientId. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_update_deal` | Update an existing CRM deal’s stage, value, probability, expected close date, or notes. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_tasks` | List CRM tasks in this tenant, optionally filtered by status, priority, clientId, dealId, or overdueOnly. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_update_task` | Update a CRM task’s status (e.g. mark DONE), priority, dueDate, title, or description. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_invoices` | List tenant invoices with status, subtotal, due date, and payment link. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_create_invoice` | Create a client invoice with line items and a shareable public payment link. Capped at $25,000 per call; does not move funds automatically. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_jobs` | List Contact OS field jobs / work orders in this tenant. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_create_job` | Schedule a Contact OS job / work order for a client. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_update_job_status` | Update a Contact OS job status (SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED). | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_templates` | List built-in and community Contact OS CRM Builder blueprint templates (e.g. Rental Property, Field Job, Product Catalogue) that can be installed in one call. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_install_template` | Install a Contact OS CRM Builder blueprint template into this tenant as a live custom object with fields. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_meta_create_object` | Create a new custom CRM object and its typed fields inside Contact OS (e.g. Properties, Vehicles, Contracts) so the assistant can tailor a CRM experience for the user. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_meta_upsert_record` | Create or update a record inside any custom Contact OS object, validated against that object’s field definitions. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_trust_get_my_passport` | Read the authenticated owner’s Trust OS Passport: payment, show-up, and delivery scores, verification status, visibility, and on-chain Solana attestations. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_trust_resolve_profile` | Look up a public Trust OS profile by handle (e.g. @acme) or passportId, including scores and on-chain Solana attestation count. | auth | `POST /mcp` (tools/call) |
+| `pabandi_trust_issue_disclosure` | Generate a selective-disclosure Trust OS credential and shareable profile URL for the authenticated owner. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_trust_explain_client_score` | Explain a Contact OS client’s canonical Trust OS reliability score, contributing factors, and recommended deposit terms. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_list` | List Sulha disputes where the authenticated user is a party. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_get` | Read a Sulha dispute case including state, evidence URLs, resolution split, and messages. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_open` | Open a new Sulha dispute for a booking, escrow, or service context. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_submit_evidence` | Submit supporting evidence and a message to an open Sulha dispute case. | agent key / user | `POST /mcp` (tools/call) |
 <!-- END GENERATED TOOLS -->
 
 ## Agent REST API
 
-Base: `https://pabandi.onrender.com/api/v1/agents`
+Base: `https://pabandi.fly.dev/api/v1/agents`
 
 ```
 GET  /api/v1/agents/tools
@@ -217,13 +244,16 @@ Trust disclosures are signed credentials. Verification is public and stateless.
 
 ## Discovery Endpoints
 
-On the API host (`https://pabandi.onrender.com`):
+On the API host (`https://pabandi.fly.dev`):
 
 ```
 /.well-known/agent.json
 /.well-known/api-host
 GET /api/v1/pabandi/tools
 GET /openapi.yaml
+/.well-known/ptp.json
+/.well-known/ptp-key.pem
+/.well-known/pabandi-keys.json
 ```
 
 ## WhatsApp / Evolution API
@@ -236,7 +266,7 @@ POST /api/v1/whatsapp/send
 POST /api/v1/whatsapp/webhook
 ```
 
-Set `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE_ID`, and optionally `EVOLUTION_WEBHOOK_SECRET`. The webhook URL is `https://pabandi.onrender.com/api/v1/whatsapp/webhook`.
+Set `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE_ID`, and optionally `EVOLUTION_WEBHOOK_SECRET`. The webhook URL is `https://pabandi.fly.dev/api/v1/whatsapp/webhook`.
 
 ## Payments
 
@@ -261,6 +291,77 @@ GET  /api/v1/agents/payouts/history
 
 Not available yet: x402 HTTP 402 micropayments, Stripe Connect, Circle, and Solana Pay adapters.
 
+## Sulha (disputes)
+
+`Dispute` rows are the substrate; Sulha is the arbitration workflow on top.
+States: OPEN -> EVIDENCE -> REVIEW -> RECOMMENDED -> RESOLVED -> APPEALED.
+The AI only recommends; a human arbiter resolves and the resolution is sealed
+with a signed receipt.
+
+```
+POST /api/v1/disputes/context        file a case
+GET  /api/v1/disputes/queue          arbiter queue
+GET  /api/v1/disputes/:id            case, evidence, AI review, votes
+POST /api/v1/disputes/:id/evidence   add evidence (parties or arbiters)
+POST /api/v1/disputes/:id/vote       arbiter split vote (businessBps)
+POST /api/v1/disputes/:id/resolve    arbiter resolution (sealed receipt)
+POST /api/v1/disputes/:id/appeal     one appeal per case
+GET  /api/v1/disputes/arbiters       arbiter roster
+```
+
+## Property OS
+
+`/api/v1/property-manager/*` manages properties, tenants, leases,
+maintenance, rent payments and financial summaries, scoped to the caller's
+manager profile. The SPA screens are behind `VITE_PROPERTY_OS_ENABLED`.
+
+```
+GET   /api/v1/property-manager/dashboard
+GET   /api/v1/property-manager/properties      POST /api/v1/property-manager/properties
+GET   /api/v1/property-manager/tenants         POST /api/v1/property-manager/tenants
+GET   /api/v1/property-manager/leases          POST /api/v1/property-manager/leases
+GET   /api/v1/property-manager/maintenance     PATCH /api/v1/property-manager/maintenance/:id
+GET   /api/v1/property-manager/financials/summary?period=month
+```
+
+## Escrow v2 (milestone escrow)
+
+`/api/v1/escrow-v2/*` wraps the milestone escrow program: optimistic
+release, a customer challenge bond, a business request bond, and a neutral
+arbitration timeout. Party actions return an UNSIGNED transaction for that party
+to sign; release and resolve are oracle-signed and arbiter-gated.
+
+```
+GET  /api/v1/escrow-v2/program
+POST /api/v1/escrow-v2/open
+GET  /api/v1/escrow-v2/:escrowState
+POST /api/v1/escrow-v2/:escrowState/evidence
+POST /api/v1/escrow-v2/:escrowState/request-release
+POST /api/v1/escrow-v2/:escrowState/challenge
+POST /api/v1/escrow-v2/:escrowState/refund
+POST /api/v1/escrow-v2/:escrowState/release     (arbiter)
+POST /api/v1/escrow-v2/:escrowState/resolve     (arbiter)
+```
+
+## Agent receipts
+
+Every authenticated MCP tool call is checked by a deterministic policy gate
+and recorded as a signed, hash-chained receipt (Ed25519), batchable into a
+Merkle root. Receipts hold hashes, not payloads.
+
+```
+pabandi_policy_check     evaluate a proposed action before calling it
+pabandi_receipt_get      fetch a receipt by id
+pabandi_receipt_verify   verify the signature and chain link
+pabandi_receipt_list     recent receipts for this key
+```
+
+## Activation funnel (admin)
+
+`GET /api/v1/analytics/funnel?days=30` returns the activation funnel
+(signup -> business -> first booking -> escrow funded -> escrow released ->
+second booking) with conversion and drop-off. Admin only.
+
 ## Rate Limits
 
 | Surface | Limit |
@@ -275,8 +376,9 @@ No SDK package is published. Use the REST API or MCP endpoint with any HTTP clie
 
 ## Documentation
 
-- API Reference (OpenAPI): https://pabandi.onrender.com/openapi.yaml
+- API Reference (OpenAPI): https://pabandi.fly.dev/api/v1/docs/openapi.yaml
+- Swagger UI: https://pabandi.fly.dev/api/v1/docs/
 - Agent Guide (this file): https://pabandi.com/llms.txt
-- MCP endpoint: https://pabandi.onrender.com/mcp
+- MCP endpoint: https://pabandi.fly.dev/mcp
 
 Contact: jay@pabandi.com

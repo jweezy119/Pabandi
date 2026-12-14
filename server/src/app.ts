@@ -17,6 +17,7 @@ import { rateLimiter } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId.middleware';
 import { apiRouter } from './routes/index';
 import mcpRouter from './routes/mcp.routes';
+import mcpOAuthRouter from './routes/mcpOAuth.routes';
 import wellknownRouter from './routes/wellknown.routes';
 import { getPaidProofByPublicId } from './services/paidProof.service';
 import { getBootstrapStatus } from './utils/tableBootstrap';
@@ -169,20 +170,62 @@ const allowedOrigins = isProductionEnv
   ? productionOrigins.filter((v, i, a) => v && a.indexOf(v) === i)
   : corsOrigins.filter((v, i, a) => v && a.indexOf(v) === i);
 
-app.use(
-  cors({
-    origin: function (origin, callback) {
-      if (!origin || allowedOrigins.indexOf(origin) !== -1) {
-        callback(null, true);
-      } else {
-        callback(new Error('Not allowed by CORS'));
-      }
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Idempotency-Key', 'x-api-key', 'X-CSRF-Token'],
-  })
-);
+// Public stateless CORS for MCP Streamable HTTP & OAuth 2.1 protocol endpoints
+// (allows browser-based assistants like Meta Muse Web, Claude Web, and MCP Inspector
+// without exposing cookie credentials; /oauth/approve remains locked to allowedOrigins below).
+const PUBLIC_MCP_CORS_PATHS = new Set([
+  '/mcp',
+  '/.well-known/oauth-protected-resource',
+  '/.well-known/oauth-protected-resource/mcp',
+  '/.well-known/oauth-authorization-server',
+  '/oauth/register',
+  '/oauth/token',
+  '/oauth/revoke',
+  '/oauth/client-info',
+]);
+
+const publicMcpCors = cors({
+  origin: '*',
+  credentials: false,
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'Accept',
+    'X-Payment',
+    'X-Api-Key',
+    'x-api-key',
+    'X-Agent-Passport',
+    'X-Pabandi-Timestamp',
+    'X-Pabandi-Signature',
+    'X-Pabandi-Signed-Headers',
+    'Mcp-Session-Id',
+    'Mcp-Protocol-Version',
+  ],
+  exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate', 'Mcp-Protocol-Version'],
+  maxAge: 86400,
+});
+
+const strictAppCors = cors({
+  origin: function (origin, callback) {
+    if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Idempotency-Key', 'x-api-key', 'X-CSRF-Token'],
+});
+
+app.use((req, res, next) => {
+  const cleanPath = req.path.replace(/\/+$/, '') || '/';
+  if (PUBLIC_MCP_CORS_PATHS.has(cleanPath)) {
+    return publicMcpCors(req, res, next);
+  }
+  return strictAppCors(req, res, next);
+});
 
 // Session configuration. One middleware owns req.session: express-session.
 // cookie-session used to run immediately after this and replace req.session with
@@ -631,6 +674,7 @@ app.get('/.well-known/ptp-key.pem', (_req, res) => {
   }
 });
 
+app.use(mcpOAuthRouter);
 app.use('/.well-known', wellknownRouter);
 
 // Agent Discovery canonical routes

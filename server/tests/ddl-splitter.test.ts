@@ -52,6 +52,7 @@ describe('the deploy hook and the runtime agree on statement boundaries', () => 
     'reconciliation-tables.sql',
     'fee-tables.sql',
     'sms-provider-tables.sql',
+    'mcp-oauth-tables.sql',
   ]) {
     it(`splits ${file} identically in both implementations`, () => {
       const sql = readFileSync(new URL(`../sql/${file}`, import.meta.url), 'utf8');

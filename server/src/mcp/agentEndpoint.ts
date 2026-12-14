@@ -34,11 +34,24 @@ function normalize(base: string): string {
 /** The API host that serves /mcp, /llms.txt, /openapi.yaml and /api/v1/*. */
 export const AGENT_API_BASE = normalize(
   process.env.PUBLIC_API_URL ||
-    (process.env.RENDER_HOST ? `https://${process.env.RENDER_HOST}` : 'https://pabandi.onrender.com'),
+    (process.env.RENDER_HOST ? `https://${process.env.RENDER_HOST}` : 'https://pabandi.fly.dev'),
 );
 
-/** The MCP endpoint to publish. Streamable HTTP JSON-RPC, POST only. */
-export const AGENT_MCP_URL = `${AGENT_API_BASE}/mcp`;
+/**
+ * The canonical public MCP origin. Defaults to the live Fly.io API origin
+ * (`https://pabandi.fly.dev`) and can be overridden with PUBLIC_MCP_URL or
+ * PUBLIC_MCP_ORIGIN when fronting with a custom domain or Cloudflare Worker.
+ */
+export const AGENT_MCP_ORIGIN = normalize(
+  process.env.PUBLIC_MCP_ORIGIN ||
+    (process.env.PUBLIC_MCP_URL ? process.env.PUBLIC_MCP_URL.replace(/\/mcp\/?$/, '') : '') ||
+    AGENT_API_BASE,
+);
+
+/** The MCP endpoint to publish. Streamable HTTP JSON-RPC. */
+export const AGENT_MCP_URL = normalize(
+  process.env.PUBLIC_MCP_URL || `${AGENT_MCP_ORIGIN}/mcp`,
+);
 
 /** Marketing/docs site. Never an API host. */
 export const SITE_URL = normalize(process.env.PUBLIC_SITE_URL || 'https://pabandi.com');

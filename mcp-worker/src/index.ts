@@ -1,28 +1,12 @@
 /**
- * mcp-worker/src/index.ts — Cloudflare Worker edge for the PabandiOS MCP server.
+ * mcp-worker/src/index.ts — Cloudflare Worker edge for Pabandi Contact OS & Trust OS MCP.
  *
- * WHAT THIS IS: a thin, stateless reverse proxy to the canonical MCP server at
- * BACKEND_URL. It answers `initialize` and `resources/list` locally (cheap,
- * no upstream needed) and forwards every `tools/*` call verbatim.
- *
- * WHAT THIS IS NOT, and why it used to be a problem:
- *
- * This file previously implemented 7 tools itself, and six of them returned
- * invented data. `pabandi_verify_passport` returned `{ valid: true, riskBand: 'C' }`
- * unconditionally for ANY token — including a forged one — because the comment
- * read "In production: verify HMAC signature server-side". `pabandi_initiate_escrow`
- * returned `status: 'ACTIVE'` and an `escrow_${Date.now()}` id for funds it never
- * locked. `pabandi_get_ledger` returned `found: false` for every key.
- *
- * Every registry manifest pointed here. So the directory listing, the Cloudflare
- * edge, and the API disagreed about what escrow was, and the least truthful of
- * the three was the one a new developer would talk to first. For a product whose
- * entire claim is verifiable trust, an escrow endpoint that reports success for
- * money that was never held is the single most expensive possible bug.
- *
- * The rule now: this worker never asserts a fact about the world. It forwards,
- * or it fails loudly. There is no fallback response, because a fabricated
- * fallback is indistinguishable from a real one to the calling agent.
+ * Single-URL front door for Meta Muse and other MCP personal assistants:
+ *   - Proxies /.well-known/oauth-protected-resource*, /.well-known/oauth-authorization-server,
+ *     /.well-known/ptp.json, /llms.txt, /openapi.yaml, and /oauth/* to BACKEND_URL.
+ *   - Answers `initialize` and `notifications/*` locally for low-latency handshakes.
+ *   - Forwards `tools/*`, `resources/*`, `prompts/*`, and `ping` verbatim to BACKEND_URL/mcp.
+ *   - Never fabricates data or fallback responses; forwards or fails loudly.
  */
 
 export interface Env {
@@ -31,9 +15,9 @@ export interface Env {
   SOLANA_USDC_ADDRESS?: string;
 }
 
-const SERVER_NAME = 'pabandi-trust';
-const SERVER_VERSION = '1.0.0';
-const PROTOCOL_VERSION = '2024-11-05';
+const SERVER_NAME = 'pabandi';
+const SERVER_VERSION = '1.1.0';
+const PROTOCOL_VERSION = '2025-06-18';
 
 const UPSTREAM_TIMEOUT_MS = 30_000;
 
@@ -45,17 +29,16 @@ function rpcError(id: any, code: number, message: string, data?: unknown) {
   return jsonRpc(id, undefined, { code, message, ...(data !== undefined ? { data } : {}) });
 }
 
-/** JSON-RPC error codes. -32000 is the implementation-defined server-error range. */
 const RPC_INTERNAL = -32603;
 const RPC_UPSTREAM_UNAVAILABLE = -32000;
 
 function corsHeaders(origin?: string) {
   return {
     'Access-Control-Allow-Origin': origin || '*',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers':
       'Content-Type, Authorization, X-Payment, X-Api-Key, X-Agent-Passport, X-Pabandi-Timestamp, X-Pabandi-Signature, X-Pabandi-Signed-Headers, Mcp-Session-Id, Mcp-Protocol-Version',
-    'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+    'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate, Mcp-Protocol-Version',
     'Access-Control-Max-Age': '86400',
   };
 }
@@ -67,24 +50,74 @@ function json(body: unknown, status: number, origin: string, extra: Record<strin
   });
 }
 
-/**
- * Headers worth carrying through to the caller. `Mcp-Session-Id` is the one that
- * matters for Streamable HTTP: if the edge silently drops it, a client that
- * opened a session cannot correlate its follow-up calls and retries forever.
- * `WWW-Authenticate` is forwarded so a 401 from the API reaches the agent as a
- * 401 rather than an opaque edge failure.
- */
-const FORWARDED_RESPONSE_HEADERS = ['mcp-session-id', 'www-authenticate', 'mcp-protocol-version'];
+const FORWARDED_RESPONSE_HEADERS = [
+  'content-type',
+  'mcp-session-id',
+  'www-authenticate',
+  'mcp-protocol-version',
+  'cache-control',
+  'location',
+];
 
-async function forward(req: Request, env: Env, payload: unknown, origin: string): Promise<Response> {
+function isPassthroughPath(pathname: string): boolean {
+  return (
+    pathname.startsWith('/.well-known/') ||
+    pathname.startsWith('/oauth/') ||
+    pathname === '/llms.txt' ||
+    pathname === '/openapi.yaml'
+  );
+}
+
+async function proxyRaw(req: Request, env: Env, origin: string): Promise<Response> {
+  const url = new URL(req.url);
+  const upstream = `${env.BACKEND_URL.replace(/\/+$/, '')}${url.pathname}${url.search}`;
+  const headers: Record<string, string> = {
+    'X-Pabandi-Mcp-Origin': url.origin,
+  };
+  for (const h of ['content-type', 'authorization', 'accept', 'x-api-key']) {
+    const v = req.headers.get(h);
+    if (v) headers[h] = v;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const res = await fetch(upstream, {
+      method: req.method,
+      headers,
+      body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer(),
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+    const passthrough: Record<string, string> = {};
+    for (const h of FORWARDED_RESPONSE_HEADERS) {
+      const v = res.headers.get(h);
+      if (v) passthrough[h] = v;
+    }
+    return new Response(res.body, {
+      status: res.status,
+      headers: { ...corsHeaders(origin), ...passthrough },
+    });
+  } catch (err: any) {
+    return json(
+      { error: 'upstream_unavailable', error_description: err?.message || 'Pabandi API unreachable' },
+      503,
+      origin,
+      { 'Retry-After': '5' },
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function forwardMcp(req: Request, env: Env, payload: unknown, origin: string): Promise<Response> {
+  const url = new URL(req.url);
   const upstream = `${env.BACKEND_URL.replace(/\/+$/, '')}/mcp`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    // The Streamable HTTP spec requires clients to offer both; some upstreams
-    // reject a request that does not.
     Accept: 'application/json, text/event-stream',
+    'X-Pabandi-Mcp-Origin': url.origin,
   };
-  // Forward caller credentials and HMAC signature headers so the API — not the edge — decides authorization.
   for (const h of [
     'authorization',
     'x-payment',
@@ -109,8 +142,6 @@ async function forward(req: Request, env: Env, payload: unknown, origin: string)
       signal: controller.signal,
     });
   } catch (err: any) {
-    // Fail LOUDLY. Never synthesise a success here — an agent must be able to
-    // distinguish "escrow is funded" from "the edge could not reach the API".
     const aborted = err?.name === 'AbortError';
     return json(
       rpcError(
@@ -140,12 +171,30 @@ async function forward(req: Request, env: Env, payload: unknown, origin: string)
   });
 }
 
-async function handleMCP(req: Request, env: Env): Promise<Response> {
+async function handleRequest(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get('Origin') || '*';
+  const url = new URL(req.url);
 
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders(origin) });
+    return new Response(null, { status: 204, headers: corsHeaders(origin) });
   }
+
+  if (isPassthroughPath(url.pathname)) {
+    return proxyRaw(req, env, origin);
+  }
+
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/mcp')) {
+    return json(
+      rpcError(null, -32600, 'Use POST with JSON-RPC 2.0 for MCP requests.'),
+      405,
+      origin,
+      {
+        Allow: 'POST',
+        'WWW-Authenticate': `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"`,
+      },
+    );
+  }
+
   if (req.method !== 'POST') {
     return json(rpcError(null, -32600, 'Invalid Request: this endpoint accepts POST only.'), 405, origin);
   }
@@ -164,44 +213,52 @@ async function handleMCP(req: Request, env: Env): Promise<Response> {
 
   try {
     switch (method) {
-      // Local-only handshake. Answering this without a round trip is the whole
-      // reason to have an edge at all.
       case 'initialize':
         return json(
           jsonRpc(id, {
             protocolVersion: params?.protocolVersion || PROTOCOL_VERSION,
-            capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
+            capabilities: {
+              tools: { listChanged: false },
+              resources: { subscribe: false, listChanged: false },
+              prompts: { listChanged: false },
+            },
+            serverInfo: {
+              name: SERVER_NAME,
+              version: SERVER_VERSION,
+              title: 'Pabandi Contact OS & Trust OS',
+            },
             instructions:
-              'PabandiOS — trust and settlement for AI agents. Call tools/list to inspect the tools permitted for your API key, or pabandi_search to look up documentation. Authenticate with Authorization: Bearer <pab_live_...> or x-api-key: <pab_live_...>. Money-moving and CRM write tools require a scoped agent API key with an explicit spend limit.',
+              'Pabandi Contact OS & Trust OS — build and operate a live CRM with verifiable trust. ' +
+              'Authenticate via OAuth 2.1 (auto-discovered at /.well-known/oauth-protected-resource) or Bearer <pab_live_...>. ' +
+              'Read pabandi://crm/workspace or call pabandi_crm_dashboard to inspect the workspace, use prompts/list for ready-made CRM workflows, and call tools/list for all Contact OS, CRM Builder, Trust OS, and Sulha tools.',
           }),
           200,
           origin,
+          { 'MCP-Protocol-Version': PROTOCOL_VERSION },
         );
 
-      // Notifications take no response body per JSON-RPC. 202 + empty is correct.
       case 'notifications/initialized':
       case 'notifications/cancelled':
+      case 'initialized':
         return new Response(null, { status: 202, headers: corsHeaders(origin) });
 
-      // This server has no resources. Saying so explicitly beats an empty result
-      // that a client may retry forever.
-      case 'resources/list':
-        return json(jsonRpc(id, { resources: [] }), 200, origin);
-      case 'resources/templates/list':
-        return json(jsonRpc(id, { resourceTemplates: [] }), 200, origin);
-      case 'prompts/list':
-        return json(jsonRpc(id, { prompts: [] }), 200, origin);
-
-      // Everything else — tools/list, tools/call, ping — is the API's business.
       case 'tools/list':
       case 'tools/call':
+      case 'resources/list':
+      case 'resources/templates/list':
+      case 'resources/read':
+      case 'prompts/list':
+      case 'prompts/get':
       case 'ping':
-        return await forward(req, env, body, origin);
+        return await forwardMcp(req, env, body, origin);
 
       default:
         return json(
-          rpcError(id ?? null, -32601, `Method not found: ${method}. This server exposes tools/list, tools/call, and ping.`),
+          rpcError(
+            id ?? null,
+            -32601,
+            `Method not found: ${method}. Supported methods: tools/*, resources/*, prompts/*, ping.`,
+          ),
           404,
           origin,
         );
@@ -214,10 +271,8 @@ async function handleMCP(req: Request, env: Env): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     try {
-      return await handleMCP(req, env);
+      return await handleRequest(req, env);
     } catch (err: any) {
-      // Last-resort net: still a well-formed JSON-RPC error, never a bare 500
-      // that an agent would have to guess the meaning of.
       return new Response(
         JSON.stringify(rpcError(null, RPC_INTERNAL, 'Edge error.', { message: err?.message ?? 'unknown' })),
         { status: 500, headers: { 'Content-Type': 'application/json', ...corsHeaders(req.headers.get('Origin') || '*') } },

@@ -3,6 +3,8 @@ import { agentToolHandlers } from '../services/agentTools.handlers';
 import { TOOL_SCOPES, userHasScope } from '../services/agentScopes.service';
 import { evaluatePolicy } from '../services/agentPolicy.service';
 import { recordToolReceipt } from '../services/agentReceiptStore.service';
+import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readMcpResource } from './pabandiMcpResources';
+import { MCP_PROMPTS, getMcpPrompt } from './pabandiMcpPrompts';
 
 export interface McpToolAnnotations {
   readOnlyHint?: boolean;
@@ -67,6 +69,31 @@ const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
   pabandi_receipt_get: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_receipt_verify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_receipt_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  // Contact OS CRM + CRM Builder
+  pabandi_crm_dashboard: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_list_clients: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_list_deals: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_update_deal: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_list_tasks: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_update_task: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_list_invoices: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_create_invoice: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_crm_list_jobs: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_create_job: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_crm_update_job_status: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_list_templates: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_crm_install_template: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_meta_create_object: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_meta_upsert_record: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  // Trust OS + Sulha Disputes
+  pabandi_trust_get_my_passport: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_trust_resolve_profile: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_trust_issue_disclosure: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_trust_explain_client_score: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_dispute_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_dispute_get: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_dispute_open: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  pabandi_dispute_submit_evidence: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
 };
 
 const RAW_TOOLS: McpTool[] = [
@@ -587,6 +614,327 @@ const RAW_TOOLS: McpTool[] = [
       properties: { limit: { type: 'number', minimum: 1, maximum: 100 } },
     },
   },
+  {
+    name: 'pabandi_crm_dashboard',
+    description: 'Single-call Contact OS workspace snapshot: business profile, client counts, deal pipeline by stage, overdue tasks, unpaid invoices, recent jobs, custom objects, and recent activities.',
+    requiresAuth: true,
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'pabandi_crm_list_clients',
+    description: 'List CRM clients in this tenant with optional status filter (ACTIVE, AT_RISK, VIP, INACTIVE) and text search.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['ACTIVE', 'AT_RISK', 'VIP', 'INACTIVE'] },
+        search: { type: 'string' },
+        limit: { type: 'number', minimum: 1, maximum: 100 },
+      },
+    },
+  },
+  {
+    name: 'pabandi_crm_list_deals',
+    description: 'List CRM deals in this tenant, optionally filtered by pipeline stage or clientId.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stage: { type: 'string' },
+        clientId: { type: 'string' },
+        limit: { type: 'number', minimum: 1, maximum: 100 },
+      },
+    },
+  },
+  {
+    name: 'pabandi_crm_update_deal',
+    description: 'Update an existing CRM deal’s stage, value, probability, expected close date, or notes.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dealId: { type: 'string' },
+        title: { type: 'string' },
+        value: { type: 'number', minimum: 0 },
+        stage: { type: 'string' },
+        probability: { type: 'number', minimum: 0, maximum: 100 },
+        expectedCloseDate: { type: 'string' },
+        notes: { type: 'string' },
+      },
+      required: ['dealId'],
+    },
+  },
+  {
+    name: 'pabandi_crm_list_tasks',
+    description: 'List CRM tasks in this tenant, optionally filtered by status, priority, clientId, dealId, or overdueOnly.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['TODO', 'IN_PROGRESS', 'DONE'] },
+        priority: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'] },
+        clientId: { type: 'string' },
+        dealId: { type: 'string' },
+        overdueOnly: { type: 'boolean' },
+        limit: { type: 'number', minimum: 1, maximum: 100 },
+      },
+    },
+  },
+  {
+    name: 'pabandi_crm_update_task',
+    description: 'Update a CRM task’s status (e.g. mark DONE), priority, dueDate, title, or description.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'string' },
+        title: { type: 'string' },
+        description: { type: 'string' },
+        status: { type: 'string', enum: ['TODO', 'IN_PROGRESS', 'DONE'] },
+        priority: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'] },
+        dueDate: { type: 'string' },
+      },
+      required: ['taskId'],
+    },
+  },
+  {
+    name: 'pabandi_crm_list_invoices',
+    description: 'List tenant invoices with status, subtotal, due date, and payment link.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string' },
+        clientId: { type: 'string' },
+        limit: { type: 'number', minimum: 1, maximum: 100 },
+      },
+    },
+  },
+  {
+    name: 'pabandi_crm_create_invoice',
+    description: 'Create a client invoice with line items and a shareable public payment link. Capped at $25,000 per call; does not move funds automatically.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        clientId: { type: 'string' },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              description: { type: 'string' },
+              quantity: { type: 'number', minimum: 1 },
+              unitPrice: { type: 'number', minimum: 0 },
+            },
+            required: ['description', 'quantity', 'unitPrice'],
+          },
+        },
+        dueDate: { type: 'string', format: 'date-time' },
+        currency: { type: 'string' },
+        notes: { type: 'string' },
+      },
+      required: ['clientId', 'items'],
+    },
+  },
+  {
+    name: 'pabandi_crm_list_jobs',
+    description: 'List Contact OS field jobs / work orders in this tenant.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] },
+        clientId: { type: 'string' },
+        limit: { type: 'number', minimum: 1, maximum: 100 },
+      },
+    },
+  },
+  {
+    name: 'pabandi_crm_create_job',
+    description: 'Schedule a Contact OS job / work order for a client.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        serviceType: { type: 'string' },
+        scheduledDate: { type: 'string', format: 'date-time' },
+        durationMinutes: { type: 'number', minimum: 15, maximum: 480 },
+        clientId: { type: 'string' },
+        address: { type: 'string' },
+        price: { type: 'number', minimum: 0 },
+        notes: { type: 'string' },
+      },
+      required: ['serviceType', 'scheduledDate'],
+    },
+  },
+  {
+    name: 'pabandi_crm_update_job_status',
+    description: 'Update a Contact OS job status (SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED).',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobId: { type: 'string' },
+        status: { type: 'string', enum: ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] },
+      },
+      required: ['jobId', 'status'],
+    },
+  },
+  {
+    name: 'pabandi_crm_list_templates',
+    description: 'List built-in and community Contact OS CRM Builder blueprint templates (e.g. Rental Property, Field Job, Product Catalogue) that can be installed in one call.',
+    requiresAuth: true,
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'pabandi_crm_install_template',
+    description: 'Install a Contact OS CRM Builder blueprint template into this tenant as a live custom object with fields.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { templateId: { type: 'string' } },
+      required: ['templateId'],
+    },
+  },
+  {
+    name: 'pabandi_meta_create_object',
+    description: 'Create a new custom CRM object and its typed fields inside Contact OS (e.g. Properties, Vehicles, Contracts) so the assistant can tailor a CRM experience for the user.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        pluralName: { type: 'string' },
+        description: { type: 'string' },
+        icon: { type: 'string' },
+        color: { type: 'string' },
+        fields: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              name: { type: 'string' },
+              type: {
+                type: 'string',
+                enum: ['text', 'longText', 'number', 'currency', 'date', 'boolean', 'select', 'multiSelect', 'email', 'phone', 'link'],
+              },
+              options: { type: 'array', items: { type: 'string' } },
+              required: { type: 'boolean' },
+            },
+            required: ['label', 'type'],
+          },
+        },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'pabandi_meta_upsert_record',
+    description: 'Create or update a record inside any custom Contact OS object, validated against that object’s field definitions.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        objectName: { type: 'string', description: 'Custom object name, pluralName, or id' },
+        recordId: { type: 'string', description: 'Optional existing record ID to update' },
+        data: { type: 'object', description: 'Field values keyed by field name' },
+      },
+      required: ['objectName', 'data'],
+    },
+  },
+  {
+    name: 'pabandi_trust_get_my_passport',
+    description: 'Read the authenticated owner’s Trust OS Passport: payment, show-up, and delivery scores, verification status, visibility, and on-chain Solana attestations.',
+    requiresAuth: true,
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'pabandi_trust_resolve_profile',
+    description: 'Look up a public Trust OS profile by handle (e.g. @acme) or passportId, including scores and on-chain Solana attestation count.',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: { identifier: { type: 'string' } },
+      required: ['identifier'],
+    },
+  },
+  {
+    name: 'pabandi_trust_issue_disclosure',
+    description: 'Generate a selective-disclosure Trust OS credential and shareable profile URL for the authenticated owner.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        audienceBusinessId: { type: 'string' },
+        minScore: { type: 'number', minimum: 0, maximum: 100 },
+        ttlHours: { type: 'number', minimum: 1, maximum: 168 },
+      },
+    },
+  },
+  {
+    name: 'pabandi_trust_explain_client_score',
+    description: 'Explain a Contact OS client’s canonical Trust OS reliability score, contributing factors, and recommended deposit terms.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { clientId: { type: 'string' } },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'pabandi_dispute_list',
+    description: 'List Sulha disputes where the authenticated user is a party.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['OPEN', 'EVIDENCE', 'REVIEW', 'RECOMMENDED', 'RESOLVED', 'APPEALED', 'CLOSED'] },
+        limit: { type: 'number', minimum: 1, maximum: 50 },
+      },
+    },
+  },
+  {
+    name: 'pabandi_dispute_get',
+    description: 'Read a Sulha dispute case including state, evidence URLs, resolution split, and messages.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: { disputeId: { type: 'string' } },
+      required: ['disputeId'],
+    },
+  },
+  {
+    name: 'pabandi_dispute_open',
+    description: 'Open a new Sulha dispute for a booking, escrow, or service context.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        contextType: { type: 'string', enum: ['BOOKING', 'ESCROW', 'INVOICE', 'JOB'] },
+        contextId: { type: 'string' },
+        againstId: { type: 'string' },
+        reason: { type: 'string' },
+        evidenceUrls: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['contextId', 'againstId', 'reason'],
+    },
+  },
+  {
+    name: 'pabandi_dispute_submit_evidence',
+    description: 'Submit supporting evidence and a message to an open Sulha dispute case.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        disputeId: { type: 'string' },
+        summary: { type: 'string' },
+        url: { type: 'string' },
+      },
+      required: ['disputeId', 'summary'],
+    },
+  },
 ];
 
 export const TOOLS: McpTool[] = RAW_TOOLS.map((tool) => ({
@@ -599,21 +947,22 @@ export function initializeResult(clientProtocolVersion?: string) {
     protocolVersion: clientProtocolVersion || MCP_PROTOCOL_VERSION,
     capabilities: {
       tools: { listChanged: false },
+      resources: { subscribe: false, listChanged: false },
+      prompts: { listChanged: false },
     },
     serverInfo: {
       name: 'pabandi',
-      version: '1.0.0',
-      title: 'Pabandi Trust & Settlement',
+      version: '1.1.0',
+      title: 'Pabandi Contact OS & Trust OS',
     },
     instructions:
-      'Pabandi is a booking, escrow, trust passport, and payout platform. ' +
-      'Call tools/list to see the tools permitted for your API key, or pabandi_search (GET /.well-known/search?q=...) to find documentation before crawling pages. ' +
-      'For tenant CRM work use pabandi_crm_client_intelligence, pabandi_crm_recommend_terms, pabandi_meta_objects and pabandi_meta_records — tenant is resolved from your API key. ' +
-      'Authenticate with your agent API key via Authorization: Bearer <pab_live_...> or x-api-key: <pab_live_...>. ' +
-      'Use pabandi_list_businesses and pabandi_get_business to find supply, ' +
-      'pabandi_create_booking to reserve, pabandi_mark_checkin to record verified attendance, ' +
-      'pabandi_release_escrow only after completion, pabandi_verify_passport to check behavioral trust, and pabandi_screen_wallet to check on-chain Solana wallet risk via Webacy. ' +
-      'Money-moving and CRM write tools require a scoped agent API key with an explicit spend limit — a plain user JWT is not sufficient. Never report simulated escrow as settled.',
+      'Pabandi is a Trust OS, Contact OS (CRM), and settlement platform for businesses and personal AI assistants (including Meta Muse). ' +
+      'Start by reading pabandi://crm/workspace (or calling pabandi_crm_dashboard and pabandi_agent_context) to inspect the user’s live CRM and Trust Passport. ' +
+      'You can build and tailor a full CRM experience inside Contact OS using pabandi_crm_list_templates, pabandi_crm_install_template, pabandi_meta_create_object, and pabandi_meta_upsert_record, ' +
+      'and operate clients, deals, tasks, jobs, trust-gated quotes, invoices, Trust Passports, Webacy wallet screening, and Sulha disputes. ' +
+      'Use prompts/list for ready-made workflows (crm_workspace_builder, crm_daily_briefing, crm_client_360, crm_trust_gated_quote, trust_counterparty_vetting). ' +
+      'Authenticate via OAuth 2.1 (auto-discovered at /.well-known/oauth-protected-resource) or an agent API key (Authorization: Bearer <pab_live_...> or x-api-key). ' +
+      'Raw money-moving tools require HMAC signing; for personal assistants, create shareable quotes or invoices with public approval/payment links.',
   };
 }
 
@@ -627,10 +976,21 @@ const KEY_REQUIRED_TOOLS = new Set([
   'pabandi_book_auto_repair',
   'pabandi_crm_upsert_client',
   'pabandi_crm_upsert_deal',
+  'pabandi_crm_update_deal',
   'pabandi_crm_add_task',
+  'pabandi_crm_update_task',
   'pabandi_crm_log_activity',
   'pabandi_crm_create_quote',
   'pabandi_crm_accept_quote',
+  'pabandi_crm_create_invoice',
+  'pabandi_crm_create_job',
+  'pabandi_crm_update_job_status',
+  'pabandi_crm_install_template',
+  'pabandi_meta_create_object',
+  'pabandi_meta_upsert_record',
+  'pabandi_trust_issue_disclosure',
+  'pabandi_dispute_open',
+  'pabandi_dispute_submit_evidence',
 ]);
 
 /** Per-key MCP budgets. /mcp has no Express rate limiter, so enforce here. */
@@ -664,6 +1024,29 @@ const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   pabandi_trust_attestation_verify: { max: 60, windowMs: 60_000 },
   pabandi_ai_classify: { max: 10, windowMs: 60_000 },
   pabandi_ai_concierge: { max: 10, windowMs: 60_000 },
+  pabandi_crm_dashboard: { max: 60, windowMs: 60_000 },
+  pabandi_crm_list_clients: { max: 60, windowMs: 60_000 },
+  pabandi_crm_list_deals: { max: 60, windowMs: 60_000 },
+  pabandi_crm_update_deal: { max: 20, windowMs: 60_000 },
+  pabandi_crm_list_tasks: { max: 60, windowMs: 60_000 },
+  pabandi_crm_update_task: { max: 20, windowMs: 60_000 },
+  pabandi_crm_list_invoices: { max: 60, windowMs: 60_000 },
+  pabandi_crm_create_invoice: { max: 5, windowMs: 60_000 },
+  pabandi_crm_list_jobs: { max: 60, windowMs: 60_000 },
+  pabandi_crm_create_job: { max: 10, windowMs: 60_000 },
+  pabandi_crm_update_job_status: { max: 20, windowMs: 60_000 },
+  pabandi_crm_list_templates: { max: 60, windowMs: 60_000 },
+  pabandi_crm_install_template: { max: 5, windowMs: 60_000 },
+  pabandi_meta_create_object: { max: 5, windowMs: 60_000 },
+  pabandi_meta_upsert_record: { max: 20, windowMs: 60_000 },
+  pabandi_trust_get_my_passport: { max: 60, windowMs: 60_000 },
+  pabandi_trust_resolve_profile: { max: 60, windowMs: 60_000 },
+  pabandi_trust_issue_disclosure: { max: 10, windowMs: 60_000 },
+  pabandi_trust_explain_client_score: { max: 30, windowMs: 60_000 },
+  pabandi_dispute_list: { max: 60, windowMs: 60_000 },
+  pabandi_dispute_get: { max: 60, windowMs: 60_000 },
+  pabandi_dispute_open: { max: 5, windowMs: 60_000 },
+  pabandi_dispute_submit_evidence: { max: 10, windowMs: 60_000 },
 };
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -897,6 +1280,44 @@ export async function handleRpc(payload: any, user?: AgentToolUser) {
       }
       const result = await callTool(toolName, args, user);
       return { jsonrpc: '2.0', id, result };
+    }
+    case 'resources/list':
+      return { jsonrpc: '2.0', id, result: { resources: MCP_RESOURCES } };
+    case 'resources/templates/list':
+      return { jsonrpc: '2.0', id, result: { resourceTemplates: MCP_RESOURCE_TEMPLATES } };
+    case 'resources/read': {
+      const uri = params?.uri;
+      if (typeof uri !== 'string' || !uri.trim()) {
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: 'params.uri is required' } };
+      }
+      try {
+        const result = await readMcpResource(uri, user);
+        return { jsonrpc: '2.0', id, result };
+      } catch (err: any) {
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: { code: err?.code || -32000, message: err?.message || 'Failed to read resource' },
+        };
+      }
+    }
+    case 'prompts/list':
+      return { jsonrpc: '2.0', id, result: { prompts: MCP_PROMPTS } };
+    case 'prompts/get': {
+      const promptName = params?.name;
+      if (typeof promptName !== 'string' || !promptName.trim()) {
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: 'params.name is required' } };
+      }
+      try {
+        const result = getMcpPrompt(promptName, (params?.arguments || {}) as Record<string, string>);
+        return { jsonrpc: '2.0', id, result };
+      } catch (err: any) {
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: { code: err?.code || -32602, message: err?.message || 'Unknown prompt' },
+        };
+      }
     }
     default:
       return {

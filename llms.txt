@@ -83,7 +83,7 @@ curl --get https://pabandi.fly.dev/.well-known/search --data-urlencode "q=how do
 | `pabandi_list_businesses` | List active businesses for booking, with optional city, category, search, and cursor pagination. | auth | `POST /mcp` (tools/call) |
 | `pabandi_get_business` | Get one business by ID. | auth | `POST /mcp` (tools/call) |
 | `pabandi_create_booking` | Create a booking and its escrow record. Requires authentication. | agent key / user | `POST /mcp` (tools/call) |
-| `pabandi_get_booking` | Get a booking with its escrow state. | auth | `POST /mcp` (tools/call) |
+| `pabandi_get_booking` | Get a booking you are a party to, with its escrow state. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_mark_checkin` | Mark a booking as attended. A verified check-in moves escrow to conditions_met; an overridden check-in opens a dispute. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_release_escrow` | Release a booking escrow to the business after verified completion. Requires business owner or admin. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_refund_booking` | Refund a booking deposit under policy. Requires client, business owner, or admin. | agent key / user | `POST /mcp` (tools/call) |
@@ -121,6 +121,33 @@ curl --get https://pabandi.fly.dev/.well-known/search --data-urlencode "q=how do
 | `pabandi_crm_wallet_screening_history` | Read persisted on-chain wallet screening results for a client in this tenant, newest first. Never screens a new wallet — use pabandi_screen_wallet for that. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_agent_notifications` | Read the authenticated agent owner's notifications (type, title, action URL, read state). Read-only; marking read stays in the user UI. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_trust_attestation_verify` | Verify a PTP trust attestation or agent passport offline using the published protocol rules. Verification only — issuance requires an authenticated owner. | auth | `POST /mcp` (tools/call) |
+| `pabandi_policy_check` | Evaluate a proposed action against this agent key's limits before calling it. Returns allow, deny or require_human with reason codes. Executes nothing. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_receipt_get` | Fetch a signed receipt for one of your agent tool calls by id. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_receipt_verify` | Verify a stored receipt: its Ed25519 signature and its link to the previous receipt in the chain. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_receipt_list` | List your recent agent receipts, newest first: tool, policy decision, digest and Merkle batch root. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_dashboard` | Single-call Contact OS workspace snapshot: business profile, client counts, deal pipeline by stage, overdue tasks, unpaid invoices, recent jobs, custom objects, and recent activities. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_clients` | List CRM clients in this tenant with optional status filter (ACTIVE, AT_RISK, VIP, INACTIVE) and text search. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_deals` | List CRM deals in this tenant, optionally filtered by pipeline stage or clientId. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_update_deal` | Update an existing CRM deal’s stage, value, probability, expected close date, or notes. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_tasks` | List CRM tasks in this tenant, optionally filtered by status, priority, clientId, dealId, or overdueOnly. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_update_task` | Update a CRM task’s status (e.g. mark DONE), priority, dueDate, title, or description. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_invoices` | List tenant invoices with status, subtotal, due date, and payment link. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_create_invoice` | Create a client invoice with line items and a shareable public payment link. Capped at $25,000 per call; does not move funds automatically. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_jobs` | List Contact OS field jobs / work orders in this tenant. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_create_job` | Schedule a Contact OS job / work order for a client. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_update_job_status` | Update a Contact OS job status (SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED). | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_list_templates` | List built-in and community Contact OS CRM Builder blueprint templates (e.g. Rental Property, Field Job, Product Catalogue) that can be installed in one call. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_install_template` | Install a Contact OS CRM Builder blueprint template into this tenant as a live custom object with fields. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_meta_create_object` | Create a new custom CRM object and its typed fields inside Contact OS (e.g. Properties, Vehicles, Contracts) so the assistant can tailor a CRM experience for the user. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_meta_upsert_record` | Create or update a record inside any custom Contact OS object, validated against that object’s field definitions. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_trust_get_my_passport` | Read the authenticated owner’s Trust OS Passport: payment, show-up, and delivery scores, verification status, visibility, and on-chain Solana attestations. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_trust_resolve_profile` | Look up a public Trust OS profile by handle (e.g. @acme) or passportId, including scores and on-chain Solana attestation count. | auth | `POST /mcp` (tools/call) |
+| `pabandi_trust_issue_disclosure` | Generate a selective-disclosure Trust OS credential and shareable profile URL for the authenticated owner. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_trust_explain_client_score` | Explain a Contact OS client’s canonical Trust OS reliability score, contributing factors, and recommended deposit terms. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_list` | List Sulha disputes where the authenticated user is a party. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_get` | Read a Sulha dispute case including state, evidence URLs, resolution split, and messages. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_open` | Open a new Sulha dispute for a booking, escrow, or service context. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_dispute_submit_evidence` | Submit supporting evidence and a message to an open Sulha dispute case. | agent key / user | `POST /mcp` (tools/call) |
 <!-- END GENERATED TOOLS -->
 
 ## Agent REST API

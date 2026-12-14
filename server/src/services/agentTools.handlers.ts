@@ -205,4 +205,37 @@ export const agentToolHandlers: Record<string, Handler> = {
       { agentId: user?.agentId, agentKeyId: user?.agentKeyId, userId: user?.id },
       Number(args.limit || 20),
     ),
+
+  // Contact OS CRM workspace, listing, updates, invoices, jobs, and CRM Builder
+  pabandi_crm_dashboard: async (_args, user) => agentCrmTools.dashboard(user as any),
+  pabandi_crm_list_clients: async (args, user) => agentCrmTools.listClients(user as any, args),
+  pabandi_crm_list_deals: async (args, user) => agentCrmTools.listDeals(user as any, args),
+  pabandi_crm_update_deal: async (args, user) => agentCrmTools.updateDeal(user as any, args),
+  pabandi_crm_list_tasks: async (args, user) => agentCrmTools.listTasks(user as any, args),
+  pabandi_crm_update_task: async (args, user) => agentCrmTools.updateTask(user as any, args),
+  pabandi_crm_list_invoices: async (args, user) => agentCrmTools.listInvoices(user as any, args),
+  pabandi_crm_create_invoice: async (args, user) => agentCrmTools.createInvoice(user as any, args),
+  pabandi_crm_list_jobs: async (args, user) => agentCrmTools.listJobs(user as any, args),
+  pabandi_crm_create_job: async (args, user) => agentCrmTools.createJob(user as any, args),
+  pabandi_crm_update_job_status: async (args, user) => agentCrmTools.updateJobStatus(user as any, args),
+  pabandi_crm_list_templates: async (_args, user) => agentCrmTools.listTemplates(user as any),
+  pabandi_crm_install_template: async (args, user) =>
+    agentCrmTools.installTemplate(user as any, String(args.templateId || '')),
+  pabandi_meta_create_object: async (args, user) => agentCrmTools.createMetaObject(user as any, args),
+  pabandi_meta_upsert_record: async (args, user) => agentCrmTools.upsertMetaRecord(user as any, args),
+
+  // Trust OS & Sulha Dispute Resolution
+  pabandi_trust_get_my_passport: async (_args, user) => agentTrustTools.getMyTrustPassport(user as any),
+  pabandi_trust_resolve_profile: async (args) =>
+    agentTrustTools.resolveTrustProfile(String(args.identifier || '')),
+  pabandi_trust_issue_disclosure: async (args, user) =>
+    agentTrustTools.issueTrustDisclosure(user as any, args),
+  pabandi_trust_explain_client_score: async (args, user) =>
+    agentTrustTools.explainClientScore(user as any, String(args.clientId || '')),
+  pabandi_dispute_list: async (args, user) => agentTrustTools.listDisputes(user as any, args),
+  pabandi_dispute_get: async (args, user) =>
+    agentTrustTools.getDispute(user as any, String(args.disputeId || '')),
+  pabandi_dispute_open: async (args, user) => agentTrustTools.openDispute(user as any, args),
+  pabandi_dispute_submit_evidence: async (args, user) =>
+    agentTrustTools.submitDisputeEvidence(user as any, args),
 };
