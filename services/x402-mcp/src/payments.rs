@@ -73,6 +73,20 @@ impl SchemeNetworkServer for PabandiSolanaScheme {
 /// Payment wrappers keyed by tool name.
 pub type PaidTools = HashMap<String, PaymentWrapper>;
 
+/// Accepts either a base58 secret key or a JSON byte array (`solana-keygen`
+/// writes the latter).
+fn load_keypair(value: &str) -> Result<Keypair> {
+    let value = value.trim();
+    if value.starts_with('[') {
+        let bytes: Vec<u8> =
+            serde_json::from_str(value).context("keypair JSON must be an array of bytes")?;
+        Keypair::try_from(bytes.as_slice()).map_err(|e| anyhow!("invalid keypair bytes: {e}"))
+    } else {
+        Keypair::try_from_base58_string(value)
+            .map_err(|e| anyhow!("invalid base58 keypair: {e}"))
+    }
+}
+
 /// Builds one wrapper per paid tool.
 ///
 /// # Errors
@@ -81,7 +95,7 @@ pub type PaidTools = HashMap<String, PaymentWrapper>;
 /// deployment, the RPC provider cannot be created, or the facilitator rejects
 /// the advertised requirements.
 pub async fn build(config: &PaymentConfig) -> Result<PaidTools> {
-    let keypair = Keypair::from_base58_string(&config.fee_payer_keypair);
+    let keypair = load_keypair(&config.fee_payer_keypair)?;
     let chain = config.network.chain_reference();
 
     let provider = SolanaChainProvider::new(
