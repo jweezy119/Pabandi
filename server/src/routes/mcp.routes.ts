@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router, Response, NextFunction } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { AuthRequest } from '../middleware/auth.middleware';
@@ -81,7 +82,102 @@ router.get('/', (req: AuthRequest, res: Response) => {
   if (!req.header('authorization') && !req.header('x-api-key')) {
     res.setHeader('WWW-Authenticate', wwwAuthenticateHeader(req));
   }
-  res.status(405).json({ error: 'Method not allowed. Use POST with JSON-RPC.' });
+  res.status(405).json({
+    error: 'Method not allowed on Streamable HTTP /mcp. Use POST /mcp with JSON-RPC, or GET /mcp/sse for legacy MCP HTTP+SSE clients.',
+  });
+});
+
+// ── Legacy MCP HTTP+SSE Transport (GET /mcp/sse + POST /mcp/messages) ───────
+// Supports older MCP clients (Claude Desktop legacy, Cline, Zed, Goose, Raycast, LangChain/CrewAI MCP adapters).
+interface SseSession {
+  res: Response;
+  user?: AuthRequest['user'];
+  heartbeat: NodeJS.Timeout;
+  lastActiveAt: number;
+}
+
+const sseSessions = new Map<string, SseSession>();
+const SSE_IDLE_TTL_MS = 30 * 60 * 1000;
+
+function pruneSseSessions() {
+  const cutoff = Date.now() - SSE_IDLE_TTL_MS;
+  for (const [id, session] of sseSessions.entries()) {
+    if (session.lastActiveAt < cutoff) {
+      clearInterval(session.heartbeat);
+      try {
+        session.res.end();
+      } catch {
+        // Ignore already-closed socket
+      }
+      sseSessions.delete(id);
+    }
+  }
+}
+
+router.get('/sse', mcpRateLimiter, optionalAgentAuth, (req: AuthRequest, res: Response) => {
+  pruneSseSessions();
+  const sessionId = crypto.randomBytes(16).toString('hex');
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const endpointPath = `/mcp/messages?sessionId=${sessionId}`;
+  res.write(`event: endpoint\ndata: ${endpointPath}\n\n`);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(heartbeat);
+      sseSessions.delete(sessionId);
+    }
+  }, 25_000);
+
+  sseSessions.set(sessionId, {
+    res,
+    user: req.user,
+    heartbeat,
+    lastActiveAt: Date.now(),
+  });
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    sseSessions.delete(sessionId);
+  });
+});
+
+router.post('/messages', mcpRateLimiter, optionalAgentAuth, enforceMcpHmac, async (req: AuthRequest, res: Response) => {
+  const sessionId = String(req.query.sessionId || '');
+  const session = sessionId ? sseSessions.get(sessionId) : undefined;
+  const effectiveUser = req.user || session?.user;
+
+  const result = await handleRpc(req.body, effectiveUser);
+  if (session) {
+    session.lastActiveAt = Date.now();
+    if (result !== null) {
+      try {
+        session.res.write(`event: message\ndata: ${JSON.stringify(result)}\n\n`);
+      } catch {
+        // Socket closed mid-flight; fall back to HTTP body below
+      }
+    }
+    res.status(202).json({ accepted: true });
+    return;
+  }
+
+  if (result === null) {
+    res.status(202).end();
+    return;
+  }
+  res.setHeader('MCP-Protocol-Version', '2025-06-18');
+  if (!effectiveUser) {
+    res.setHeader('WWW-Authenticate', wwwAuthenticateHeader(req));
+  }
+  res.json(result);
 });
 
 export default router;

@@ -1,16 +1,18 @@
 import { Router, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { authenticate, AuthRequest } from '../middleware/auth.middleware';
-import { SITE_URL } from '../mcp/agentEndpoint';
+import { SITE_URL, AGENT_MCP_ORIGIN } from '../mcp/agentEndpoint';
 import {
   MCP_OAUTH_SCOPE_PRESETS,
   createAuthorizationCode,
   exchangeCodeForTokens,
   getAuthorizationServerMetadata,
   getOAuthClient,
+  getOpenIdConfigurationMetadata,
   getProtectedResourceMetadata,
   refreshAccessToken,
   registerDynamicClient,
+  resolveOAuthAccessToken,
   revokeOAuthToken,
 } from '../services/mcpOAuth.service';
 
@@ -53,6 +55,12 @@ router.get('/.well-known/oauth-protected-resource/mcp', (req: Request, res: Resp
 router.get('/.well-known/oauth-authorization-server', (req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'public, max-age=300');
   res.json(getAuthorizationServerMetadata(resolveOriginHeader(req)));
+});
+
+// OpenID Connect Discovery 1.0 (required by ChatGPT Business/Enterprise & OIDC MCP clients)
+router.get('/.well-known/openid-configuration', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(getOpenIdConfigurationMetadata(resolveOriginHeader(req)));
 });
 
 // RFC 7591 Dynamic Client Registration
@@ -134,6 +142,7 @@ router.post('/oauth/approve', authenticate, async (req: AuthRequest, res: Respon
 
     const redirectUrl = new URL(String(body.redirectUri || body.redirect_uri));
     redirectUrl.searchParams.set('code', code);
+    redirectUrl.searchParams.set('iss', (resolveOriginHeader(req) || AGENT_MCP_ORIGIN).replace(/\/+$/, ''));
     if (body.state) redirectUrl.searchParams.set('state', String(body.state));
 
     return res.json({
@@ -152,9 +161,28 @@ router.post('/oauth/approve', authenticate, async (req: AuthRequest, res: Respon
   }
 });
 
-// OAuth 2.1 Token Endpoint (authorization_code & refresh_token)
+function extractBasicClientCredentials(req: Request): { clientId?: string; clientSecret?: string } {
+  const auth = req.header('authorization');
+  if (!auth || !/^basic\s+/i.test(auth)) return {};
+  try {
+    const decoded = Buffer.from(auth.replace(/^basic\s+/i, '').trim(), 'base64').toString('utf8');
+    const idx = decoded.indexOf(':');
+    if (idx === -1) return {};
+    return {
+      clientId: decodeURIComponent(decoded.slice(0, idx)),
+      clientSecret: decodeURIComponent(decoded.slice(idx + 1)),
+    };
+  } catch {
+    return {};
+  }
+}
+
+// OAuth 2.1 Token Endpoint (authorization_code & refresh_token; supports none, client_secret_post, client_secret_basic)
 router.post('/oauth/token', oauthTokenLimiter, async (req: Request, res: Response) => {
   const body = req.body || {};
+  const basic = extractBasicClientCredentials(req);
+  const clientId = String(body.client_id || basic.clientId || '');
+  const clientSecret = body.client_secret ? String(body.client_secret) : basic.clientSecret;
   const grantType = String(body.grant_type || '');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Pragma', 'no-cache');
@@ -163,10 +191,10 @@ router.post('/oauth/token', oauthTokenLimiter, async (req: Request, res: Respons
     if (grantType === 'authorization_code') {
       const tokens = await exchangeCodeForTokens({
         code: String(body.code || ''),
-        clientId: String(body.client_id || ''),
-        clientSecret: body.client_secret ? String(body.client_secret) : undefined,
+        clientId,
+        clientSecret,
         redirectUri: String(body.redirect_uri || ''),
-        codeVerifier: String(body.code_verifier || ''),
+        codeVerifier: body.code_verifier ? String(body.code_verifier) : undefined,
       });
       return res.json(tokens);
     }
@@ -174,7 +202,7 @@ router.post('/oauth/token', oauthTokenLimiter, async (req: Request, res: Respons
     if (grantType === 'refresh_token') {
       const tokens = await refreshAccessToken({
         refreshToken: String(body.refresh_token || ''),
-        clientId: body.client_id ? String(body.client_id) : undefined,
+        clientId: clientId || undefined,
       });
       return res.json(tokens);
     }
@@ -190,6 +218,28 @@ router.post('/oauth/token', oauthTokenLimiter, async (req: Request, res: Respons
     });
   }
 });
+
+// OIDC UserInfo Endpoint (used by ChatGPT Enterprise workspace checks & OIDC assistants)
+const handleUserInfo = async (req: Request, res: Response) => {
+  const authHeader = req.header('authorization') || '';
+  const rawToken = /^bearer\s+/i.test(authHeader) ? authHeader.replace(/^bearer\s+/i, '').trim() : '';
+  const user = rawToken ? await resolveOAuthAccessToken(rawToken) : null;
+  if (!user) {
+    res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+    return res.status(401).json({ error: 'invalid_token', error_description: 'Valid OAuth access token required' });
+  }
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
+  return res.json({
+    sub: user.id,
+    email: user.email,
+    email_verified: true,
+    name: fullName,
+    business_id: user.businessId ?? null,
+  });
+};
+
+router.get('/oauth/userinfo', oauthTokenLimiter, handleUserInfo);
+router.post('/oauth/userinfo', oauthTokenLimiter, handleUserInfo);
 
 // RFC 7009 Token Revocation
 router.post('/oauth/revoke', oauthTokenLimiter, async (req: Request, res: Response) => {

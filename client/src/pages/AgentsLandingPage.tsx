@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { API_HOST } from '../services/api';
 import M2MSimulator from '../components/M2MSimulator';
 import GlassNavHeader from '../components/GlassNavHeader';
+import { ConnectAssistantPanel } from '../components/ConnectAssistantPanel';
 
 const CODE_TABS = [
   {
@@ -13,54 +14,51 @@ const CODE_TABS = [
     code: `{
   "mcpServers": {
     "pabandi": {
-      "url": "https://api.pabandi.com/mcp"
+      "type": "streamable-http",
+      "url": "https://pabandi.fly.dev/mcp"
     }
   }
 }`,
   },
   {
     id: 'python',
-    label: 'langchain_agent.py',
-    code: `from pabandi import PabandiClient
+    label: 'python_crm_agent.py',
+    code: `import requests
 
-client = PabandiClient(api_key="pab_m2m_...")
+API = "https://pabandi.fly.dev/api/v1/agents/invoke"
+HEADERS = {"Authorization": "Bearer pab_live_..."}  # or OAuth 2.1 pab_oauth_...
 
-# 1. Predict risk & human-in-the-loop policy before locking funds
-risk = client.predict_task_risk(
-    scope_complexity="medium",
-    budget_usd=250.0,
-    requires_vcap_proof=True
-)
+# 1. Read live Contact OS CRM & Trust OS workspace snapshot
+dashboard = requests.post(f"{API}/pabandi_crm_dashboard", headers=HEADERS, json={}).json()
+print("Pipeline:", dashboard["data"]["pipeline"])
 
-# 2. Fund job with programmable escrow using a Session Key
-result = client.pabandi_m2m_post_project(
-    title="Build API integration",
-    description="Need help integrating webhook handlers",
-    budget_usdc=250.0,
-    session_key="sk_session_...",
-    escrow_enabled=True
-)
-print(f"Project funded: {result['project_id']} · policy={risk['hitlPolicy']}")`,
+# 2. Check client Trust OS reliability & recommended deposit terms before quoting
+terms = requests.post(
+    f"{API}/pabandi_crm_recommend_terms",
+    headers=HEADERS,
+    json={"clientId": "cli_123"},
+).json()
+
+# 3. Create trust-gated milestone quote with shareable public link
+quote = requests.post(
+    f"{API}/pabandi_crm_create_quote",
+    headers=HEADERS,
+    json={"clientId": "cli_123", "title": "Full HVAC Install", "totalAmount": 4200},
+).json()
+print("Shareable Quote URL:", quote["data"]["publicUrl"])`,
   },
   {
     id: 'curl',
-    label: 'predict_and_escalate.sh',
-    code: `# Ask a real human coordinator to approve an agent proposal
-curl -X POST https://api.pabandi.com/mcp \\
+    label: 'mcp_rpc.sh',
+    code: `# Streamable HTTP MCP JSON-RPC (70 Tools · 6 Resources · 6 Prompts)
+curl -X POST https://pabandi.fly.dev/mcp \\
   -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer pab_live_..." \\
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
-    "method": "tools/call",
-    "params": {
-      "name": "pabandi_request_human_review",
-      "arguments": {
-        "agentId": "agent_sentinel_01",
-        "businessId": "biz_123",
-        "title": "Approve emergency dispatch ($450 USDC)",
-        "proposedAction": { "technicianId": "tech_9", "notifyWhatsApp": true }
-      }
-    }
+    "method": "resources/read",
+    "params": { "uri": "pabandi://crm/workspace" }
   }'`,
   },
 ];
@@ -70,26 +68,12 @@ export default function AgentsLandingPage() {
   const [activeCode, setActiveCode] = useState(0);
   const [copied, setCopied] = useState(false);
 
-  const handleGenerateKey = async () => {
+  const handleGenerateKey = () => {
     if (!isAuthenticated) {
-      window.location.href = '/signup';
+      window.location.href = '/login?redirect=/contact/settings/api-keys';
       return;
     }
-    try {
-      const response = await fetch('/api/v1/agents/generate-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-      });
-      const data = await response.json();
-      if (data.success && data.data?.apiKey) {
-        alert(`M2M API Key generated:\n\n${data.data.apiKey}\n\nSave this key securely - it won't be shown again.`);
-      } else {
-        alert('Failed to generate API key');
-      }
-    } catch {
-      alert('Error generating API key');
-    }
+    window.location.href = '/contact/settings/api-keys';
   };
 
   const copyCode = async () => {
@@ -143,6 +127,11 @@ export default function AgentsLandingPage() {
               Agent Card (.well-known)
             </a>
           </div>
+        </section>
+
+        {/* Universal One-Click Assistant Connect Hub */}
+        <section className="max-w-4xl mx-auto mb-16">
+          <ConnectAssistantPanel variant="dark" />
         </section>
 
         {/* Core Agent Capabilities */}

@@ -10,7 +10,7 @@ export const OAUTH_REFRESH_PREFIX = 'pab_rt_';
 const AUTH_CODE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const ACCESS_TOKEN_TTL_SEC = 3600; // 1 hour
 
-export const MCP_OAUTH_SUPPORTED_SCOPES = [
+export const MCP_OAUTH_AGENT_SCOPES = [
   'directory',
   'trust',
   'proof',
@@ -21,6 +21,13 @@ export const MCP_OAUTH_SUPPORTED_SCOPES = [
   'audit',
   'booking',
   'payout',
+] as const;
+
+export const MCP_OAUTH_OIDC_SCOPES = ['openid', 'email', 'profile'] as const;
+
+export const MCP_OAUTH_SUPPORTED_SCOPES = [
+  ...MCP_OAUTH_OIDC_SCOPES,
+  ...MCP_OAUTH_AGENT_SCOPES,
 ] as const;
 
 export const MCP_OAUTH_SCOPE_PRESETS: Record<string, { label: string; scopes: string[]; description: string }> = {
@@ -97,15 +104,28 @@ export function getAuthorizationServerMetadata(originOverride?: string) {
     issuer: origin,
     authorization_endpoint: `${origin}/oauth/authorize`,
     token_endpoint: `${origin}/oauth/token`,
+    userinfo_endpoint: `${origin}/oauth/userinfo`,
     registration_endpoint: `${origin}/oauth/register`,
     revocation_endpoint: `${origin}/oauth/revoke`,
+    jwks_uri: `${origin}/.well-known/jwks.json`,
     response_types_supported: ['code'],
     response_modes_supported: ['query'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
-    token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+    token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
     code_challenge_methods_supported: ['S256'],
     scopes_supported: [...MCP_OAUTH_SUPPORTED_SCOPES],
+    authorization_response_iss_parameter_supported: true,
     service_documentation: `${SITE_URL}/llms.txt`,
+  };
+}
+
+export function getOpenIdConfigurationMetadata(originOverride?: string) {
+  const base = getAuthorizationServerMetadata(originOverride);
+  return {
+    ...base,
+    subject_types_supported: ['public'],
+    id_token_signing_alg_values_supported: ['RS256'],
+    claims_supported: ['sub', 'iss', 'email', 'email_verified', 'name', 'business_id'],
   };
 }
 
@@ -131,7 +151,10 @@ export async function registerDynamicClient(input: {
 
   const clientName = String(input.client_name || 'Personal Assistant').trim().slice(0, 120) || 'Personal Assistant';
   const authMethod =
-    input.token_endpoint_auth_method === 'client_secret_post' ? 'client_secret_post' : 'none';
+    input.token_endpoint_auth_method === 'client_secret_post' ||
+    input.token_endpoint_auth_method === 'client_secret_basic'
+      ? input.token_endpoint_auth_method
+      : 'none';
   const grantTypes = Array.isArray(input.grant_types) && input.grant_types.length > 0
     ? input.grant_types.map((g) => String(g))
     : ['authorization_code', 'refresh_token'];
@@ -139,7 +162,7 @@ export async function registerDynamicClient(input: {
   const clientId = `pab_cli_${crypto.randomBytes(16).toString('hex')}`;
   let clientSecret: string | undefined;
   let clientSecretHash: string | null = null;
-  if (authMethod === 'client_secret_post') {
+  if (authMethod !== 'none') {
     clientSecret = `pab_sec_${crypto.randomBytes(24).toString('hex')}`;
     clientSecretHash = sha256Hex(clientSecret);
   }
@@ -183,17 +206,25 @@ export async function getOAuthClient(clientId: string) {
 }
 
 export function normalizeScopes(rawScopes?: string[] | string, presetId?: string): string[] {
-  if (presetId && MCP_OAUTH_SCOPE_PRESETS[presetId]) {
-    return [...MCP_OAUTH_SCOPE_PRESETS[presetId].scopes];
-  }
   const list = Array.isArray(rawScopes)
     ? rawScopes
     : typeof rawScopes === 'string'
       ? rawScopes.split(/[\s,]+/)
       : [];
+  const oidcRequested = list
+    .map((s) => s.trim())
+    .filter((s) => (MCP_OAUTH_OIDC_SCOPES as readonly string[]).includes(s));
+
+  if (presetId && MCP_OAUTH_SCOPE_PRESETS[presetId]) {
+    return Array.from(new Set([...oidcRequested, ...MCP_OAUTH_SCOPE_PRESETS[presetId].scopes]));
+  }
   const allowed = new Set<string>(MCP_OAUTH_SUPPORTED_SCOPES);
   const filtered = Array.from(new Set(list.map((s) => s.trim()).filter((s) => allowed.has(s))));
-  return filtered.length > 0 ? filtered : [...MCP_OAUTH_SCOPE_PRESETS.crm_trust_assistant.scopes];
+  const hasAgentScope = filtered.some((s) => (MCP_OAUTH_AGENT_SCOPES as readonly string[]).includes(s));
+  if (!hasAgentScope) {
+    return Array.from(new Set([...filtered, ...MCP_OAUTH_SCOPE_PRESETS.crm_trust_assistant.scopes]));
+  }
+  return filtered;
 }
 
 export async function createAuthorizationCode(
@@ -201,7 +232,7 @@ export async function createAuthorizationCode(
   params: {
     clientId: string;
     redirectUri: string;
-    codeChallenge: string;
+    codeChallenge?: string;
     codeChallengeMethod?: string;
     scopes?: string[];
     presetId?: string;
@@ -214,12 +245,16 @@ export async function createAuthorizationCode(
   if (!client.redirectUris.includes(params.redirectUri)) {
     throw new Error('redirect_uri does not match registered client');
   }
-  const method = (params.codeChallengeMethod || 'S256').toUpperCase();
-  if (method !== 'S256') {
-    throw new Error('Only PKCE code_challenge_method=S256 is supported');
-  }
-  if (!params.codeChallenge || params.codeChallenge.length < 32) {
-    throw new Error('Valid PKCE code_challenge is required');
+  const challenge = String(params.codeChallenge || '').trim();
+  const isConfidential = client.tokenEndpointAuthMethod !== 'none' && Boolean(client.clientSecretHash);
+  if (!isConfidential || challenge.length > 0) {
+    const method = (params.codeChallengeMethod || 'S256').toUpperCase();
+    if (method !== 'S256') {
+      throw new Error('Only PKCE code_challenge_method=S256 is supported');
+    }
+    if (challenge.length < 32) {
+      throw new Error('Valid PKCE code_challenge is required');
+    }
   }
 
   const scopes = normalizeScopes(params.scopes, params.presetId);
@@ -232,8 +267,8 @@ export async function createAuthorizationCode(
       clientId: client.clientId,
       userId,
       redirectUri: params.redirectUri,
-      codeChallenge: params.codeChallenge,
-      codeChallengeMethod: 'S256',
+      codeChallenge: challenge,
+      codeChallengeMethod: challenge ? 'S256' : 'NONE',
       scopes,
       spendLimitUsd:
         params.spendLimitUsd !== undefined && params.spendLimitUsd !== null
@@ -252,15 +287,16 @@ export async function exchangeCodeForTokens(params: {
   clientId: string;
   clientSecret?: string;
   redirectUri: string;
-  codeVerifier: string;
+  codeVerifier?: string;
 }) {
-  if (!params.code || !params.clientId || !params.redirectUri || !params.codeVerifier) {
-    throw new Error('code, client_id, redirect_uri, and code_verifier are required');
+  if (!params.code || !params.clientId || !params.redirectUri) {
+    throw new Error('code, client_id, and redirect_uri are required');
   }
 
   const client = await prisma.mcpOAuthClient.findUnique({ where: { clientId: params.clientId } });
   if (!client) throw new Error('Invalid client_id');
-  if (client.tokenEndpointAuthMethod === 'client_secret_post') {
+  const isConfidential = client.tokenEndpointAuthMethod !== 'none';
+  if (isConfidential) {
     if (!params.clientSecret || !client.clientSecretHash) {
       throw new Error('client_secret is required');
     }
@@ -279,9 +315,15 @@ export async function exchangeCodeForTokens(params: {
     throw new Error('Authorization code client_id or redirect_uri mismatch');
   }
 
-  const computedChallenge = base64UrlSha256(params.codeVerifier);
-  if (!timingSafeEqualStr(computedChallenge, codeRow.codeChallenge)) {
-    throw new Error('PKCE code_verifier verification failed');
+  // Enforce PKCE strictly for public clients and whenever a code_challenge was bound
+  if (!isConfidential || (codeRow.codeChallenge && codeRow.codeChallenge.length > 0)) {
+    if (!params.codeVerifier) {
+      throw new Error('code_verifier is required');
+    }
+    const computedChallenge = base64UrlSha256(params.codeVerifier);
+    if (!timingSafeEqualStr(computedChallenge, codeRow.codeChallenge)) {
+      throw new Error('PKCE code_verifier verification failed');
+    }
   }
 
   // Mark code consumed atomically
@@ -291,11 +333,15 @@ export async function exchangeCodeForTokens(params: {
   });
   if (updated.count === 0) throw new Error('Authorization code has already been used');
 
+  const agentKeyScopes = codeRow.scopes.filter((s) =>
+    (MCP_OAUTH_AGENT_SCOPES as readonly string[]).includes(s),
+  );
+
   // Create a backing scoped AgentApiKey so all policy gates, spend caps, receipts,
   // and one-click revocation in Contact OS Settings work seamlessly.
   const backingKey = await createAgentKey(codeRow.userId, {
     name: `${client.clientName} (OAuth)`,
-    scopes: codeRow.scopes,
+    scopes: agentKeyScopes.length > 0 ? agentKeyScopes : [...MCP_OAUTH_SCOPE_PRESETS.crm_trust_assistant.scopes],
     ...(codeRow.spendLimitUsd != null ? { spendLimitUsd: codeRow.spendLimitUsd } : {}),
   });
 

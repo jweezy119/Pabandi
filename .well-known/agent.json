@@ -1,72 +1,32 @@
 {
-  "name": "PabandiOS",
+  "name": "Pabandi Contact OS & Trust OS",
   "version": "1.1.0",
-  "description": "The trust operating system for service businesses — bookings, freight, property, CRM, and finance with AI-powered reliability scoring and Solana escrow.",
-  "base_url": "https://api.pabandi.com",
-  "mcp_endpoint": "https://api.pabandi.com/mcp",
-  "openapi_spec": "https://api.pabandi.com/openapi.yaml",
-  "capabilities": [
-    "booking.create",
-    "booking.status",
-    "freight.quote",
-    "property.list",
-    "property.verify",
-    "crm.lead",
-    "crm.contact",
-    "ledger.invoice",
-    "ledger.cashflow",
-    "escrow.initiate",
-    "escrow.release",
-    "trust.verify",
-    "trust.score",
-    "passport.issue",
-    "passport.verify",
-    "compliance.sharia",
-    "pabandi_check_sharia_compliance"
-  ],
-  "compliance": {
-    "sharia": {
-      "is_compliant": true,
-      "standard": "AAOIFI Sharia Standards",
-      "endpoint": "https://pabandi.onrender.com/api/v1/sharia-compliance",
-      "tool": "pabandi_check_sharia_compliance",
-      "url": "https://pabandi.com/sharia-compliance",
-      "features": {
-        "riba_free": true,
-        "gharar_mitigated": true,
-        "asset_backed": true
-      }
-    }
+  "description": "Live CRM (Contact OS), dynamic CRM Builder, portable Trust Passports (PTP), Webacy Solana wallet screening, non-custodial escrow, and Sulha dispute resolution for personal AI assistants and autonomous agents.",
+  "url": "https://pabandi.fly.dev",
+  "base_url": "https://pabandi.fly.dev",
+  "mcp_endpoint": "https://pabandi.fly.dev/mcp",
+  "mcp_sse_endpoint": "https://pabandi.fly.dev/mcp/sse",
+  "openapi_spec": "https://pabandi.fly.dev/openapi.yaml",
+  "openapi_actions_spec": "https://pabandi.fly.dev/openapi-actions.json",
+  "documentationUrl": "https://pabandi.com/llms.txt",
+  "capabilities": {
+    "streaming": true,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
   },
-  "risk_bands": [
-    "A",
-    "B",
-    "C",
-    "D",
-    "E"
-  ],
+  "authentication": {
+    "schemes": ["OAuth2", "Bearer"],
+    "oauthProtectedResourceMetadata": "https://pabandi.fly.dev/.well-known/oauth-protected-resource",
+    "oauthAuthorizationServerMetadata": "https://pabandi.fly.dev/.well-known/oauth-authorization-server",
+    "openidConfiguration": "https://pabandi.fly.dev/.well-known/openid-configuration"
+  },
+  "risk_bands": ["A", "B", "C", "D", "E"],
   "risk_band_source": "PTP (Pabandi Trust Protocol) — the same bands used to sign attestations",
   "payment": {
-    "schemes": [
-      "x402",
-      "solana-usdc"
-    ],
+    "schemes": ["x402", "solana-usdc"],
     "network": "solana",
     "currency": "USDC"
-  },
-  "authorization": {
-    "schemes": [
-      "ap2",
-      "bearer",
-      "ptp"
-    ],
-    "mandates": [
-      "intent",
-      "cart",
-      "payment"
-    ]
   },
   "contact": "agents@pabandi.com",
   "license": "MIT"
 }
-

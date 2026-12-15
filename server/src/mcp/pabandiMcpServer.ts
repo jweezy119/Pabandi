@@ -94,6 +94,8 @@ const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
   pabandi_dispute_get: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_dispute_open: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   pabandi_dispute_submit_evidence: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  fetch: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
 };
 
 const RAW_TOOLS: McpTool[] = [
@@ -933,6 +935,30 @@ const RAW_TOOLS: McpTool[] = [
         url: { type: 'string' },
       },
       required: ['disputeId', 'summary'],
+    },
+  },
+  {
+    name: 'search',
+    description: 'Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }.',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search query string' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'fetch',
+    description: 'Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }.',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Resource identifier returned by search' },
+      },
+      required: ['id'],
     },
   },
 ];

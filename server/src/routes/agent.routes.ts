@@ -5,7 +5,9 @@ import { authenticateAgent, optionalAgentAuth, requireAgentKey, agentRateLimiter
 import { verifyAgentHmac, optionalAgentHmac } from '../middleware/agentHmac.middleware';
 import { requireIdempotency } from '../middleware/idempotency.middleware';
 import { requireScopes } from '../services/agentScopes.service';
-import { TOOLS } from '../mcp/pabandiMcpServer';
+import { TOOLS, callTool } from '../mcp/pabandiMcpServer';
+import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readMcpResource } from '../mcp/pabandiMcpResources';
+import { MCP_PROMPTS, getMcpPrompt } from '../mcp/pabandiMcpPrompts';
 import { agentTools } from '../services/agentTools.service';
 import { createAgentKey, listAgentKeys, revokeAgentKey } from '../services/agentKeys.service';
 import { getPaidProofByPublicId, listPaidProofsForWorker } from '../services/paidProof.service';
@@ -408,6 +410,97 @@ router.post('/trust/verify-attestation', searchRateLimiter, (req: Request, res: 
     res.json({ success: true, data: result });
   } catch (error: any) {
     res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+// ── Universal REST Tool Gateway, Resources & Prompts (OpenAPI / Non-MCP Agents) ──
+const HMAC_REQUIRED_REST_TOOLS = new Set([
+  'pabandi_create_booking',
+  'pabandi_mark_checkin',
+  'pabandi_release_escrow',
+  'pabandi_refund_booking',
+  'pabandi_request_payout',
+]);
+
+router.post(
+  '/invoke/:toolName',
+  agentRateLimiter,
+  optionalAgentAuth,
+  (req: AuthRequest, res: Response, next) => {
+    const toolName = String(req.params.toolName || '');
+    if (HMAC_REQUIRED_REST_TOOLS.has(toolName)) {
+      if (!req.header('x-pabandi-signature')) {
+        return res.status(403).json({
+          success: false,
+          code: 'HMAC_REQUIRED',
+          error: `${toolName} is a money-moving tool that requires HMAC request signing.`,
+          remediation:
+            'Create a shareable quote (pabandi_crm_create_quote) or invoice (pabandi_crm_create_invoice) for human approval, or sign requests with an agent API key HMAC secret.',
+        });
+      }
+      return verifyAgentHmac(req as any, res, next);
+    }
+    return next();
+  },
+  async (req: AuthRequest, res: Response) => {
+    const toolName = String(req.params.toolName || '');
+    const rpcResult = await callTool(toolName, req.body || {}, req.user as any);
+    const rawText = (rpcResult.content?.[0] as { text?: string } | undefined)?.text || '{}';
+    let parsed: any = rawText;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      // Non-JSON text result
+    }
+    if (rpcResult.isError) {
+      const status =
+        parsed?.code === 'AUTH_REQUIRED'
+          ? 401
+          : parsed?.code === 'MISSING_SCOPE' || parsed?.code === 'AGENT_KEY_REQUIRED' || parsed?.code === 'POLICY_DENIED'
+            ? 403
+            : parsed?.code === 'UNKNOWN_TOOL'
+              ? 404
+              : parsed?.code === 'RATE_LIMIT_EXCEEDED'
+                ? 429
+                : 400;
+      return res.status(status).json({ success: false, tool: toolName, ...(typeof parsed === 'object' ? parsed : { error: parsed }) });
+    }
+    return res.json({ success: true, tool: toolName, data: parsed });
+  },
+);
+
+router.get('/resources', (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      resources: MCP_RESOURCES,
+      resourceTemplates: MCP_RESOURCE_TEMPLATES,
+    },
+  });
+});
+
+router.get('/resources/read', agentRateLimiter, authenticateAgent, async (req: AuthRequest, res: Response) => {
+  try {
+    const uri = String(req.query.uri || '');
+    if (!uri) return res.status(400).json({ success: false, error: 'uri query parameter is required' });
+    const result = await readMcpResource(uri, req.user as any);
+    return res.json({ success: true, data: result });
+  } catch (error: any) {
+    const status = error?.code === -32001 ? 401 : error?.code === -32003 ? 403 : error?.code === -32002 ? 404 : 400;
+    return res.status(status).json({ success: false, error: error?.message || 'Failed to read resource' });
+  }
+});
+
+router.get('/prompts', (_req: Request, res: Response) => {
+  res.json({ success: true, data: { prompts: MCP_PROMPTS } });
+});
+
+router.post('/prompts/:name', (req: Request, res: Response) => {
+  try {
+    const result = getMcpPrompt(req.params.name, (req.body || {}) as Record<string, string>);
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(404).json({ success: false, error: error?.message || 'Unknown prompt' });
   }
 });
 

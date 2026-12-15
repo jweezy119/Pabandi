@@ -175,12 +175,20 @@ const allowedOrigins = isProductionEnv
 // without exposing cookie credentials; /oauth/approve remains locked to allowedOrigins below).
 const PUBLIC_MCP_CORS_PATHS = new Set([
   '/mcp',
+  '/mcp/sse',
+  '/mcp/messages',
+  '/openapi-actions.json',
+  '/api/v1/openapi-actions.json',
+  '/.well-known/agent.json',
+  '/.well-known/agent-card.json',
+  '/.well-known/openid-configuration',
   '/.well-known/oauth-protected-resource',
   '/.well-known/oauth-protected-resource/mcp',
   '/.well-known/oauth-authorization-server',
   '/oauth/register',
   '/oauth/token',
   '/oauth/revoke',
+  '/oauth/userinfo',
   '/oauth/client-info',
 ]);
 
@@ -603,36 +611,6 @@ app.get('/.well-known/did.json', (_req, res) => {
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
-});
-
-app.get('/.well-known/openid-configuration', (_req, res) => {
-  const apiBase = process.env.PUBLIC_API_URL || 'https://pabandi.com';
-  res.json({
-    issuer: 'https://pabandi.com',
-    authorization_endpoint: `${apiBase}/api/v1/oauth/authorize`,
-    token_endpoint: `${apiBase}/api/v1/oauth/token`,
-    userinfo_endpoint: `${apiBase}/api/v1/oauth/userinfo`,
-    jwks_uri: 'https://pabandi.com/.well-known/jwks.json',
-    introspection_endpoint: `${apiBase}/api/v1/oauth/introspect`,
-    revocation_endpoint: `${apiBase}/api/v1/oauth/revoke`,
-    response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code', 'client_credentials', 'refresh_token', 'siws'],
-    subject_types_supported: ['public'],
-    id_token_signing_alg_values_supported: ['RS256'],
-    scopes_supported: ['openid', 'profile', 'email', 'trust:passport', 'agent:execute', 'agent:lease'],
-    claims_supported: [
-      'sub',
-      'iss',
-      'aud',
-      'email',
-      'name',
-      'trust_score',
-      'trust_band',
-      'principal_type',
-      'delegation_max_spend_cents',
-      'jkt',
-    ],
-  });
 });
 
 app.get('/.well-known/jwks.json', (_req, res) => {

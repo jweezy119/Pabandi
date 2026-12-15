@@ -148,6 +148,8 @@ curl --get https://pabandi.fly.dev/.well-known/search --data-urlencode "q=how do
 | `pabandi_dispute_get` | Read a Sulha dispute case including state, evidence URLs, resolution split, and messages. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_dispute_open` | Open a new Sulha dispute for a booking, escrow, or service context. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_dispute_submit_evidence` | Submit supporting evidence and a message to an open Sulha dispute case. | agent key / user | `POST /mcp` (tools/call) |
+| `search` | Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }. | auth | `POST /mcp` (tools/call) |
+| `fetch` | Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }. | auth | `POST /mcp` (tools/call) |
 <!-- END GENERATED TOOLS -->
 
 ## Agent REST API

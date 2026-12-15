@@ -238,4 +238,151 @@ export const agentToolHandlers: Record<string, Handler> = {
   pabandi_dispute_open: async (args, user) => agentTrustTools.openDispute(user as any, args),
   pabandi_dispute_submit_evidence: async (args, user) =>
     agentTrustTools.submitDisputeEvidence(user as any, args),
+
+  // ChatGPT Remote MCP Connectors / Deep Research canonical `search` and `fetch` tools
+  search: async (args, user) => {
+    const query = String(args.query || '').trim();
+    const site = (process.env.PUBLIC_SITE_URL || 'https://pabandi.com').replace(/\/+$/, '');
+    if (!query) return { results: [] };
+
+    const results: Array<{ id: string; title: string; text: string; url: string }> = [];
+
+    if (user?.businessId) {
+      try {
+        const crmHits = await agentCrmTools.search(user as any, query);
+        for (const hit of crmHits as any[]) {
+          if (hit.type === 'client') {
+            results.push({
+              id: `client:${hit.id}`,
+              title: `Client: ${hit.name}`,
+              text: [hit.email, hit.company].filter(Boolean).join(' · ') || 'Contact OS client record',
+              url: `${site}/contact/clients/${hit.id}`,
+            });
+          } else if (hit.type === 'deal') {
+            results.push({
+              id: `deal:${hit.id}`,
+              title: `Deal: ${hit.title}`,
+              text: `Stage: ${hit.stage} · Value: $${hit.value ?? 0}`,
+              url: `${site}/contact/deals/${hit.id}`,
+            });
+          } else if (hit.type === 'task') {
+            results.push({
+              id: `task:${hit.id}`,
+              title: `Task: ${hit.title}`,
+              text: `Status: ${hit.status}${hit.dueDate ? ` · Due: ${new Date(hit.dueDate).toISOString()}` : ''}`,
+              url: `${site}/contact/tasks`,
+            });
+          } else if (hit.type === 'quote') {
+            results.push({
+              id: `quote:${hit.quoteRef}`,
+              title: `Quote: ${hit.title}`,
+              text: `Status: ${hit.status} · Ref: ${hit.quoteRef}`,
+              url: `${site}/p/quote/${hit.quoteRef}`,
+            });
+          }
+        }
+      } catch {
+        // Fall through to public search if tenant lookup fails
+      }
+    }
+
+    try {
+      const docHits = await searchAgentDocs(query, 5);
+      results.push({
+        id: `doc:${encodeURIComponent(query.slice(0, 80))}`,
+        title: `Pabandi Documentation & Protocol Search: ${query}`,
+        text: String(docHits.markdown || '').slice(0, 600),
+        url: `${site}/llms.txt`,
+      });
+    } catch {
+      // Optional
+    }
+
+    return { results: results.slice(0, 20) };
+  },
+
+  fetch: async (args, user) => {
+    const rawId = String(args.id || '').trim();
+    const site = (process.env.PUBLIC_SITE_URL || 'https://pabandi.com').replace(/\/+$/, '');
+    if (!rawId) throw new Error('id is required');
+
+    const [kind, ...rest] = rawId.includes(':') ? rawId.split(':') : ['doc', rawId];
+    const target = rest.join(':');
+
+    if (kind === 'client') {
+      if (!user?.businessId) throw new Error('Authentication with a Contact OS business tenant is required to fetch client records');
+      const [record, intelligence, terms] = await Promise.all([
+        agentCrmTools.getClient(user as any, target),
+        agentCrmTools.clientIntelligence(user as any, target).catch(() => null),
+        agentCrmTools.recommendTerms(user as any, target).catch(() => null),
+      ]);
+      if (!record) throw new Error(`Client not found: ${target}`);
+      return {
+        id: rawId,
+        title: `Client 360: ${record.client.name}`,
+        text: JSON.stringify({ ...record, intelligence, recommendedTerms: terms }, null, 2),
+        url: `${site}/contact/clients/${target}`,
+        metadata: { type: 'client', status: record.client.status },
+      };
+    }
+
+    if (kind === 'deal') {
+      if (!user?.businessId) throw new Error('Authentication required to fetch deal');
+      const deals = await agentCrmTools.listDeals(user as any, { limit: 100 });
+      const deal = deals.find((d: any) => d.id === target);
+      if (!deal) throw new Error(`Deal not found: ${target}`);
+      return {
+        id: rawId,
+        title: `Deal: ${deal.title}`,
+        text: JSON.stringify(deal, null, 2),
+        url: `${site}/contact/deals/${deal.id}`,
+        metadata: { type: 'deal', stage: deal.stage, value: deal.value },
+      };
+    }
+
+    if (kind === 'quote') {
+      if (!user?.businessId) throw new Error('Authentication required to fetch quote');
+      const quote = await agentCrmTools.getQuote(user as any, target);
+      if (!quote) throw new Error(`Quote not found: ${target}`);
+      return {
+        id: rawId,
+        title: `Quote: ${quote.title}`,
+        text: JSON.stringify(quote, null, 2),
+        url: quote.publicUrl || `${site}/p/quote/${target}`,
+        metadata: { type: 'quote', status: quote.status },
+      };
+    }
+
+    if (kind === 'passport') {
+      const resolved = await agentTrustTools.resolveTrustProfile(target);
+      return {
+        id: rawId,
+        title: `Trust OS Profile: ${target}`,
+        text: JSON.stringify(resolved, null, 2),
+        url: `${site}/trust/${target}`,
+        metadata: { type: 'trust_passport', found: resolved.found },
+      };
+    }
+
+    if (kind === 'business') {
+      const biz = await agentTools.getBusinessById(target);
+      return {
+        id: rawId,
+        title: `Business: ${(biz as any)?.name || target}`,
+        text: JSON.stringify(biz, null, 2),
+        url: `${site}/businesses/${target}`,
+        metadata: { type: 'business' },
+      };
+    }
+
+    const q = decodeURIComponent(target || rawId);
+    const docs = await searchAgentDocs(q, 5);
+    return {
+      id: rawId,
+      title: `Pabandi Docs: ${q}`,
+      text: docs.markdown,
+      url: `${site}/llms.txt`,
+      metadata: { type: 'documentation', source: docs.source },
+    };
+  },
 };

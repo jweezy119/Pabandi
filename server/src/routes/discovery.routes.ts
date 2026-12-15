@@ -3,6 +3,7 @@ import path from 'path';
 import express, { Request, Response } from 'express';
 import { logger } from '../utils/logger';
 import { AGENT_API_BASE, AGENT_MCP_URL } from '../mcp/agentEndpoint';
+import { buildOpenApiActionsSpec } from './openapi.routes';
 
 /**
  * Agent discovery files, served by the API itself.
@@ -67,6 +68,10 @@ function serve(req: Request, res: Response, name: string) {
 router.get('/llms.txt', (req, res) => serve(req, res, 'llms.txt'));
 router.get('/robots.txt', (req, res) => serve(req, res, 'robots.txt'));
 router.get('/openapi.yaml', (req, res) => serve(req, res, 'openapi.yaml'));
+router.get('/openapi-actions.json', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(buildOpenApiActionsSpec());
+});
 
 /** Tells a crawler whether this host is the API or the marketing front end. */
 router.get('/.well-known/api-host', (_req: Request, res: Response) => {

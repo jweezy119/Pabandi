@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import express from 'express';
 import { vcJwks } from '../trust/vcKeys';
 import { searchAgentDocs, SEARCH_DISCOVERY } from '../services/agentSearch.service';
+import { AGENT_API_BASE, AGENT_MCP_ORIGIN, AGENT_MCP_URL, SITE_URL } from '../mcp/agentEndpoint';
 
 const router = Router();
 
@@ -60,6 +61,95 @@ router.all('/search', ...parseQueryBody, handleSearch);
 router.get('/search-metadata.json', (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.json({ success: true, data: SEARCH_DISCOVERY });
+});
+
+/**
+ * Google / Linux Foundation Agent2Agent (A2A) Agent Card + Pabandi Agent Manifest
+ * served at /.well-known/agent.json and /.well-known/agent-card.json.
+ */
+export function buildA2AAgentCard() {
+  return {
+    name: 'Pabandi Contact OS & Trust OS',
+    description:
+      'Live CRM (Contact OS), dynamic CRM Builder, portable Trust Passports (PTP), Webacy Solana wallet screening, non-custodial escrow, and Sulha dispute resolution for personal AI assistants and autonomous agents.',
+    url: AGENT_API_BASE,
+    version: '1.1.0',
+    documentationUrl: `${SITE_URL}/llms.txt`,
+    provider: {
+      organization: 'Pabandi',
+      url: SITE_URL,
+    },
+    capabilities: {
+      streaming: true,
+      pushNotifications: false,
+      stateTransitionHistory: true,
+    },
+    authentication: {
+      schemes: ['OAuth2', 'Bearer'],
+      oauthProtectedResourceMetadata: `${AGENT_MCP_ORIGIN}/.well-known/oauth-protected-resource`,
+      oauthAuthorizationServerMetadata: `${AGENT_MCP_ORIGIN}/.well-known/oauth-authorization-server`,
+      openidConfiguration: `${AGENT_MCP_ORIGIN}/.well-known/openid-configuration`,
+    },
+    defaultInputModes: ['application/json', 'text/plain'],
+    defaultOutputModes: ['application/json', 'text/markdown'],
+    endpoints: {
+      mcpStreamableHttp: AGENT_MCP_URL,
+      mcpSse: `${AGENT_MCP_ORIGIN}/mcp/sse`,
+      openapiActions: `${AGENT_API_BASE}/openapi-actions.json`,
+      openapiFull: `${AGENT_API_BASE}/api/v1/openapi.json`,
+      restToolInvoke: `${AGENT_API_BASE}/api/v1/agents/invoke/{toolName}`,
+      searchForAgents: `${AGENT_API_BASE}/.well-known/search?q={query}`,
+    },
+    skills: [
+      {
+        id: 'contact-os-crm',
+        name: 'Contact OS CRM Workspace',
+        description: 'Manage clients, Client 360 dossiers, deal pipelines, follow-up tasks, jobs, quotes, and invoices.',
+        tags: ['crm', 'clients', 'deals', 'quotes', 'invoices', 'jobs'],
+        examples: [
+          'Show my CRM pipeline and overdue follow-up tasks',
+          'Prepare a trust-gated milestone quote for client Sara',
+        ],
+      },
+      {
+        id: 'crm-builder',
+        name: 'Dynamic CRM Builder & Blueprints',
+        description: 'Tailor a custom CRM by installing blueprint templates or creating custom objects and typed fields.',
+        tags: ['crm-builder', 'custom-objects', 'templates'],
+        examples: [
+          'Set up a custom CRM for my property management business',
+          'Add a Vehicle custom object with VIN, service due date, and owner fields',
+        ],
+      },
+      {
+        id: 'trust-os-passport',
+        name: 'Trust OS Passports & Wallet Screening',
+        description: 'Read Trust Passports, verify PTP Ed25519 attestations, explain client reliability scores, and screen Solana wallets via Webacy.',
+        tags: ['trust', 'passport', 'reputation', 'solana', 'webacy'],
+        examples: [
+          'Check my Trust OS passport scores and issue a selective disclosure link',
+          'Screen Solana wallet address before funding escrow',
+        ],
+      },
+      {
+        id: 'sulha-disputes',
+        name: 'Sulha Dispute Resolution',
+        description: 'List, open, and submit evidence on Sulha arbitration cases.',
+        tags: ['disputes', 'arbitration', 'sulha', 'escrow'],
+        examples: ['List my open Sulha disputes and submit delivery photo evidence'],
+      },
+    ],
+  };
+}
+
+router.get('/agent.json', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(buildA2AAgentCard());
+});
+
+router.get('/agent-card.json', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(buildA2AAgentCard());
 });
 
 export default router;

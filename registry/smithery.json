@@ -286,6 +286,14 @@
     {
       "name": "pabandi_dispute_submit_evidence",
       "description": "Submit supporting evidence and a message to an open Sulha dispute case."
+    },
+    {
+      "name": "search",
+      "description": "Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }."
+    },
+    {
+      "name": "fetch",
+      "description": "Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }."
     }
   ],
   "payment": {

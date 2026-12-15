@@ -1,6 +1,130 @@
 import { Router } from 'express';
+import { AGENT_API_BASE, AGENT_MCP_ORIGIN } from '../mcp/agentEndpoint';
+import { TOOLS } from '../mcp/pabandiMcpServer';
 
 const router = Router();
+
+/**
+ * Curated high-signal Contact OS + CRM Builder + Trust OS + Sulha tools (<30 operations)
+ * exported as an OpenAPI 3.1.0 Action Schema for ChatGPT Custom GPTs, Microsoft Copilot Studio,
+ * Vertex AI Extensions, Zapier/n8n/Make, and Python/TS OpenAPI agents.
+ */
+const ACTION_TOOL_NAMES = [
+  'pabandi_crm_dashboard',
+  'pabandi_crm_search',
+  'pabandi_crm_list_clients',
+  'pabandi_crm_get_client',
+  'pabandi_crm_upsert_client',
+  'pabandi_crm_client_intelligence',
+  'pabandi_crm_recommend_terms',
+  'pabandi_crm_list_deals',
+  'pabandi_crm_upsert_deal',
+  'pabandi_crm_update_deal',
+  'pabandi_crm_list_tasks',
+  'pabandi_crm_add_task',
+  'pabandi_crm_update_task',
+  'pabandi_crm_log_activity',
+  'pabandi_crm_create_quote',
+  'pabandi_crm_get_quote',
+  'pabandi_crm_list_invoices',
+  'pabandi_crm_create_invoice',
+  'pabandi_crm_list_jobs',
+  'pabandi_crm_create_job',
+  'pabandi_crm_list_templates',
+  'pabandi_crm_install_template',
+  'pabandi_meta_objects',
+  'pabandi_meta_create_object',
+  'pabandi_meta_records',
+  'pabandi_meta_upsert_record',
+  'pabandi_trust_get_my_passport',
+  'pabandi_trust_resolve_profile',
+  'pabandi_screen_wallet',
+  'pabandi_dispute_list',
+] as const;
+
+export function buildOpenApiActionsSpec() {
+  const paths: Record<string, unknown> = {};
+  for (const name of ACTION_TOOL_NAMES) {
+    const tool = TOOLS.find((t) => t.name === name);
+    if (!tool) continue;
+    paths[`/api/v1/agents/invoke/${tool.name}`] = {
+      post: {
+        operationId: tool.name,
+        summary: tool.description.slice(0, 120),
+        description: tool.description,
+        ...(tool.annotations?.readOnlyHint ? { 'x-openai-isConsequential': false } : { 'x-openai-isConsequential': true }),
+        ...(tool.requiresAuth ? { security: [{ oauth2: [] }, { bearerAuth: [] }, { apiKey: [] }] } : {}),
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: tool.inputSchema || { type: 'object', properties: {} },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Tool execution result',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean' },
+                    tool: { type: 'string' },
+                    data: {},
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Pabandi Contact OS & Trust OS — AI Agent Actions',
+      version: '1.1.0',
+      description:
+        'Live Contact OS CRM, dynamic CRM Builder, Trust OS Passports, Webacy wallet risk screening, and Sulha disputes for ChatGPT Custom GPTs, Microsoft Copilot Studio, and OpenAPI agents.',
+    },
+    servers: [{ url: AGENT_API_BASE }],
+    components: {
+      securitySchemes: {
+        oauth2: {
+          type: 'oauth2',
+          flows: {
+            authorizationCode: {
+              authorizationUrl: `${AGENT_MCP_ORIGIN}/oauth/authorize`,
+              tokenUrl: `${AGENT_MCP_ORIGIN}/oauth/token`,
+              scopes: {
+                crm_read: 'Read Contact OS clients, deals, tasks, invoices, jobs, and custom objects',
+                crm_write: 'Create and update Contact OS CRM records, custom objects, quotes, and invoices',
+                trust: 'Read Trust OS passports, issue disclosures, screen wallets, and view Sulha disputes',
+                reports: 'Read Contact OS pipeline, revenue, and activity reports',
+                identity: 'Read authenticated workspace context and notifications',
+              },
+            },
+          },
+        },
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'pab_live_... or pab_oauth_...',
+        },
+        apiKey: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'x-api-key',
+        },
+      },
+    },
+    paths,
+  };
+}
 
 /**
  * Lightweight, always-available REST description for the surfaces agents and
@@ -11,10 +135,10 @@ const spec = {
   openapi: '3.0.3',
   info: {
     title: 'Pabandi API',
-    version: '1.0.0',
+    version: '1.1.0',
     description: 'CRM, bookings, escrow, trust and payouts for AI agents and businesses.',
   },
-  servers: [{ url: 'https://api.pabandi.com/api/v1' }],
+  servers: [{ url: `${AGENT_API_BASE}/api/v1` }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -221,5 +345,9 @@ const spec = {
 };
 
 router.get('/openapi.json', (_req, res) => res.json(spec));
+router.get('/openapi-actions.json', (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(buildOpenApiActionsSpec());
+});
 
 export default router;

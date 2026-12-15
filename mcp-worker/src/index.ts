@@ -63,6 +63,9 @@ function isPassthroughPath(pathname: string): boolean {
   return (
     pathname.startsWith('/.well-known/') ||
     pathname.startsWith('/oauth/') ||
+    pathname === '/mcp/sse' ||
+    pathname === '/mcp/messages' ||
+    pathname === '/openapi-actions.json' ||
     pathname === '/llms.txt' ||
     pathname === '/openapi.yaml'
   );

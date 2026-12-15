@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '../../components/DashboardLayout';
 import TrustPassportTab from '../dashboard/TrustPassportTab';
+import { ConnectAssistantPanel } from '../../components/ConnectAssistantPanel';
 import { API_HOST } from '../../utils/apiHost';
 import { getAuthToken } from '../../utils/authToken';
 import '../../styles/pbn-tokens.css';
 
-type TrustOSTab = 'overview' | 'passport' | 'ledger' | 'verifier';
+type TrustOSTab = 'overview' | 'passport' | 'ledger' | 'verifier' | 'assistants';
 
 interface LedgerTx {
   id: string;
@@ -223,6 +224,7 @@ export default function TrustOSPage() {
               { id: 'passport', label: 'ZK Trust Passport', icon: ShieldCheck },
               { id: 'ledger', label: 'Escrow & Double-Entry Ledger', icon: TrendingUp },
               { id: 'verifier', label: 'Counterparty Verifier', icon: BadgeCheck },
+              { id: 'assistants', label: 'Connect AI Agents (MCP / OAuth)', icon: ExternalLink },
             ].map(tab => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -453,6 +455,13 @@ export default function TrustOSPage() {
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* TAB 5: Connect AI Agents (Meta Muse, Claude, ChatGPT, Cursor, Gemini, REST) */}
+          {activeTab === 'assistants' && (
+            <div className="space-y-4">
+              <ConnectAssistantPanel variant="dark" />
             </div>
           )}
 
