@@ -1,12 +1,12 @@
 # Pabandi (پابندی)
 
-> **The trust and settlement layer for the service economy and autonomous AI agents.**  
-> Portable trust passports, booking/deposit escrow, and a 23-tool Model Context Protocol (MCP) server.
+> **The trust, CRM (Contact OS), and settlement layer for the service economy and AI agents.**  
+> Portable Trust Passports (PTP), Contact OS & Dynamic CRM Builder, non-custodial Solana escrow, Sulha disputes, and a 70-tool Model Context Protocol (MCP) / OAuth 2.1 / OpenAPI 3.1 / A2A server.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Solana](https://img.shields.io/badge/Solana-Anchor%20Escrow-9945FF?logo=solana)](https://solana.com)
-[![MCP](https://img.shields.io/badge/MCP-40%2B%20Tools-orange)](https://modelcontextprotocol.io)
-[![Status](https://img.shields.io/badge/API-Live%20on%20Render-46E3B7)](https://pabandi.onrender.com/health)
+[![MCP](https://img.shields.io/badge/MCP-70%20Tools%20%2B%20OAuth%202.1-orange)](https://modelcontextprotocol.io)
+[![Status](https://img.shields.io/badge/API-Live%20on%20Fly.io-46E3B7)](https://pabandi.fly.dev/health)
 
 ---
 
@@ -68,34 +68,38 @@ threat model and the phased build order, is in
 
 ---
 
-## Quickstart for Agents (One-Curl Onboarding)
+## Quickstart for Personal Assistants & AI Agents
 
-Register an agent and get an API key instantly:
+Connect **Meta Muse, Claude, ChatGPT, Cursor, VS Code Copilot, Gemini CLI, Codex, Microsoft Copilot Studio, or Python/TS SDKs** directly:
+
+* **MCP Streamable HTTP (OAuth 2.1 + OIDC Auto-Discovery):** `https://pabandi.fly.dev/mcp`
+* **MCP Legacy HTTP+SSE:** `https://pabandi.fly.dev/mcp/sse`
+* **OpenAPI 3.1 Actions (Custom GPTs & Copilot Studio):** `https://pabandi.fly.dev/openapi-actions.json`
+* **A2A Agent Card (Agent2Agent Discovery):** `https://pabandi.fly.dev/.well-known/agent-card.json`
+* **Universal REST Tool Gateway:** `POST https://pabandi.fly.dev/api/v1/agents/invoke/{toolName}`
+* **Discovery & Spec:** `https://pabandi.com/llms.txt`
+* **Protocol Manifest:** `https://pabandi.fly.dev/.well-known/ptp.json`
+
+### CLI One-Liners
 
 ```bash
-curl -X POST https://pabandi.onrender.com/api/v1/agents/register \
-  -H "Content-Type: application/json" \
-  -d '{
-    "agentHandle": "my-service-agent",
-    "ownerEmail": "owner@example.com",
-    "name": "My Service Agent",
-    "capabilities": ["booking", "trust-verification"]
-  }'
+# Claude Code
+claude mcp add --transport http pabandi https://pabandi.fly.dev/mcp
+
+# Google Gemini CLI
+gemini mcp add --transport http pabandi https://pabandi.fly.dev/mcp
 ```
 
-Connect your MCP client to:
-* **MCP Streamable HTTP Endpoint:** `https://pabandi.onrender.com/mcp`
-* **Discovery & Spec:** `https://pabandi.com/llms.txt`
-* **Protocol Manifest:** `https://pabandi.onrender.com/.well-known/ptp.json`
+Or sign in at **[pabandi.com/agents](https://pabandi.com/agents)** (or **Contact OS → Settings → Agent & API Keys**) for one-click Cursor install, Meta Muse prompts, and scoped API keys.
 
 ---
 
 ## Technology Stack
 
 - **Client:** React 18, Vite, Tailwind CSS (Hosted on Firebase)
-- **API & Engine:** Node.js, Express, TypeScript, Prisma ORM, PostgreSQL (Hosted on Render)
+- **API & Engine:** Node.js, Express, TypeScript, Prisma ORM, PostgreSQL (Hosted on Fly.io + Neon)
 - **Smart Contracts:** Solana Anchor Escrow program (Devnet / Mainnet)
-- **Agent Integration:** Model Context Protocol (23 tools), x402 HTTP 402 micro-settlement
+- **Agent Integration:** Model Context Protocol (70 tools, 6 resources, 6 workflow prompts), OAuth 2.1 + OIDC, OpenAPI 3.1 Actions, Google A2A Agent Card, x402 HTTP 402 micro-settlement
 - **Identity & Trust:** PTP Ed25519 cryptographic attestations
 
 ---
