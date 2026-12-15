@@ -26,7 +26,7 @@ import { AGENT_MCP_URL, SITE_URL } from '../src/mcp/agentEndpoint';
 // that passes review and then fails on the developer's first call.
 const MCP_URL = process.env.MCP_PUBLIC_URL || AGENT_MCP_URL;
 const SITE = process.env.PUBLIC_SITE_URL || SITE_URL;
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 const args = new Set(process.argv.slice(2));
 const EXECUTE = args.has('--execute');
@@ -36,8 +36,8 @@ const WRITE = [...args].find((a) => a.startsWith('--write='))?.split('=')[1]
 
 // ── payload built from the live server, so a listing can never drift ──────────
 const description = [
-  'Trust and settlement layer for AI agents: portable trust attestations (PTP),',
-  'reputation risk bands, escrow, and x402/USDC payments on Solana.',
+  'Contact OS CRM, dynamic CRM Builder, Trust OS Passports (PTP),',
+  'Solana escrow, Sulha disputes, OAuth 2.1, OpenAPI 3.1, and x402/USDC for AI agents.',
 ].join(' ');
 
 const toolsForRegistry = (TOOLS as any[]).map((t) => ({
@@ -126,7 +126,7 @@ const REGISTRIES: Registry[] = [
 
 // ── check: is our listing actually live? ─────────────────────────────────────
 async function check() {
-  const res = await fetch('https://registry.modelcontextprotocol.io/v0/servers?search=pabandi', {
+  const res = await fetch('https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.jweezy119/Pabandi', {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) {
@@ -134,13 +134,22 @@ async function check() {
     process.exit(1);
   }
   const body: any = await res.json();
-  const servers: any[] = body?.servers ?? body?.data ?? [];
-  const hit = servers.find((s) => JSON.stringify(s).toLowerCase().includes('pabandi'));
-  if (!hit) {
-    console.error('✗ no Pabandi listing found in the official MCP registry');
+  const entries: any[] = body?.servers ?? body?.data ?? [];
+  const latest = entries.find((e) => {
+    const srv = e?.server ?? e;
+    return srv?.name === 'io.github.jweezy119/Pabandi' && srv?.version === VERSION;
+  });
+  if (!latest) {
+    console.error(`✗ version ${VERSION} of io.github.jweezy119/Pabandi not found yet in the Official MCP Registry`);
     process.exit(1);
   }
-  console.log(`✓ listed: ${JSON.stringify(hit, null, 2).slice(0, 400)}`);
+  const srv = latest.server ?? latest;
+  const remoteUrls: string[] = (srv.remotes ?? []).map((r: any) => r.url);
+  if (!remoteUrls.includes(MCP_URL)) {
+    console.error(`✗ official registry entry has remotes ${JSON.stringify(remoteUrls)}, expected ${MCP_URL}`);
+    process.exit(1);
+  }
+  console.log(`✓ Official MCP Registry verified: ${srv.name}@${srv.version} → ${remoteUrls.join(', ')}`);
 }
 
 // ── execute: POST only where an API exists ───────────────────────────────────

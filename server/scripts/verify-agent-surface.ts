@@ -26,7 +26,7 @@ const pabandiToolsRegistry = TOOLS.map((tool) => ({
   mcpName: tool.name,
   endpoints: [] as Array<{ method: string; path: string }>,
 }));
-import { AGENT_API_BASE, AGENT_MCP_URL } from '../src/mcp/agentEndpoint';
+import { AGENT_API_BASE, AGENT_MCP_ORIGIN, AGENT_MCP_URL } from '../src/mcp/agentEndpoint';
 import { PTP_RISK_BANDS } from '../src/protocol/ptp.spec';
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -100,11 +100,14 @@ for (const rel of MANIFESTS) {
   // Completeness is only asserted when the document actually declares `tools`.
   // `.well-known/agents.json` declares `capabilities` instead, so it has no tool
   // list to be incomplete about.
-  const listed: string[] = (doc.tools ?? []).map((t: any) => (typeof t === 'string' ? t : t?.name));
+  const rawTools =
+    doc.tools ??
+    doc._meta?.['io.modelcontextprotocol.registry/publisher-provided']?.tools;
+  const listed: string[] = (rawTools ?? []).map((t: any) => (typeof t === 'string' ? t : t?.name));
   for (const n of listed) {
     if (n && !seen.has(n)) fail(`${rel} advertises unknown tool: ${n}`);
   }
-  if (Array.isArray(doc.tools)) {
+  if (Array.isArray(rawTools)) {
     const missing = [...seen].filter((n) => !listed.includes(n));
     if (missing.length > 0) {
       fail(`${rel} omits ${missing.length} live tool(s): ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' …' : ''}`);
@@ -125,7 +128,8 @@ for (const rel of MANIFESTS) {
     // the live one. `homepage: https://pabandi.com` is correct and must not be
     // flagged — pabandi.com is the marketing site. What must not ship is
     // pabandi.com/mcp, which no MCP client can speak to.
-    if (/\/mcp\b/.test(u) && u !== AGENT_MCP_URL) {
+    const allowedMcpUrls = new Set([AGENT_MCP_URL, `${AGENT_MCP_ORIGIN}/mcp/sse`]);
+    if (/\/mcp(\/sse)?\b/.test(u) && !allowedMcpUrls.has(u)) {
       fail(`${rel} points its MCP endpoint at ${u}, but the configured endpoint is ${AGENT_MCP_URL}`);
     }
   }

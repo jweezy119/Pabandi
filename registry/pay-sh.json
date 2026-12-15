@@ -1,7 +1,7 @@
 {
   "name": "pabandi-mcp",
   "slug": "pabandi-mcp",
-  "description": "Trust and settlement layer for AI agents: portable trust attestations (PTP), reputation risk bands, escrow, and x402/USDC payments on Solana.",
+  "description": "Contact OS CRM, dynamic CRM Builder, Trust OS Passports (PTP), Solana escrow, Sulha disputes, OAuth 2.1, OpenAPI 3.1, and x402/USDC for AI agents.",
   "url": "https://pabandi.fly.dev/mcp",
   "mcp_url": "https://pabandi.fly.dev/mcp",
   "payment": {
@@ -19,287 +19,76 @@
   },
   "pricing": {},
   "tools": [
-    {
-      "name": "pabandi_list_businesses",
-      "description": "List active businesses for booking, with optional city, category, search, and cursor pagination."
-    },
-    {
-      "name": "pabandi_get_business",
-      "description": "Get one business by ID."
-    },
-    {
-      "name": "pabandi_create_booking",
-      "description": "Create a booking and its escrow record. Requires authentication.",
-      "payment": "x402"
-    },
-    {
-      "name": "pabandi_get_booking",
-      "description": "Get a booking you are a party to, with its escrow state."
-    },
-    {
-      "name": "pabandi_mark_checkin",
-      "description": "Mark a booking as attended. A verified check-in moves escrow to conditions_met; an overridden check-in opens a dispute."
-    },
-    {
-      "name": "pabandi_release_escrow",
-      "description": "Release a booking escrow to the business after verified completion. Requires business owner or admin."
-    },
-    {
-      "name": "pabandi_refund_booking",
-      "description": "Refund a booking deposit under policy. Requires client, business owner, or admin."
-    },
-    {
-      "name": "pabandi_verify_passport",
-      "description": "Verify a Pabandi trust disclosure or passport signature."
-    },
-    {
-      "name": "pabandi_screen_wallet",
-      "description": "Screen a Solana wallet address for on-chain threat score, drainer activity, and sanctions risk via Webacy Risk Intelligence before funding escrow."
-    },
-    {
-      "name": "pabandi_request_payout",
-      "description": "Request a USDC payout to a local rail, bank, or connected account. Requires authentication."
-    },
-    {
-      "name": "pabandi_get_payout_history",
-      "description": "Get the authenticated user's payout history."
-    },
-    {
-      "name": "pabandi_get_paid_proof",
-      "description": "Get a public payment proof by its public ID."
-    },
-    {
-      "name": "pabandi_get_my_paid_proofs",
-      "description": "Get the authenticated worker's payment proofs."
-    },
-    {
-      "name": "pabandi_get_identity",
-      "description": "Return the authenticated agent or user identity."
-    },
-    {
-      "name": "pabandi_search_auto_repair",
-      "description": "Search US auto repair shops by zip code / location and service type (e.g. \"brakes\"). Returns shops, ML Trust Scores (Fair Price & Communication), and next available bay."
-    },
-    {
-      "name": "pabandi_book_auto_repair",
-      "description": "Book an auto repair order on behalf of a car owner. Decodes the vehicle VIN via NHTSA, creates a RepairOrder (isBookedByAgent: true), runs the AI Fair-Price Guardrail, and triggers an SMS Magic Link for the owner to approve & fund the deposit. Requires an agent API key with booking scope."
-    },
-    {
-      "name": "pabandi_check_shop_trust",
-      "description": "Check an auto repair shop's ML-calculated Pabandi Trust Score including Fair Price Score, Communication Score, and verified inspection proof metrics."
-    },
-    {
-      "name": "pabandi_search",
-      "description": "Search Pabandi public documentation and API surface (Cloudflare Search-for-Agents compatible). Returns Markdown excerpts with source URLs and relevance scores — retrieved content, never a generated answer. Use this before crawling individual pages. The same index is available at /.well-known/search?q=..."
-    },
-    {
-      "name": "pabandi_ai_status",
-      "description": "Report which AI providers and the Jev decision engine are configured. Booleans only, never credentials — useful for agents deciding whether to request AI-backed work."
-    },
-    {
-      "name": "pabandi_ai_classify",
-      "description": "Classify a customer message into intent, language and confidence using the internal NLP model chain (with deterministic fallback)."
-    },
-    {
-      "name": "pabandi_ai_concierge",
-      "description": "Natural-language business discovery: returns a ranked proposal with trust/escrow framing and alternatives. Read-only — it never books or moves funds."
-    },
-    {
-      "name": "pabandi_get_booking_risk",
-      "description": "Read the latest learned risk assessment (score, band, policy, factors) for a booking."
-    },
-    {
-      "name": "pabandi_agent_context",
-      "description": "Return this agent key's identity, resolved business tenant, scopes and remaining spend budget. Call first before CRM tools."
-    },
-    {
-      "name": "pabandi_crm_search",
-      "description": "Unified CRM search across clients, deals, tasks and quotes. Tenant is resolved from the API key."
-    },
-    {
-      "name": "pabandi_crm_get_client",
-      "description": "Full 360-degree client record: deals, invoices, activities and channel history."
-    },
-    {
-      "name": "pabandi_crm_upsert_client",
-      "description": "Create or update a CRM client by email or phone inside the key's tenant. Never accepts a tenant id."
-    },
-    {
-      "name": "pabandi_crm_upsert_deal",
-      "description": "Create a CRM deal with validated stage, value and probability."
-    },
-    {
-      "name": "pabandi_crm_add_task",
-      "description": "Create a follow-up task linked to a client or deal, with due date and priority."
-    },
-    {
-      "name": "pabandi_crm_log_activity",
-      "description": "Log a note, call, email or meeting against a client or deal."
-    },
-    {
-      "name": "pabandi_crm_create_quote",
-      "description": "Create a milestone quote with a public estimate link. Capped at $25,000 per call."
-    },
-    {
-      "name": "pabandi_crm_report",
-      "description": "Read tenant-scoped CRM aggregates: pipeline, revenue or activity."
-    },
-    {
-      "name": "pabandi_agent_audit",
-      "description": "Read this agent key's own action audit log to reconcile spend and refusals."
-    },
-    {
-      "name": "pabandi_crm_client_intelligence",
-      "description": "Read a client's intelligence summary — canonical 0–100 score, band, stage, outstanding invoices, score factors, deal state and next actions. Tenant is resolved from the key owner; no client-supplied business id is accepted."
-    },
-    {
-      "name": "pabandi_crm_recommend_terms",
-      "description": "Get deposit/terms guidance derived from the canonical reliability score. Read-only recommendation — it does not create or change a quote."
-    },
-    {
-      "name": "pabandi_crm_get_quote",
-      "description": "Read one quote inside the agent key's tenant by its unguessable quoteRef. Includes status, totals, milestones and the public estimate URL."
-    },
-    {
-      "name": "pabandi_crm_accept_quote",
-      "description": "Record a client's acceptance of a quote in this tenant. Status-only: never moves money. Already-accepted or cancelled quotes are rejected and the action is audited."
-    },
-    {
-      "name": "pabandi_meta_objects",
-      "description": "Discover the custom objects and field definitions configured in this tenant. Use before pabandi_meta_records."
-    },
-    {
-      "name": "pabandi_meta_records",
-      "description": "List records of a tenant custom object by its name, plural name or id. Maximum 100 records per call."
-    },
-    {
-      "name": "pabandi_crm_wallet_screening_history",
-      "description": "Read persisted on-chain wallet screening results for a client in this tenant, newest first. Never screens a new wallet — use pabandi_screen_wallet for that."
-    },
-    {
-      "name": "pabandi_agent_notifications",
-      "description": "Read the authenticated agent owner's notifications (type, title, action URL, read state). Read-only; marking read stays in the user UI."
-    },
-    {
-      "name": "pabandi_trust_attestation_verify",
-      "description": "Verify a PTP trust attestation or agent passport offline using the published protocol rules. Verification only — issuance requires an authenticated owner."
-    },
-    {
-      "name": "pabandi_policy_check",
-      "description": "Evaluate a proposed action against this agent key's limits before calling it. Returns allow, deny or require_human with reason codes. Executes nothing."
-    },
-    {
-      "name": "pabandi_receipt_get",
-      "description": "Fetch a signed receipt for one of your agent tool calls by id."
-    },
-    {
-      "name": "pabandi_receipt_verify",
-      "description": "Verify a stored receipt: its Ed25519 signature and its link to the previous receipt in the chain."
-    },
-    {
-      "name": "pabandi_receipt_list",
-      "description": "List your recent agent receipts, newest first: tool, policy decision, digest and Merkle batch root."
-    },
-    {
-      "name": "pabandi_crm_dashboard",
-      "description": "Single-call Contact OS workspace snapshot: business profile, client counts, deal pipeline by stage, overdue tasks, unpaid invoices, recent jobs, custom objects, and recent activities."
-    },
-    {
-      "name": "pabandi_crm_list_clients",
-      "description": "List CRM clients in this tenant with optional status filter (ACTIVE, AT_RISK, VIP, INACTIVE) and text search."
-    },
-    {
-      "name": "pabandi_crm_list_deals",
-      "description": "List CRM deals in this tenant, optionally filtered by pipeline stage or clientId."
-    },
-    {
-      "name": "pabandi_crm_update_deal",
-      "description": "Update an existing CRM deal’s stage, value, probability, expected close date, or notes."
-    },
-    {
-      "name": "pabandi_crm_list_tasks",
-      "description": "List CRM tasks in this tenant, optionally filtered by status, priority, clientId, dealId, or overdueOnly."
-    },
-    {
-      "name": "pabandi_crm_update_task",
-      "description": "Update a CRM task’s status (e.g. mark DONE), priority, dueDate, title, or description."
-    },
-    {
-      "name": "pabandi_crm_list_invoices",
-      "description": "List tenant invoices with status, subtotal, due date, and payment link."
-    },
-    {
-      "name": "pabandi_crm_create_invoice",
-      "description": "Create a client invoice with line items and a shareable public payment link. Capped at $25,000 per call; does not move funds automatically."
-    },
-    {
-      "name": "pabandi_crm_list_jobs",
-      "description": "List Contact OS field jobs / work orders in this tenant."
-    },
-    {
-      "name": "pabandi_crm_create_job",
-      "description": "Schedule a Contact OS job / work order for a client."
-    },
-    {
-      "name": "pabandi_crm_update_job_status",
-      "description": "Update a Contact OS job status (SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED)."
-    },
-    {
-      "name": "pabandi_crm_list_templates",
-      "description": "List built-in and community Contact OS CRM Builder blueprint templates (e.g. Rental Property, Field Job, Product Catalogue) that can be installed in one call."
-    },
-    {
-      "name": "pabandi_crm_install_template",
-      "description": "Install a Contact OS CRM Builder blueprint template into this tenant as a live custom object with fields."
-    },
-    {
-      "name": "pabandi_meta_create_object",
-      "description": "Create a new custom CRM object and its typed fields inside Contact OS (e.g. Properties, Vehicles, Contracts) so the assistant can tailor a CRM experience for the user."
-    },
-    {
-      "name": "pabandi_meta_upsert_record",
-      "description": "Create or update a record inside any custom Contact OS object, validated against that object’s field definitions."
-    },
-    {
-      "name": "pabandi_trust_get_my_passport",
-      "description": "Read the authenticated owner’s Trust OS Passport: payment, show-up, and delivery scores, verification status, visibility, and on-chain Solana attestations."
-    },
-    {
-      "name": "pabandi_trust_resolve_profile",
-      "description": "Look up a public Trust OS profile by handle (e.g. @acme) or passportId, including scores and on-chain Solana attestation count."
-    },
-    {
-      "name": "pabandi_trust_issue_disclosure",
-      "description": "Generate a selective-disclosure Trust OS credential and shareable profile URL for the authenticated owner."
-    },
-    {
-      "name": "pabandi_trust_explain_client_score",
-      "description": "Explain a Contact OS client’s canonical Trust OS reliability score, contributing factors, and recommended deposit terms."
-    },
-    {
-      "name": "pabandi_dispute_list",
-      "description": "List Sulha disputes where the authenticated user is a party."
-    },
-    {
-      "name": "pabandi_dispute_get",
-      "description": "Read a Sulha dispute case including state, evidence URLs, resolution split, and messages."
-    },
-    {
-      "name": "pabandi_dispute_open",
-      "description": "Open a new Sulha dispute for a booking, escrow, or service context."
-    },
-    {
-      "name": "pabandi_dispute_submit_evidence",
-      "description": "Submit supporting evidence and a message to an open Sulha dispute case."
-    },
-    {
-      "name": "search",
-      "description": "Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }."
-    },
-    {
-      "name": "fetch",
-      "description": "Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }."
-    }
+    "pabandi_list_businesses",
+    "pabandi_get_business",
+    "pabandi_create_booking",
+    "pabandi_get_booking",
+    "pabandi_mark_checkin",
+    "pabandi_release_escrow",
+    "pabandi_refund_booking",
+    "pabandi_verify_passport",
+    "pabandi_screen_wallet",
+    "pabandi_request_payout",
+    "pabandi_get_payout_history",
+    "pabandi_get_paid_proof",
+    "pabandi_get_my_paid_proofs",
+    "pabandi_get_identity",
+    "pabandi_search_auto_repair",
+    "pabandi_book_auto_repair",
+    "pabandi_check_shop_trust",
+    "pabandi_search",
+    "pabandi_ai_status",
+    "pabandi_ai_classify",
+    "pabandi_ai_concierge",
+    "pabandi_get_booking_risk",
+    "pabandi_agent_context",
+    "pabandi_crm_search",
+    "pabandi_crm_get_client",
+    "pabandi_crm_upsert_client",
+    "pabandi_crm_upsert_deal",
+    "pabandi_crm_add_task",
+    "pabandi_crm_log_activity",
+    "pabandi_crm_create_quote",
+    "pabandi_crm_report",
+    "pabandi_agent_audit",
+    "pabandi_crm_client_intelligence",
+    "pabandi_crm_recommend_terms",
+    "pabandi_crm_get_quote",
+    "pabandi_crm_accept_quote",
+    "pabandi_meta_objects",
+    "pabandi_meta_records",
+    "pabandi_crm_wallet_screening_history",
+    "pabandi_agent_notifications",
+    "pabandi_trust_attestation_verify",
+    "pabandi_policy_check",
+    "pabandi_receipt_get",
+    "pabandi_receipt_verify",
+    "pabandi_receipt_list",
+    "pabandi_crm_dashboard",
+    "pabandi_crm_list_clients",
+    "pabandi_crm_list_deals",
+    "pabandi_crm_update_deal",
+    "pabandi_crm_list_tasks",
+    "pabandi_crm_update_task",
+    "pabandi_crm_list_invoices",
+    "pabandi_crm_create_invoice",
+    "pabandi_crm_list_jobs",
+    "pabandi_crm_create_job",
+    "pabandi_crm_update_job_status",
+    "pabandi_crm_list_templates",
+    "pabandi_crm_install_template",
+    "pabandi_meta_create_object",
+    "pabandi_meta_upsert_record",
+    "pabandi_trust_get_my_passport",
+    "pabandi_trust_resolve_profile",
+    "pabandi_trust_issue_disclosure",
+    "pabandi_trust_explain_client_score",
+    "pabandi_dispute_list",
+    "pabandi_dispute_get",
+    "pabandi_dispute_open",
+    "pabandi_dispute_submit_evidence",
+    "search",
+    "fetch"
   ],
   "repository": "https://github.com/jweezy119/Pabandi",
   "license": "MIT"

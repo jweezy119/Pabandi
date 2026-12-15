@@ -1,15 +1,26 @@
 {
   "name": "pabandi-mcp",
-  "version": "1.0.0",
-  "description": "Trust and settlement layer for AI agents: portable trust attestations (PTP), reputation risk bands, escrow, and x402/USDC payments on Solana.",
+  "version": "1.1.0",
+  "description": "Contact OS CRM, dynamic CRM Builder, Trust OS Passports (PTP), Solana escrow, Sulha disputes, OAuth 2.1, OpenAPI 3.1, and x402/USDC for AI agents.",
   "remotes": [
     {
       "type": "streamable-http",
       "url": "https://pabandi.fly.dev/mcp"
+    },
+    {
+      "type": "sse",
+      "url": "https://pabandi.fly.dev/mcp/sse"
     }
   ],
   "capabilities": {
     "tools": {
+      "listChanged": false
+    },
+    "resources": {
+      "subscribe": false,
+      "listChanged": false
+    },
+    "prompts": {
       "listChanged": false
     }
   },
@@ -24,8 +35,7 @@
     },
     {
       "name": "pabandi_create_booking",
-      "description": "Create a booking and its escrow record. Requires authentication.",
-      "payment": "x402"
+      "description": "Create a booking and its escrow record. Requires authentication."
     },
     {
       "name": "pabandi_get_booking",
@@ -309,12 +319,19 @@
       "payment"
     ]
   },
+  "oauth": {
+    "protectedResourceMetadata": "https://pabandi.fly.dev/.well-known/oauth-protected-resource",
+    "authorizationServerMetadata": "https://pabandi.fly.dev/.well-known/oauth-authorization-server",
+    "openidConfiguration": "https://pabandi.fly.dev/.well-known/openid-configuration"
+  },
   "repository": "https://github.com/jweezy119/Pabandi",
   "homepage": "https://pabandi.com",
   "docs": "https://pabandi.fly.dev/llms.txt",
   "license": "MIT",
   "keywords": [
     "mcp",
+    "crm",
+    "oauth2",
     "x402",
     "escrow",
     "trust",

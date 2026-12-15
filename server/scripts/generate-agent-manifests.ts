@@ -23,6 +23,7 @@ import path from 'path';
 import { TOOLS } from '../src/mcp/pabandiMcpServer';
 import {
   AGENT_API_BASE,
+  AGENT_MCP_ORIGIN,
   AGENT_MCP_URL,
   MCP_REGISTRY_SCHEMA,
   REPO_URL,
@@ -73,48 +74,73 @@ const priceLabel = (t: Tool): string => {
   return t.name in PAID_TOOLS ? 'x402' : 'free';
 };
 
+// Official MCP Registry ServerDetail.description enforces maxLength: 100
+const registryShortDescription =
+  'Contact OS CRM, Trust OS Passports, Solana escrow, Sulha disputes, and OAuth 2.1 MCP';
+
 const shortDescription = [
-  'Trust and settlement layer for AI agents: portable trust attestations (PTP),',
-  'reputation risk bands, escrow, and x402/USDC payments on Solana.',
+  'Contact OS CRM, dynamic CRM Builder, Trust OS Passports (PTP),',
+  'Solana escrow, Sulha disputes, OAuth 2.1, OpenAPI 3.1, and x402/USDC for AI agents.',
 ].join(' ');
+
+const AGENT_MCP_SSE_URL = `${AGENT_MCP_ORIGIN}/mcp/sse`;
+const REMOTES = [
+  { type: 'streamable-http', url: AGENT_MCP_URL },
+  { type: 'sse', url: AGENT_MCP_SSE_URL },
+];
 
 const payment = { scheme: 'x402', network: 'solana', currency: 'USDC' };
 const authorization = { scheme: 'ap2', mandates: ['intent', 'cart', 'payment'] };
+const oauth = {
+  protectedResourceMetadata: `${AGENT_MCP_ORIGIN}/.well-known/oauth-protected-resource`,
+  authorizationServerMetadata: `${AGENT_MCP_ORIGIN}/.well-known/oauth-authorization-server`,
+  openidConfiguration: `${AGENT_MCP_ORIGIN}/.well-known/openid-configuration`,
+};
 const toolEntries = tools.map((t) => ({ name: t.name, description: listingDescription(t) }));
 
-/** The MCP registry server.json shape, shared by the repo root and the worker. */
+/** Strict 2025-12-11 Official MCP Registry server.json shape (validated by mcp-publisher). */
 const serverJson = {
   $schema: MCP_REGISTRY_SCHEMA,
   name: 'io.github.jweezy119/Pabandi',
-  title: 'PabandiOS',
-  description: shortDescription,
-  version: '1.0.0',
+  title: 'Pabandi Contact OS & Trust OS',
+  description: registryShortDescription,
+  version: '1.1.0',
+  websiteUrl: `${SITE_URL}/agents`,
   repository: { url: REPO_URL, source: 'github' },
-  remotes: [{ type: 'streamable-http', url: AGENT_MCP_URL }],
-  tools: toolEntries,
-  payment,
-  authorization,
+  remotes: REMOTES,
+  _meta: {
+    'io.modelcontextprotocol.registry/publisher-provided': {
+      toolCount: tools.length,
+      tools: tools.map((t) => t.name),
+      payment,
+      authorization,
+      oauth,
+      openapiActions: `${AGENT_API_BASE}/openapi-actions.json`,
+      a2aAgentCard: `${AGENT_API_BASE}/.well-known/agent-card.json`,
+    },
+  },
 };
 
 const registrySmithery = {
   name: 'pabandi-mcp',
-  version: '1.0.0',
+  version: '1.1.0',
   description: shortDescription,
-  // Smithery hosted config. The previous entry here was
-  // `npx -y @pabandi/mcp`, a package that has never been published — an install
-  // command that fails on the first try, which is the single fastest way to
-  // lose a developer. The remote below is the real, already-deployed endpoint.
-  remotes: [{ type: 'streamable-http', url: AGENT_MCP_URL }],
-  capabilities: { tools: { listChanged: false } },
+  remotes: REMOTES,
+  capabilities: {
+    tools: { listChanged: false },
+    resources: { subscribe: false, listChanged: false },
+    prompts: { listChanged: false },
+  },
   tools: toolEntries,
   payment,
   authorization,
+  oauth,
   repository: REPO_URL,
   homepage: SITE_URL,
   docs: `${AGENT_API_BASE}/llms.txt`,
   license: 'MIT',
   keywords: [
-    'mcp', 'x402', 'escrow', 'trust', 'solana', 'agent', 'booking',
+    'mcp', 'crm', 'oauth2', 'x402', 'escrow', 'trust', 'solana', 'agent', 'booking',
     'reputation', 'agent-payments', 'a2a',
   ],
 };
@@ -155,22 +181,23 @@ const registryCloudflare = {
 const launchManifest = {
   $schema: MCP_REGISTRY_SCHEMA,
   name: 'io.github.jweezy119/Pabandi',
-  title: 'PabandiOS',
+  title: 'Pabandi Contact OS & Trust OS',
   description: shortDescription,
-  version: '1.0.0',
+  version: '1.1.0',
   repository: { url: REPO_URL, source: 'github' },
   homepage: SITE_URL,
   documentation: `${AGENT_API_BASE}/llms.txt`,
-  remotes: [{ type: 'streamable-http', url: AGENT_MCP_URL }],
+  remotes: REMOTES,
   packages: [],
   tools: toolEntries,
   keywords: [
-    'trust', 'escrow', 'reputation', 'agent-payments', 'x402', 'a2a',
-    'mcp', 'model-context-protocol', 'solana', 'usdc', 'verifiable-credentials',
-    'agent-economy', 'booking', 'kyc',
+    'crm', 'trust', 'escrow', 'reputation', 'agent-payments', 'x402', 'a2a',
+    'mcp', 'model-context-protocol', 'oauth2', 'solana', 'usdc', 'verifiable-credentials',
+    'agent-economy', 'booking',
   ],
   payment,
   authorization,
+  oauth,
 };
 
 const files: Array<[string, unknown]> = [
