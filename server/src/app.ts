@@ -181,6 +181,8 @@ const PUBLIC_MCP_CORS_PATHS = new Set([
   '/api/v1/openapi-actions.json',
   '/.well-known/agent.json',
   '/.well-known/agent-card.json',
+  '/.well-known/pabandi-keys.json',
+  '/.well-known/agent-receipt-key.pem',
   '/.well-known/openid-configuration',
   '/.well-known/oauth-protected-resource',
   '/.well-known/oauth-protected-resource/mcp',
@@ -201,6 +203,7 @@ const publicMcpCors = cors({
     'Authorization',
     'Accept',
     'X-Payment',
+    'Payment-Signature',
     'X-Api-Key',
     'x-api-key',
     'X-Agent-Passport',
@@ -210,7 +213,7 @@ const publicMcpCors = cors({
     'Mcp-Session-Id',
     'Mcp-Protocol-Version',
   ],
-  exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate', 'Mcp-Protocol-Version'],
+  exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate', 'Mcp-Protocol-Version', 'PAYMENT-REQUIRED', 'PAYMENT-RESPONSE'],
   maxAge: 86400,
 });
 
@@ -229,7 +232,7 @@ const strictAppCors = cors({
 
 app.use((req, res, next) => {
   const cleanPath = req.path.replace(/\/+$/, '') || '/';
-  if (PUBLIC_MCP_CORS_PATHS.has(cleanPath)) {
+  if (PUBLIC_MCP_CORS_PATHS.has(cleanPath) || cleanPath.startsWith('/api/v1/agents/x402')) {
     return publicMcpCors(req, res, next);
   }
   return strictAppCors(req, res, next);

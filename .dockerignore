@@ -56,3 +56,26 @@ marketing-bot/
 OpenMontage/
 .idea/
 .vscode/
+.hermes/
+.agents/
+
+# --- heavy non-API workspaces & Rust/Python build artifacts ---
+**/target
+**/.venv
+**/venv
+contracts/
+services/
+anchor/
+mcp-worker/
+packages/
+dashboard/
+hyperframes/
+nic_template_extracted/
+marketing/
+content/
+launch/
+registry/
+docs/
+assets/
+heretic/
+deepseek-harness/

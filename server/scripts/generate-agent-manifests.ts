@@ -104,7 +104,7 @@ const serverJson = {
   name: 'io.github.jweezy119/Pabandi',
   title: 'Pabandi Contact OS & Trust OS',
   description: registryShortDescription,
-  version: '1.1.0',
+  version: '1.2.0',
   websiteUrl: `${SITE_URL}/agents`,
   repository: { url: REPO_URL, source: 'github' },
   remotes: REMOTES,
@@ -123,7 +123,7 @@ const serverJson = {
 
 const registrySmithery = {
   name: 'pabandi-mcp',
-  version: '1.1.0',
+  version: '1.2.0',
   description: shortDescription,
   remotes: REMOTES,
   capabilities: {
@@ -183,7 +183,7 @@ const launchManifest = {
   name: 'io.github.jweezy119/Pabandi',
   title: 'Pabandi Contact OS & Trust OS',
   description: shortDescription,
-  version: '1.1.0',
+  version: '1.2.0',
   repository: { url: REPO_URL, source: 'github' },
   homepage: SITE_URL,
   documentation: `${AGENT_API_BASE}/llms.txt`,

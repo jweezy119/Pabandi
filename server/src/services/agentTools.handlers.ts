@@ -10,7 +10,12 @@ import { jevStatus } from './jev.service';
 import { searchAgentDocs } from './agentSearch.service';
 import { agentTrustTools } from './agentTrustTools.service';
 import { evaluatePolicy, type TrustBand } from './agentPolicy.service';
-import { getReceiptForActor, listReceiptsForActor, verifyStoredReceipt } from './agentReceiptStore.service';
+import {
+  getReceiptForActor,
+  getReceiptProofForActor,
+  listReceiptsForActor,
+  verifyStoredReceipt,
+} from './agentReceiptStore.service';
 import { prisma } from '../utils/database';
 import { guardOutput, sanitizeUntrusted } from '../security/aiGuard';
 
@@ -205,8 +210,16 @@ export const agentToolHandlers: Record<string, Handler> = {
       { agentId: user?.agentId, agentKeyId: user?.agentKeyId, userId: user?.id },
       Number(args.limit || 20),
     ),
+  pabandi_receipt_proof: async (args, user) =>
+    getReceiptProofForActor(String(args.id || ''), {
+      agentId: user?.agentId,
+      agentKeyId: user?.agentKeyId,
+      userId: user?.id,
+    }),
 
-  // Contact OS CRM workspace, listing, updates, invoices, jobs, and CRM Builder
+  // Contact OS CRM workspace bootstrap, 1-tap escrow links, listing, updates, invoices, jobs, and CRM Builder
+  pabandi_crm_setup_workspace: async (args, user) => agentCrmTools.setupWorkspace(user as any, args),
+  pabandi_prepare_escrow_link: async (args, user) => agentCrmTools.prepareEscrowLink(user as any, args),
   pabandi_crm_dashboard: async (_args, user) => agentCrmTools.dashboard(user as any),
   pabandi_crm_list_clients: async (args, user) => agentCrmTools.listClients(user as any, args),
   pabandi_crm_list_deals: async (args, user) => agentCrmTools.listDeals(user as any, args),

@@ -73,7 +73,8 @@ export function getMcpPrompt(name: string, args: Record<string, string> = {}) {
               type: 'text',
               text:
                 `Act as my personal CRM architect powered by Pabandi Contact OS & Trust OS. ` +
-                `First, call pabandi_crm_dashboard and pabandi_crm_list_templates (or read pabandi://crm/workspace and pabandi://crm/schema) to inspect my current Contact OS workspace. ` +
+                `First, call pabandi_agent_context; if needsWorkspaceSetup is true (no business workspace linked yet), ask me for my business name if needed and call pabandi_crm_setup_workspace to bootstrap my Business and Trust Passport right here in chat. ` +
+                `Next, call pabandi_crm_dashboard and pabandi_crm_list_templates (or read pabandi://crm/workspace and pabandi://crm/schema) to inspect my current Contact OS workspace. ` +
                 `Then design and set up a live CRM experience${biz}: install any matching blueprint templates via pabandi_crm_install_template or create custom objects via pabandi_meta_create_object, ` +
                 `organize my pipeline stages, and present a clear interactive CRM view (clients, deals, tasks, custom objects, and trust health) that I can manage right from this chat.`,
             },

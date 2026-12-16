@@ -165,7 +165,8 @@ const domainRoutes: [string, string][] = [
   // 9. Internal support admin (token-protected user management)
   ['/admin/support', './adminSupport.routes'],
 
-  // 10. AI agent surface: REST tools + machine-readable manifest
+  // 10. AI agent surface: REST tools, x402 Solana USDC micropayments + machine-readable manifest
+  ['/agents/x402', './x402Agent.routes'],
   ['/agents', './agent.routes'],
   ['/pabandi', './agent.routes'],
 

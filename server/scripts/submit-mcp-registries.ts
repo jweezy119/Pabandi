@@ -26,7 +26,7 @@ import { AGENT_MCP_URL, SITE_URL } from '../src/mcp/agentEndpoint';
 // that passes review and then fails on the developer's first call.
 const MCP_URL = process.env.MCP_PUBLIC_URL || AGENT_MCP_URL;
 const SITE = process.env.PUBLIC_SITE_URL || SITE_URL;
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 const args = new Set(process.argv.slice(2));
 const EXECUTE = args.has('--execute');

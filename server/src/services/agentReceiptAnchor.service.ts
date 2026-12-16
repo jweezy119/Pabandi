@@ -5,6 +5,7 @@ import {
   Transaction,
   TransactionInstruction,
 } from '@solana/web3.js';
+import bs58 from 'bs58';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { merkleRoot } from './agentReceipts.service';
@@ -30,11 +31,21 @@ export function buildBatchMemo(root: string, leafCount: number): string {
 
 export type MemoSender = (memo: string) => Promise<string>;
 
-async function sendMemoTransaction(memo: string): Promise<string> {
-  const secret = process.env.SOLANA_ORACLE_SECRET_KEY;
-  if (!secret) throw new Error('SOLANA_ORACLE_SECRET_KEY is required to anchor receipt batches');
+export function parseSolanaKeypair(rawSecret: string): Keypair {
+  const trimmed = rawSecret.trim();
+  if (trimmed.startsWith('[')) {
+    return Keypair.fromSecretKey(new Uint8Array(JSON.parse(trimmed)));
+  }
+  return Keypair.fromSecretKey(bs58.decode(trimmed));
+}
 
-  const payer = Keypair.fromSecretKey(new Uint8Array(JSON.parse(secret)));
+async function sendMemoTransaction(memo: string): Promise<string> {
+  const secret = (process.env.SOLANA_ORACLE_SECRET_KEY || process.env.SOLANA_PRIVATE_KEY || '').trim();
+  if (!secret) {
+    throw new Error('SOLANA_ORACLE_SECRET_KEY or SOLANA_PRIVATE_KEY is required to anchor receipt batches');
+  }
+
+  const payer = parseSolanaKeypair(secret);
   const connection = new Connection(
     process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com',
     'confirmed',

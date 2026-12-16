@@ -126,6 +126,33 @@ export function receiptPublicKeyPem(): string {
     .toString();
 }
 
+export interface ReceiptPublicJwk {
+  kty: 'OKP';
+  crv: 'Ed25519';
+  x: string;
+  use: 'sig';
+  alg: 'EdDSA';
+  kid: 'pabandi-harness-1';
+}
+
+/** Public Ed25519 JWK (`kid: pabandi-harness-1`) for /.well-known/pabandi-keys.json. */
+export function receiptPublicJwk(): ReceiptPublicJwk {
+  const exported = crypto
+    .createPublicKey(requireReceiptPrivateKey())
+    .export({ format: 'jwk' }) as { x?: string };
+  if (!exported.x) {
+    throw new Error('AGENT_RECEIPT_PRIVATE_KEY did not export an Ed25519 public coordinate');
+  }
+  return {
+    kty: 'OKP',
+    crv: 'Ed25519',
+    x: exported.x,
+    use: 'sig',
+    alg: 'EdDSA',
+    kid: 'pabandi-harness-1',
+  };
+}
+
 // ─── Signing ──────────────────────────────────────────────────────────────
 
 function signingPayload(receipt: AgentReceipt): string {

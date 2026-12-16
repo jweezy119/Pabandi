@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { logger } from '../utils/logger';
+import { AGENT_API_BASE } from '../mcp/agentEndpoint';
 import { signDetached, verifyDetached, vcPublicKeyPem, vcSigningConfigured } from '../trust/vcKeys';
 
 /**
@@ -280,7 +281,7 @@ export class PTPEngine {
         maxAmountUSD: bandSpec.guaranteeMaxUSD,
         feePercent: bandSpec.guaranteeFeePercent,
         coverageType: 'BOTH',
-        claimEndpoint: 'https://api.pabandi.com/api/v1/guarantee/claim',
+        claimEndpoint: `${AGENT_API_BASE}/api/v1/guarantee/claim`,
       };
     }
 
@@ -397,7 +398,7 @@ export class PTPEngine {
       signature: '',
     };
     if (bandSpec.guaranteeMaxUSD > 0) {
-      att.guarantee = { maxAmountUSD: bandSpec.guaranteeMaxUSD, feePercent: bandSpec.guaranteeFeePercent, coverageType: 'BOTH', claimEndpoint: 'https://api.pabandi.com/api/v1/guarantee/claim' };
+      att.guarantee = { maxAmountUSD: bandSpec.guaranteeMaxUSD, feePercent: bandSpec.guaranteeFeePercent, coverageType: 'BOTH', claimEndpoint: `${AGENT_API_BASE}/api/v1/guarantee/claim` };
     }
     att.signature = this.signAgentAttestation(att);
     logger.info(`[PTP] Agent passport issued: ${att.subject.id.substring(0, 8)}... caps=${input.capabilities.length} band=${riskBand}`);

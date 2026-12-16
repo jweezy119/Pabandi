@@ -9,6 +9,7 @@ import { prisma } from '../utils/database';
 import { authenticate, AuthRequest } from '../middleware/auth.middleware';
 import { resolveCrmBusiness, requireCrmContext } from '../middleware/crmContext.middleware';
 import { CustomError } from '../middleware/errorHandler';
+import { assertCrmQuota } from '../services/crmQuota.service';
 import { logger } from '../utils/logger';
 import { checkAvailabilityWindow, assertNoConflict } from '../services/crm.service';
 import * as jobService from '../services/job.service';
@@ -225,6 +226,7 @@ router.post('/clients', async (req: AuthRequest, res: Response, next: NextFuncti
     const businessId = crm.businessId!;
     const { name, email, phone, address, company, companyId, notes, status, customData } = req.body ?? {};
     if (!name || !String(name).trim()) throw new CustomError('name is required', 400);
+    await assertCrmQuota(businessId, 'clients');
 
     const client = await prisma.crmClient.create({
       data: {
@@ -908,7 +910,7 @@ router.post('/invoices', async (req: AuthRequest, res: Response, next: NextFunct
   try {
     const crm = requireCrmContext(req);
     const businessId = crm.businessId!;
-    // Delegate to the invoice service rather than duplicating the insert here.
+    await assertCrmQuota(businessId, 'invoices');
     // The local version numbered invoices `INV-${Date.now()}`, skipped the
     // client-ownership check entirely, and reported 200 for a creation — so a
     // caller could invoice a client belonging to another business and get a

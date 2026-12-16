@@ -239,8 +239,8 @@ router.get('/workers/me/paid', authenticateAgent, requireScopes('proof'), async 
 // All routes resolve the business from the key owner; never trust a businessId
 // supplied by the agent.
 
-router.get('/context', authenticateAgent, requireAgentKey, requireScopes('identity'), (req: AuthRequest, res: Response) => {
-  res.json({ success: true, data: agentCrmTools.context(req.user as any) });
+router.get('/context', authenticateAgent, requireAgentKey, requireScopes('identity'), async (req: AuthRequest, res: Response) => {
+  res.json({ success: true, data: await agentCrmTools.context(req.user as any) });
 });
 
 router.get('/crm/search', authenticateAgent, requireAgentKey, requireScopes('crm_read'), agentRateLimiter, async (req: AuthRequest, res: Response) => {

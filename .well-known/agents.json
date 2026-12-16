@@ -289,6 +289,18 @@
       "description": "Submit supporting evidence and a message to an open Sulha dispute case."
     },
     {
+      "name": "pabandi_crm_setup_workspace",
+      "description": "Idempotently bootstrap or update a Pabandi Business workspace and public Trust Passport directly from chat (no prior web onboarding needed), and optionally install CRM Builder templates (\"builtin:property\", \"builtin:job\", \"builtin:product\")."
+    },
+    {
+      "name": "pabandi_prepare_escrow_link",
+      "description": "Create an unfunded booking escrow deposit link (https://pabandi.com/b/<id>) for 1-tap human approval and payment. Moves $0.00 automatically, so OAuth personal assistants can call it without HMAC signing."
+    },
+    {
+      "name": "pabandi_receipt_proof",
+      "description": "Return and cryptographically verify the Merkle inclusion proof connecting a signed RFC 0001 agent receipt to its anchored Solana Memo batch transaction."
+    },
+    {
       "name": "search",
       "description": "Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }."
     },

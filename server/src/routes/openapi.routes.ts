@@ -10,6 +10,7 @@ const router = Router();
  * Vertex AI Extensions, Zapier/n8n/Make, and Python/TS OpenAPI agents.
  */
 const ACTION_TOOL_NAMES = [
+  'pabandi_crm_setup_workspace',
   'pabandi_crm_dashboard',
   'pabandi_crm_search',
   'pabandi_crm_list_clients',
@@ -25,10 +26,9 @@ const ACTION_TOOL_NAMES = [
   'pabandi_crm_update_task',
   'pabandi_crm_log_activity',
   'pabandi_crm_create_quote',
-  'pabandi_crm_get_quote',
+  'pabandi_prepare_escrow_link',
   'pabandi_crm_list_invoices',
   'pabandi_crm_create_invoice',
-  'pabandi_crm_list_jobs',
   'pabandi_crm_create_job',
   'pabandi_crm_list_templates',
   'pabandi_crm_install_template',
@@ -87,7 +87,7 @@ export function buildOpenApiActionsSpec() {
     openapi: '3.1.0',
     info: {
       title: 'Pabandi Contact OS & Trust OS — AI Agent Actions',
-      version: '1.1.0',
+      version: '1.2.0',
       description:
         'Live Contact OS CRM, dynamic CRM Builder, Trust OS Passports, Webacy wallet risk screening, and Sulha disputes for ChatGPT Custom GPTs, Microsoft Copilot Studio, and OpenAPI agents.',
     },
@@ -135,7 +135,7 @@ const spec = {
   openapi: '3.0.3',
   info: {
     title: 'Pabandi API',
-    version: '1.1.0',
+    version: '1.2.0',
     description: 'CRM, bookings, escrow, trust and payouts for AI agents and businesses.',
   },
   servers: [{ url: `${AGENT_API_BASE}/api/v1` }],

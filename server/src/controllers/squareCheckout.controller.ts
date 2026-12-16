@@ -6,7 +6,7 @@ import { logger } from '../utils/logger';
 import { reconcileIncomingPayment } from '../services/auto-reconciliation.service';
 import { advanceBookingEscrow } from '../services/booking-escrow.service';
 const settleStatementFromSquareInvoice = async (_args: any): Promise<{ settled: boolean; reason?: string }> => ({ settled: false, reason: 'Statement settlement not configured' });
-const assessFeeSafe = async (_args: any) => ({ feeCents: 0, quote: { tier: 'STANDARD' } });
+import { assessFeeSafe } from '../services/fee-assessment.service';
 import { universalEscrowService } from '../services/universal-escrow.service';
 import { sendLivePayoutRequestToOperator } from '../services/telegram-bot.service';
 import { parseInvoiceNote } from '../services/square-connection.service';

@@ -3,6 +3,7 @@ import { prisma } from '../utils/database';
 import { authenticate, AuthRequest } from '../middleware/auth.middleware';
 import { resolveCrmBusiness, requireCrmContext } from '../middleware/crmContext.middleware';
 import { CustomError } from '../middleware/errorHandler';
+import { assertCrmQuota } from '../services/crmQuota.service';
 
 const router = Router();
 router.use(authenticate, resolveCrmBusiness);
@@ -44,6 +45,7 @@ router.get('/objects', async (req: AuthRequest, res: Response, next: NextFunctio
 async function createObjectForBusiness(businessId: string, input: any) {
   const name = String(input?.name || '').trim();
   if (!name) throw new CustomError('name is required', 400);
+  await assertCrmQuota(businessId, 'custom_objects');
   const rawFields = Array.isArray(input?.fields) ? input.fields : [];
   if (rawFields.length > 30) throw new CustomError('maximum 30 fields per object', 400);
   for (const field of rawFields) {

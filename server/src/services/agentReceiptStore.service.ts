@@ -5,14 +5,26 @@ import { logger } from '../utils/logger';
 import {
   buildReceipt,
   hashPayload,
+  merkleProof,
   receiptDigest,
   receiptPublicKeyPem,
   requireReceiptPrivateKey,
   signReceipt,
+  verifyMerkleProof,
   verifyReceipt,
   type AgentReceipt,
+  type MerkleProof,
   type ReceiptDecision,
 } from './agentReceipts.service';
+import { AGENT_API_BASE } from '../mcp/agentEndpoint';
+
+function receiptIssuerDid(): string {
+  try {
+    return `did:web:${new URL(AGENT_API_BASE).host}`;
+  } catch {
+    return 'did:web:pabandi.fly.dev';
+  }
+}
 
 /**
  * Persistence and verification for agent receipts.
@@ -38,6 +50,7 @@ export interface ReceiptRow {
   prev: string | null;
   digest: string;
   receipt: unknown;
+  merkleRoot?: string | null;
   createdAt: Date;
 }
 
@@ -101,7 +114,7 @@ export async function recordToolReceipt(
       }
       const prev = await previousDigest(tx, input.actor);
       const receipt = buildReceipt({
-        issuer: { id: 'did:web:api.pabandi.com', kid: 'pabandi-harness-1' },
+        issuer: { id: receiptIssuerDid(), kid: 'pabandi-harness-1' },
         agent: {
           id: input.actor.agentId ?? 'anonymous',
           owner: input.actor.userId ?? 'anonymous',
@@ -250,5 +263,106 @@ export async function verifyStoredReceipt(
     chainValid,
     digest: row.digest,
     reason: signatureValid ? undefined : 'invalid_signature',
+  };
+}
+
+export interface ReceiptInclusionProofResult {
+  found: boolean;
+  anchored: boolean;
+  receiptId?: string;
+  digest?: string;
+  leafIndex?: number;
+  leafCount?: number;
+  merkleRoot?: string | null;
+  proof?: MerkleProof | null;
+  verified: boolean;
+  batch?: {
+    id: string;
+    root: string;
+    leafCount: number;
+    txSignature: string | null;
+    cluster: string | null;
+    anchoredAt: Date | null;
+  } | null;
+  reason?: string;
+}
+
+/**
+ * Compute and verify the Merkle inclusion proof linking an actor's stored receipt
+ * to its anchored `AgentReceiptBatch` Solana Memo transaction.
+ */
+export async function getReceiptProofForActor(
+  id: string,
+  actor: ReceiptActor,
+): Promise<ReceiptInclusionProofResult> {
+  const row = await getReceiptForActor(id, actor);
+  if (!row) {
+    return { found: false, anchored: false, verified: false, reason: 'not_found' };
+  }
+  if (!row.merkleRoot) {
+    return {
+      found: true,
+      anchored: false,
+      receiptId: row.id,
+      digest: row.digest,
+      merkleRoot: null,
+      proof: null,
+      verified: false,
+      batch: null,
+      reason: 'unbatched_pending_anchor',
+    };
+  }
+
+  const [batchLeaves, batch] = await Promise.all([
+    prisma.agentReceipt.findMany({
+      where: { merkleRoot: row.merkleRoot },
+      orderBy: { seq: 'asc' },
+      select: { id: true, digest: true },
+    }),
+    prisma.agentReceiptBatch.findUnique({
+      where: { root: row.merkleRoot },
+    }),
+  ]);
+
+  const leafIndex = batchLeaves.findIndex((leaf) => leaf.id === row.id);
+  if (leafIndex < 0) {
+    return {
+      found: true,
+      anchored: Boolean(batch?.txSignature),
+      receiptId: row.id,
+      digest: row.digest,
+      merkleRoot: row.merkleRoot,
+      proof: null,
+      verified: false,
+      reason: 'leaf_not_found_in_batch',
+    };
+  }
+
+  const proof = merkleProof(
+    batchLeaves.map((leaf) => leaf.digest),
+    leafIndex,
+  );
+  const verified = proof.root === row.merkleRoot && verifyMerkleProof(row.digest, proof);
+
+  return {
+    found: true,
+    anchored: Boolean(batch?.txSignature),
+    receiptId: row.id,
+    digest: row.digest,
+    leafIndex,
+    leafCount: batchLeaves.length,
+    merkleRoot: row.merkleRoot,
+    proof,
+    verified,
+    batch: batch
+      ? {
+          id: batch.id,
+          root: batch.root,
+          leafCount: batch.leafCount,
+          txSignature: batch.txSignature,
+          cluster: batch.cluster,
+          anchoredAt: batch.anchoredAt,
+        }
+      : null,
   };
 }

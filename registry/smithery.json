@@ -1,6 +1,6 @@
 {
   "name": "pabandi-mcp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Contact OS CRM, dynamic CRM Builder, Trust OS Passports (PTP), Solana escrow, Sulha disputes, OAuth 2.1, OpenAPI 3.1, and x402/USDC for AI agents.",
   "remotes": [
     {
@@ -35,7 +35,8 @@
     },
     {
       "name": "pabandi_create_booking",
-      "description": "Create a booking and its escrow record. Requires authentication."
+      "description": "Create a booking and its escrow record. Requires authentication.",
+      "payment": "x402"
     },
     {
       "name": "pabandi_get_booking",
@@ -296,6 +297,18 @@
     {
       "name": "pabandi_dispute_submit_evidence",
       "description": "Submit supporting evidence and a message to an open Sulha dispute case."
+    },
+    {
+      "name": "pabandi_crm_setup_workspace",
+      "description": "Idempotently bootstrap or update a Pabandi Business workspace and public Trust Passport directly from chat (no prior web onboarding needed), and optionally install CRM Builder templates (\"builtin:property\", \"builtin:job\", \"builtin:product\")."
+    },
+    {
+      "name": "pabandi_prepare_escrow_link",
+      "description": "Create an unfunded booking escrow deposit link (https://pabandi.com/b/<id>) for 1-tap human approval and payment. Moves $0.00 automatically, so OAuth personal assistants can call it without HMAC signing."
+    },
+    {
+      "name": "pabandi_receipt_proof",
+      "description": "Return and cryptographically verify the Merkle inclusion proof connecting a signed RFC 0001 agent receipt to its anchored Solana Memo batch transaction."
     },
     {
       "name": "search",

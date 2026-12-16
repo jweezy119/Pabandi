@@ -10,15 +10,67 @@ export interface AgentIdentity {
 }
 import { CLIENT_STATUSES, DEAL_STAGES, STAGE_PROBABILITY, TASK_STATUSES, TASK_PRIORITIES } from '../domain/crm';
 import { logAgentAction } from './agentAudit.service';
+import { assertCrmQuota } from './crmQuota.service';
 import crypto from 'crypto';
+
+const VALID_BUSINESS_CATEGORIES = [
+  'SALON', 'BARBERSHOP', 'SPA', 'RESTAURANT', 'CAFE', 'FITNESS', 'FITNESS_CENTER',
+  'HEALTHCARE', 'PROFESSIONAL', 'RETAIL', 'FREELANCE', 'CLEANING', 'CLINIC',
+  'ROOFING', 'HVAC', 'SECURITY', 'CONTRACTOR', 'HOTEL', 'PROPERTY_RENTAL', 'OTHER',
+] as const;
+
+function normalizeBusinessCategory(raw?: string): (typeof VALID_BUSINESS_CATEGORIES)[number] {
+  const clean = String(raw || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if ((VALID_BUSINESS_CATEGORIES as readonly string[]).includes(clean)) {
+    return clean as (typeof VALID_BUSINESS_CATEGORIES)[number];
+  }
+  if (/PROPERTY|REAL_ESTATE|RENTAL|LANDLORD/.test(clean)) return 'PROPERTY_RENTAL';
+  if (/AUTO|REPAIR|PLUMB|ELECTR|BUILD|CONSTRUCT/.test(clean)) return 'CONTRACTOR';
+  if (/FREELANC|DESIGN|DEV|AGENCY|CONSULT/.test(clean)) return 'FREELANCE';
+  if (/CLEAN/.test(clean)) return 'CLEANING';
+  if (/HVAC/.test(clean)) return 'HVAC';
+  if (/ROOF/.test(clean)) return 'ROOFING';
+  if (/SALON|BEAUTY/.test(clean)) return 'SALON';
+  if (/BARBER/.test(clean)) return 'BARBERSHOP';
+  if (/CLINIC|DENTAL|MEDICAL|HEALTH/.test(clean)) return 'HEALTHCARE';
+  if (/RETAIL|SHOP|STORE/.test(clean)) return 'RETAIL';
+  return 'PROFESSIONAL';
+}
+
+function slugifyHandle(input: string): string {
+  return (
+    String(input || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'workspace'
+  );
+}
+
+async function resolveOptionalTenantId(user: AgentIdentity): Promise<string | null> {
+  if (user?.businessId) return String(user.businessId);
+  if (!user?.id || typeof prisma.business?.findFirst !== 'function') return null;
+  const found = await prisma.business.findFirst({
+    where: { ownerId: user.id },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  if (found?.id) {
+    user.businessId = found.id;
+    return String(found.id);
+  }
+  return null;
+}
 
 /**
  * Tenant-safe CRM adapter for agent tools. The business is always resolved
  * from the key owner — never from an agent-supplied businessId.
  */
-function tenantId(user: AgentIdentity): string {
-  const id = user.businessId;
-  if (!id) throw new Error('This agent key is not linked to a business');
+async function tenantId(user: AgentIdentity): Promise<string> {
+  const id = await resolveOptionalTenantId(user);
+  if (!id) {
+    throw new Error('This agent key is not linked to a business. Call pabandi_crm_setup_workspace first.');
+  }
   return String(id);
 }
 
@@ -38,22 +90,253 @@ async function audit(user: AgentIdentity, action: string, resourceType: string, 
 }
 
 export const agentCrmTools = {
-  context(user: AgentIdentity) {
+  async context(user: AgentIdentity) {
+    const businessId = await resolveOptionalTenantId(user);
     return {
       agentId: user?.agentId ?? null,
       keyId: user?.agentKeyId ?? null,
       ownerUserId: user?.id ?? null,
-      businessId: tenantId(user),
+      businessId,
+      needsWorkspaceSetup: !businessId,
       scopes: user?.scopes ?? [],
       spendLimitUsd: user?.spendLimitUsd ?? null,
       spendUsedUsd: user?.spendUsedUsd ?? 0,
     };
   },
 
+  async setupWorkspace(
+    user: AgentIdentity,
+    input: {
+      businessName?: string;
+      category?: string;
+      city?: string;
+      country?: string;
+      address?: string;
+      phone?: string;
+      currency?: string;
+      description?: string;
+      installTemplates?: string[];
+    } = {},
+  ) {
+    if (!user?.id) throw new Error('Authenticated user identity is required');
+    const requestedName = String(input.businessName || '').trim();
+    const category = normalizeBusinessCategory(input.category);
+    const frontend = (process.env.FRONTEND_URL || 'https://pabandi.com').replace(/\/+$/, '');
+
+    let business = await prisma.business.findFirst({
+      where: { ownerId: user.id },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const createdBusiness = !business;
+    if (!business) {
+      if (!requestedName) {
+        throw new Error('businessName is required when creating a new workspace');
+      }
+      const baseSlug = slugifyHandle(requestedName);
+      const slug = `${baseSlug}-${crypto.randomBytes(2).toString('hex')}`;
+      business = await prisma.business.create({
+        data: {
+          ownerId: user.id,
+          name: requestedName,
+          category,
+          address: input.address ? String(input.address).trim() : (input.city ? String(input.city).trim() : 'Remote / Online'),
+          city: input.city ? String(input.city).trim() : '',
+          country: input.country ? String(input.country).trim() : 'United States',
+          currency: input.currency ? String(input.currency).trim().toUpperCase() : 'USD',
+          phone: input.phone ? String(input.phone).trim() : null,
+          description: input.description ? String(input.description).trim().slice(0, 1000) : null,
+          slug,
+          acceptsAgentBookings: true,
+        },
+      });
+    } else if (requestedName || input.category || input.city || input.address || input.phone || input.description) {
+      business = await prisma.business.update({
+        where: { id: business.id },
+        data: {
+          ...(requestedName ? { name: requestedName } : {}),
+          ...(input.category ? { category } : {}),
+          ...(input.city !== undefined ? { city: String(input.city).trim() } : {}),
+          ...(input.address !== undefined ? { address: String(input.address).trim() } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone ? String(input.phone).trim() : null } : {}),
+          ...(input.description !== undefined ? { description: input.description ? String(input.description).trim().slice(0, 1000) : null } : {}),
+        },
+      });
+    }
+
+    user.businessId = business.id;
+
+    if (typeof prisma.user?.updateMany === 'function') {
+      await prisma.user.updateMany({
+        where: { id: user.id, role: 'CUSTOMER' },
+        data: { role: 'BUSINESS_OWNER', activeMode: 'BUSINESS' },
+      });
+    }
+
+    let trustPassport = await prisma.trustPassport.findFirst({
+      where: { userId: user.id },
+    });
+
+    if (!trustPassport) {
+      const baseHandle = slugifyHandle(business.name);
+      const handleClash = await prisma.trustPassport.findFirst({
+        where: { handle: baseHandle },
+        select: { id: true },
+      });
+      const handle = handleClash ? `${baseHandle}-${crypto.randomBytes(2).toString('hex')}` : baseHandle;
+      trustPassport = await prisma.trustPassport.create({
+        data: {
+          userId: user.id,
+          handle,
+          displayName: business.name,
+          category: String(business.category),
+          visibility: 'PUBLIC',
+          bio: business.description ?? null,
+        },
+      });
+    }
+
+    const installedObjects: any[] = [];
+    if (Array.isArray(input.installTemplates) && input.installTemplates.length > 0) {
+      const existingObjects = await this.metaObjects(user);
+      const existingNames = new Set(existingObjects.map((o) => o.name.toLowerCase()));
+      const availableTemplates = await this.listTemplates(user);
+      for (const rawTplId of input.installTemplates.slice(0, 5)) {
+        const tplId = String(rawTplId).trim();
+        const tpl: any = availableTemplates.find((t: any) => t.id === tplId);
+        if (!tpl) continue;
+        const targetName = String(tpl.data?.name || '').toLowerCase();
+        if (targetName && existingNames.has(targetName)) continue;
+        const createdObj = await this.installTemplate(user, tplId);
+        installedObjects.push(createdObj);
+        if (targetName) existingNames.add(targetName);
+      }
+    }
+
+    await audit(user, 'crm.workspace.setup', 'business', business.id);
+    return {
+      created: createdBusiness,
+      business: {
+        id: business.id,
+        name: business.name,
+        category: business.category,
+        city: business.city,
+        currency: business.currency,
+        slug: business.slug,
+      },
+      trustPassport: {
+        id: trustPassport.id,
+        handle: trustPassport.handle,
+        displayName: trustPassport.displayName,
+        visibility: trustPassport.visibility,
+      },
+      installedObjects,
+      dashboardUrl: `${frontend}/contact`,
+      passportUrl: `${frontend}/passport/${trustPassport.handle}`,
+    };
+  },
+
+  async prepareEscrowLink(
+    user: AgentIdentity,
+    input: {
+      merchantBusinessId?: string;
+      serviceType?: string;
+      slotStart?: string;
+      durationMinutes?: number;
+      depositAmountUsd?: number;
+      clientId?: string;
+      clientName?: string;
+      clientEmail?: string;
+      clientPhone?: string;
+      notes?: string;
+    } = {},
+  ) {
+    const serviceType = String(input.serviceType || '').trim();
+    if (!serviceType) throw new Error('serviceType is required');
+    const start = input.slotStart ? new Date(String(input.slotStart)) : null;
+    if (!start || Number.isNaN(start.getTime())) {
+      throw new Error('Valid slotStart (ISO 8601) is required');
+    }
+    const depositAmount = Number(input.depositAmountUsd);
+    if (!Number.isFinite(depositAmount) || depositAmount <= 0 || depositAmount > 25_000) {
+      throw new Error('depositAmountUsd must be between $0.01 and $25,000');
+    }
+
+    const durationMin = Math.min(Math.max(Number(input.durationMinutes ?? 60), 15), 480);
+    const end = new Date(start.getTime() + durationMin * 60_000);
+    const ownTenantId = await resolveOptionalTenantId(user);
+    const requestedMerchantId = input.merchantBusinessId ? String(input.merchantBusinessId).trim() : '';
+    const targetBusinessId = requestedMerchantId || (await tenantId(user));
+
+    const targetBiz = await prisma.business.findUnique({
+      where: { id: targetBusinessId },
+      select: { id: true, name: true, isActive: true, currency: true },
+    });
+    if (!targetBiz || targetBiz.isActive === false) {
+      throw new Error('Target business not found or inactive');
+    }
+
+    let verifiedClientId: string | null = null;
+    let resolvedClientName = input.clientName ? String(input.clientName).trim() : '';
+    if (input.clientId && ownTenantId && ownTenantId === targetBusinessId) {
+      const client = await prisma.crmClient.findFirst({
+        where: { id: String(input.clientId), ...scope(ownTenantId) },
+        select: { id: true, name: true },
+      });
+      if (!client) throw new Error('clientId not found in this tenant');
+      verifiedClientId = client.id;
+      if (!resolvedClientName) resolvedClientName = client.name;
+    }
+
+    const frontend = (process.env.FRONTEND_URL || 'https://pabandi.com').replace(/\/+$/, '');
+    const booking = await prisma.booking.create({
+      data: {
+        businessId: targetBusinessId,
+        clientId: verifiedClientId,
+        serviceType,
+        slotStart: start,
+        slotEnd: end,
+        depositAmount: Math.round(depositAmount * 100) / 100,
+        depositPaid: false,
+        depositStatus: 'pending_approval',
+        status: 'pending_approval',
+        depositReason: input.notes ? String(input.notes).slice(0, 500) : `${serviceType} escrow deposit`,
+        metadata: {
+          preparedByAgent: true,
+          preparedByUserId: user?.id ?? null,
+          customerName: resolvedClientName || null,
+          customerEmail: input.clientEmail ? String(input.clientEmail).trim().toLowerCase() : null,
+          customerPhone: input.clientPhone ? String(input.clientPhone).trim() : null,
+          notes: input.notes ? String(input.notes).slice(0, 2000) : null,
+        },
+      },
+    });
+
+    const approvalUrl = `${frontend}/b/${booking.id}`;
+    const shareLabel = resolvedClientName || 'there';
+    const shareText = `Hi ${shareLabel}, review and approve your $${booking.depositAmount} escrow booking with ${targetBiz.name}: ${approvalUrl}`;
+
+    await audit(user, 'booking.escrow_link.prepare', 'booking', booking.id);
+    return {
+      bookingId: booking.id,
+      businessId: targetBiz.id,
+      businessName: targetBiz.name,
+      serviceType: booking.serviceType,
+      slotStart: booking.slotStart,
+      slotEnd: booking.slotEnd,
+      depositAmountUsd: booking.depositAmount,
+      currency: targetBiz.currency || 'USD',
+      status: booking.status,
+      depositPaid: false,
+      approvalUrl,
+      whatsappShareUrl: `https://wa.me/?text=${encodeURIComponent(shareText)}`,
+    };
+  },
+
   async search(user: AgentIdentity, q: string) {
     const term = String(q || '').trim();
     if (term.length < 2) return [];
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const like = { contains: term, mode: 'insensitive' } as any;
     const [clients, deals, tasks, quotes] = await Promise.all([
       prisma.crmClient.findMany({ where: { AND: [scope(id), { OR: [{ name: like }, { email: like }, { company: like }] }] }, take: 10, select: { id: true, name: true, email: true, company: true } }),
@@ -70,7 +353,7 @@ export const agentCrmTools = {
   },
 
   async getClient(user: AgentIdentity, clientId: string) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const targetId = String(clientId || '').trim();
     if (!targetId) return null;
     const client = await prisma.crmClient.findFirst({ where: { id: targetId, ...scope(id) } });
@@ -88,7 +371,7 @@ export const agentCrmTools = {
   },
 
   async upsertClient(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const name = String(input.name || '').trim();
     if (!name) throw new Error('name is required');
     const email = input.email ? String(input.email).trim().toLowerCase() : '';
@@ -100,6 +383,9 @@ export const agentCrmTools = {
     const existing = await prisma.crmClient.findFirst({
       where: { AND: [scope(id), { OR: [email ? { email } : { email: '__never__' }, phone ? { phone } : { phone: '__never__' }] }] },
     });
+    if (!existing) {
+      await assertCrmQuota(id, 'clients');
+    }
     const client = existing
       ? await prisma.crmClient.update({ where: { id: existing.id }, data: { name, email: email || existing.email, phone: phone || existing.phone, status } })
       : await prisma.crmClient.create({ data: { name, email, phone, status, businessId: id, serviceBusinessId: id } });
@@ -108,7 +394,7 @@ export const agentCrmTools = {
   },
 
   async upsertDeal(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const title = String(input.title || '').trim();
     const value = Number(input.value ?? 0);
     const stage = input.stage ? String(input.stage) : 'LEAD';
@@ -136,7 +422,7 @@ export const agentCrmTools = {
   },
 
   async addTask(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const title = String(input.title || '').trim();
     if (!title) throw new Error('title is required');
     const status = input.status ? String(input.status) : 'TODO';
@@ -168,7 +454,7 @@ export const agentCrmTools = {
   },
 
   async logActivity(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const description = String(input.description || '').trim().slice(0, 2000);
     const type = ['NOTE', 'CALL', 'EMAIL', 'MEETING'].includes(String(input.type)) ? String(input.type) : 'NOTE';
     if (!description) throw new Error('description is required');
@@ -189,7 +475,7 @@ export const agentCrmTools = {
   },
 
   async createQuote(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const total = Number(input.totalAmount);
     const title = String(input.title || '').trim();
     if (!title || !Number.isFinite(total) || total <= 0) throw new Error('title and a positive totalAmount are required');
@@ -199,7 +485,7 @@ export const agentCrmTools = {
       if (!client) throw new Error('clientId not found in this tenant');
     }
     const quoteRef = `q_${crypto.randomBytes(8).toString('hex')}`;
-    const frontend = process.env.FRONTEND_URL || 'https://pabandi.com';
+    const frontend = (process.env.FRONTEND_URL || 'https://pabandi.com').replace(/\/+$/, '');
     const quote = await prisma.crmQuote.create({
       data: {
         quoteRef, title,
@@ -219,7 +505,7 @@ export const agentCrmTools = {
   },
 
   async report(user: AgentIdentity, kind: string, start?: string, end?: string) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const from = start ? new Date(start) : new Date(Date.now() - 30 * 86400_000);
     const to = end ? new Date(end) : new Date();
     if (from > to) throw new Error('startDate must be before endDate');
@@ -260,7 +546,7 @@ export const agentCrmTools = {
   /** Client intelligence is derived from canonical trust signals, not from
    *  anything the agent supplies. Tenant is resolved from the key owner. */
   async clientIntelligence(user: AgentIdentity, clientId: string) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const client = await prisma.crmClient.findFirst({
       where: { id: String(clientId), ...scope(id) }, select: { id: true },
     });
@@ -270,7 +556,7 @@ export const agentCrmTools = {
   },
 
   async recommendTerms(user: AgentIdentity, clientId: string) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const client = await prisma.crmClient.findFirst({
       where: { id: String(clientId), ...scope(id) }, select: { id: true },
     });
@@ -280,7 +566,7 @@ export const agentCrmTools = {
   },
 
   async getQuote(user: AgentIdentity, quoteRef: string) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     return prisma.crmQuote.findFirst({
       where: { quoteRef: String(quoteRef), ...scope(id) },
       select: {
@@ -294,7 +580,7 @@ export const agentCrmTools = {
   /** Records acceptance intent only — never moves money. Audited and
    *  tenant-checked, unlike the unauthenticated public quote route. */
   async acceptQuote(user: AgentIdentity, quoteRef: string) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const quote = await prisma.crmQuote.findFirst({
       where: { quoteRef: String(quoteRef), ...scope(id) },
       select: { id: true, status: true },
@@ -313,7 +599,7 @@ export const agentCrmTools = {
   },
 
   async metaObjects(user: AgentIdentity) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const objects = await prisma.crmObjectDefinition.findMany({
       where: scope(id),
       include: { fields: { orderBy: { position: 'asc' } } },
@@ -332,7 +618,7 @@ export const agentCrmTools = {
   },
 
   async metaRecords(user: AgentIdentity, name: string, limit = 25) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const object = await prisma.crmObjectDefinition.findFirst({
       where: {
         AND: [scope(id), { OR: [{ name: String(name) }, { pluralName: String(name) }, { id: String(name) }] }],
@@ -348,7 +634,7 @@ export const agentCrmTools = {
   },
 
   async walletScreeningHistory(user: AgentIdentity, clientId: string, limit = 10) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const client = await prisma.crmClient.findFirst({
       where: { id: String(clientId), ...scope(id) }, select: { id: true },
     });
@@ -385,7 +671,7 @@ export const agentCrmTools = {
   },
 
   async dashboard(user: AgentIdentity) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const now = new Date();
     const [business, clients, deals, openTasks, invoices, jobs, customObjects, recentActivities] = await Promise.all([
       prisma.business.findUnique({ where: { id }, select: { id: true, name: true, category: true, city: true } }),
@@ -460,7 +746,7 @@ export const agentCrmTools = {
   },
 
   async listClients(user: AgentIdentity, params: { status?: string; search?: string; limit?: number } = {}) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const take = Math.min(Math.max(Number(params.limit) || 25, 1), 100);
     const andFilters: any[] = [scope(id)];
     if (params.status) {
@@ -482,7 +768,7 @@ export const agentCrmTools = {
   },
 
   async listDeals(user: AgentIdentity, params: { stage?: string; clientId?: string; limit?: number } = {}) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const take = Math.min(Math.max(Number(params.limit) || 25, 1), 100);
     const andFilters: any[] = [scope(id)];
     if (params.stage) {
@@ -501,7 +787,7 @@ export const agentCrmTools = {
   },
 
   async updateDeal(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const dealId = String(input.dealId || '').trim();
     if (!dealId) throw new Error('dealId is required');
     const existing = await prisma.crmDeal.findFirst({ where: { id: dealId, ...scope(id) } });
@@ -540,7 +826,7 @@ export const agentCrmTools = {
   },
 
   async listTasks(user: AgentIdentity, params: { status?: string; priority?: string; clientId?: string; dealId?: string; overdueOnly?: boolean; limit?: number } = {}) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const take = Math.min(Math.max(Number(params.limit) || 25, 1), 100);
     const andFilters: any[] = [scope(id)];
     if (params.status) {
@@ -570,7 +856,7 @@ export const agentCrmTools = {
   },
 
   async updateTask(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const taskId = String(input.taskId || '').trim();
     if (!taskId) throw new Error('taskId is required');
     const existing = await prisma.crmTask.findFirst({ where: { id: taskId, ...scope(id) } });
@@ -603,7 +889,7 @@ export const agentCrmTools = {
   },
 
   async listInvoices(user: AgentIdentity, params: { status?: string; clientId?: string; limit?: number } = {}) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const take = Math.min(Math.max(Number(params.limit) || 25, 1), 100);
     const where: any = { businessId: id };
     if (params.status) where.status = String(params.status);
@@ -617,7 +903,8 @@ export const agentCrmTools = {
   },
 
   async createInvoice(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
+    await assertCrmQuota(id, 'invoices');
     const clientId = String(input.clientId || '').trim();
     if (!clientId) throw new Error('clientId is required');
     const client = await prisma.crmClient.findFirst({ where: { id: clientId, ...scope(id) }, select: { id: true } });
@@ -643,12 +930,14 @@ export const agentCrmTools = {
       throw new Error('Agent invoice subtotal must be between $0.01 and $25,000');
     }
 
+    const invoiceId = `c${Date.now().toString(36)}${crypto.randomBytes(8).toString('hex')}`;
     const number = `INV-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const dateDue = input.dueDate ? new Date(String(input.dueDate)) : new Date(Date.now() + 14 * 86400_000);
-    const frontend = process.env.FRONTEND_URL || 'https://pabandi.com';
+    const frontend = (process.env.FRONTEND_URL || 'https://pabandi.com').replace(/\/+$/, '');
 
     const invoice = await prisma.invoice.create({
       data: {
+        id: invoiceId,
         number,
         businessId: id,
         clientId,
@@ -659,7 +948,7 @@ export const agentCrmTools = {
         currency: input.currency ? String(input.currency) : 'USD',
         notes: input.notes ? String(input.notes).slice(0, 2000) : null,
         sentAt: new Date(),
-        paymentLink: `${frontend}/p/invoice/${number}`,
+        paymentLink: `${frontend}/pay/${invoiceId}`,
       },
     });
     await audit(user, 'crm.invoice.create', 'invoice', invoice.id);
@@ -667,7 +956,7 @@ export const agentCrmTools = {
   },
 
   async listJobs(user: AgentIdentity, params: { status?: string; clientId?: string; limit?: number } = {}) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const take = Math.min(Math.max(Number(params.limit) || 25, 1), 100);
     const where: any = { businessId: id };
     if (params.status) where.status = String(params.status);
@@ -681,7 +970,7 @@ export const agentCrmTools = {
   },
 
   async createJob(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const serviceType = String(input.serviceType || '').trim();
     if (!serviceType) throw new Error('serviceType is required');
     const start = input.scheduledDate ? new Date(String(input.scheduledDate)) : null;
@@ -712,7 +1001,7 @@ export const agentCrmTools = {
   },
 
   async updateJobStatus(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const jobId = String(input.jobId || '').trim();
     const status = String(input.status || '').trim().toUpperCase();
     const ALLOWED_JOB_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
@@ -731,7 +1020,7 @@ export const agentCrmTools = {
   },
 
   async listTemplates(user: AgentIdentity) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const BUILTIN_TEMPLATES = [
       {
         id: 'builtin:property',
@@ -790,7 +1079,8 @@ export const agentCrmTools = {
   },
 
   async createMetaObject(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
+    await assertCrmQuota(id, 'custom_objects');
     const FIELD_TYPES = ['text', 'longText', 'number', 'currency', 'date', 'boolean', 'select', 'multiSelect', 'email', 'phone', 'link'];
     const name = String(input.name || '').trim();
     if (!name) throw new Error('name is required');
@@ -843,7 +1133,7 @@ export const agentCrmTools = {
   },
 
   async upsertMetaRecord(user: AgentIdentity, input: any) {
-    const id = tenantId(user);
+    const id = await tenantId(user);
     const objectName = String(input.objectName || input.name || '').trim();
     if (!objectName) throw new Error('objectName is required');
     const object = await prisma.crmObjectDefinition.findFirst({

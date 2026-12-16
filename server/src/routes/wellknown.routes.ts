@@ -1,21 +1,46 @@
 import { Router, Request, Response } from 'express';
 import express from 'express';
 import { vcJwks } from '../trust/vcKeys';
+import { receiptPublicJwk, receiptPublicKeyPem } from '../services/agentReceipts.service';
+import { receiptSigningConfigured } from '../services/agentReceiptStore.service';
 import { searchAgentDocs, SEARCH_DISCOVERY } from '../services/agentSearch.service';
 import { AGENT_API_BASE, AGENT_MCP_ORIGIN, AGENT_MCP_URL, SITE_URL } from '../mcp/agentEndpoint';
 
 const router = Router();
 
 router.get('/pabandi-keys.json', (_req: Request, res: Response) => {
+  const keys: unknown[] = [];
   try {
-    res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.json(vcJwks());
+    keys.push(...vcJwks().keys);
   } catch {
-    res.status(503).json({
+    // VC_SIGNING_PRIVATE_KEY may not be set in minimal environments
+  }
+  if (receiptSigningConfigured()) {
+    try {
+      keys.push(receiptPublicJwk());
+    } catch {
+      // Skip malformed receipt key
+    }
+  }
+  if (keys.length === 0) {
+    return res.status(503).json({
       error: 'VC_SIGNING_PRIVATE_KEY is not configured',
     });
   }
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.json({ keys });
+});
+
+router.get('/agent-receipt-key.pem', (_req: Request, res: Response) => {
+  if (!receiptSigningConfigured()) {
+    return res.status(503).json({
+      error: 'AGENT_RECEIPT_PRIVATE_KEY is not configured',
+    });
+  }
+  res.setHeader('Content-Type', 'application/x-pem-file; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.send(receiptPublicKeyPem());
 });
 
 /**
@@ -73,7 +98,7 @@ export function buildA2AAgentCard() {
     description:
       'Live CRM (Contact OS), dynamic CRM Builder, portable Trust Passports (PTP), Webacy Solana wallet screening, non-custodial escrow, and Sulha dispute resolution for personal AI assistants and autonomous agents.',
     url: AGENT_API_BASE,
-    version: '1.1.0',
+    version: '1.2.0',
     documentationUrl: `${SITE_URL}/llms.txt`,
     provider: {
       organization: 'Pabandi',
@@ -98,6 +123,9 @@ export function buildA2AAgentCard() {
       openapiActions: `${AGENT_API_BASE}/openapi-actions.json`,
       openapiFull: `${AGENT_API_BASE}/api/v1/openapi.json`,
       restToolInvoke: `${AGENT_API_BASE}/api/v1/agents/invoke/{toolName}`,
+      x402Catalog: `${AGENT_API_BASE}/api/v1/agents/x402`,
+      jwks: `${AGENT_API_BASE}/.well-known/pabandi-keys.json`,
+      receiptPublicKeyPem: `${AGENT_API_BASE}/.well-known/agent-receipt-key.pem`,
       searchForAgents: `${AGENT_API_BASE}/.well-known/search?q={query}`,
     },
     skills: [

@@ -148,6 +148,9 @@ curl --get https://pabandi.fly.dev/.well-known/search --data-urlencode "q=how do
 | `pabandi_dispute_get` | Read a Sulha dispute case including state, evidence URLs, resolution split, and messages. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_dispute_open` | Open a new Sulha dispute for a booking, escrow, or service context. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_dispute_submit_evidence` | Submit supporting evidence and a message to an open Sulha dispute case. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_crm_setup_workspace` | Idempotently bootstrap or update a Pabandi Business workspace and public Trust Passport directly from chat (no prior web onboarding needed), and optionally install CRM Builder templates ("builtin:property", "builtin:job", "builtin:product"). | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_prepare_escrow_link` | Create an unfunded booking escrow deposit link (https://pabandi.com/b/<id>) for 1-tap human approval and payment. Moves $0.00 automatically, so OAuth personal assistants can call it without HMAC signing. | agent key / user | `POST /mcp` (tools/call) |
+| `pabandi_receipt_proof` | Return and cryptographically verify the Merkle inclusion proof connecting a signed RFC 0001 agent receipt to its anchored Solana Memo batch transaction. | agent key / user | `POST /mcp` (tools/call) |
 | `search` | Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }. | auth | `POST /mcp` (tools/call) |
 | `fetch` | Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }. | auth | `POST /mcp` (tools/call) |
 <!-- END GENERATED TOOLS -->

@@ -7,6 +7,9 @@ import { eventBus } from './services/event-bus.service';
 import { scanOverdueInvoices } from './services/invoice.service';
 import cron from 'node-cron';
 import { syncAllChannels } from './services/channelSync.service';
+import { startInProcessWorker, type InProcessWorkerHandle } from './queues/inProcessWorker';
+
+let inProcessWorkerHandle: InProcessWorkerHandle | null = null;
 
 const PORT = process.env.PORT || (process.env.NODE_ENV === 'production' ? 8080 : 5000);
 const parsedPort = typeof PORT === 'string' ? parseInt(PORT, 10) : PORT;
@@ -81,7 +84,15 @@ httpServer.listen(parsedPort, '0.0.0.0', async () => {
     }, 10 * 60 * 1000).unref();
   });
 
-  // Background Crons
+  // Background Crons & In-Process Queue Consumer
+  if (process.env.IN_PROCESS_WORKER === 'true') {
+    try {
+      inProcessWorkerHandle = startInProcessWorker();
+    } catch (err: any) {
+      logger.warn(`[InProcessWorker] Failed to start: ${err?.message ?? err}`);
+    }
+  }
+
   try {
     // Inbound email/calendar sync. Opt-in because it needs provider credentials.
     if (process.env.ENABLE_CHANNEL_SYNC === 'true') {
@@ -117,6 +128,9 @@ httpServer.listen(parsedPort, '0.0.0.0', async () => {
 // Graceful shutdown
 const handleShutdown = async () => {
   logger.info('Closing HTTP server gracefully...');
+  if (inProcessWorkerHandle) {
+    await inProcessWorkerHandle.stop();
+  }
   httpServer.close(() => {
     logger.info('HTTP server closed');
     process.exit(0);

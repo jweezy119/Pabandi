@@ -69,7 +69,10 @@ const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
   pabandi_receipt_get: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_receipt_verify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_receipt_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-  // Contact OS CRM + CRM Builder
+  pabandi_receipt_proof: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  // Contact OS CRM + CRM Builder + 1-Tap Escrow Approval Links
+  pabandi_crm_setup_workspace: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  pabandi_prepare_escrow_link: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   pabandi_crm_dashboard: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_crm_list_clients: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_crm_list_deals: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -938,6 +941,71 @@ const RAW_TOOLS: McpTool[] = [
     },
   },
   {
+    name: 'pabandi_crm_setup_workspace',
+    description:
+      'Idempotently bootstrap or update a Pabandi Business workspace and public Trust Passport directly from chat (no prior web onboarding needed), and optionally install CRM Builder templates ("builtin:property", "builtin:job", "builtin:product").',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        businessName: { type: 'string', description: 'Business or workspace display name (required on first setup)' },
+        category: {
+          type: 'string',
+          description: 'Business category (e.g. PROFESSIONAL, FREELANCE, CONTRACTOR, PROPERTY_RENTAL, HVAC, CLEANING, AUTO, SALON, RETAIL)',
+        },
+        city: { type: 'string' },
+        country: { type: 'string' },
+        address: { type: 'string' },
+        phone: { type: 'string' },
+        currency: { type: 'string' },
+        description: { type: 'string' },
+        installTemplates: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional blueprint template IDs to install (e.g. ["builtin:property", "builtin:job", "builtin:product"])',
+        },
+      },
+    },
+  },
+  {
+    name: 'pabandi_prepare_escrow_link',
+    description:
+      'Create an unfunded booking escrow deposit link (https://pabandi.com/b/<id>) for 1-tap human approval and payment. Moves $0.00 automatically, so OAuth personal assistants can call it without HMAC signing.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        merchantBusinessId: {
+          type: 'string',
+          description: 'Optional target merchant businessId (defaults to the caller’s own business workspace)',
+        },
+        serviceType: { type: 'string', description: 'Service or milestone title' },
+        slotStart: { type: 'string', format: 'date-time', description: 'ISO 8601 appointment or milestone start timestamp' },
+        durationMinutes: { type: 'number', minimum: 15, maximum: 480 },
+        depositAmountUsd: { type: 'number', minimum: 0.01, maximum: 25000, description: 'Escrow deposit amount in USD ($0.01–$25,000)' },
+        clientId: { type: 'string' },
+        clientName: { type: 'string' },
+        clientEmail: { type: 'string' },
+        clientPhone: { type: 'string' },
+        notes: { type: 'string' },
+      },
+      required: ['serviceType', 'slotStart', 'depositAmountUsd'],
+    },
+  },
+  {
+    name: 'pabandi_receipt_proof',
+    description:
+      'Return and cryptographically verify the Merkle inclusion proof connecting a signed RFC 0001 agent receipt to its anchored Solana Memo batch transaction.',
+    requiresAuth: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Receipt ID (e.g. rcpt_...)' },
+      },
+      required: ['id'],
+    },
+  },
+  {
     name: 'search',
     description: 'Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }.',
     requiresAuth: false,
@@ -978,17 +1046,18 @@ export function initializeResult(clientProtocolVersion?: string) {
     },
     serverInfo: {
       name: 'pabandi',
-      version: '1.1.0',
+      version: '1.2.0',
       title: 'Pabandi Contact OS & Trust OS',
     },
     instructions:
       'Pabandi is a Trust OS, Contact OS (CRM), and settlement platform for businesses and personal AI assistants (including Meta Muse). ' +
-      'Start by reading pabandi://crm/workspace (or calling pabandi_crm_dashboard and pabandi_agent_context) to inspect the user’s live CRM and Trust Passport. ' +
+      'Start by calling pabandi_agent_context; if needsWorkspaceSetup is true, call pabandi_crm_setup_workspace to create the user’s Business and Trust Passport directly in chat. ' +
+      'Read pabandi://crm/workspace (or call pabandi_crm_dashboard) to inspect the user’s live CRM and Trust Passport. ' +
       'You can build and tailor a full CRM experience inside Contact OS using pabandi_crm_list_templates, pabandi_crm_install_template, pabandi_meta_create_object, and pabandi_meta_upsert_record, ' +
       'and operate clients, deals, tasks, jobs, trust-gated quotes, invoices, Trust Passports, Webacy wallet screening, and Sulha disputes. ' +
       'Use prompts/list for ready-made workflows (crm_workspace_builder, crm_daily_briefing, crm_client_360, crm_trust_gated_quote, trust_counterparty_vetting). ' +
       'Authenticate via OAuth 2.1 (auto-discovered at /.well-known/oauth-protected-resource) or an agent API key (Authorization: Bearer <pab_live_...> or x-api-key). ' +
-      'Raw money-moving tools require HMAC signing; for personal assistants, create shareable quotes or invoices with public approval/payment links.',
+      'Raw money-moving tools require HMAC signing; for personal assistants, use pabandi_prepare_escrow_link, pabandi_crm_create_quote, or pabandi_crm_create_invoice for 1-tap human approval/payment links.',
   };
 }
 
@@ -1000,6 +1069,8 @@ const KEY_REQUIRED_TOOLS = new Set([
   'pabandi_refund_booking',
   'pabandi_request_payout',
   'pabandi_book_auto_repair',
+  'pabandi_crm_setup_workspace',
+  'pabandi_prepare_escrow_link',
   'pabandi_crm_upsert_client',
   'pabandi_crm_upsert_deal',
   'pabandi_crm_update_deal',
@@ -1073,6 +1144,9 @@ const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   pabandi_dispute_get: { max: 60, windowMs: 60_000 },
   pabandi_dispute_open: { max: 5, windowMs: 60_000 },
   pabandi_dispute_submit_evidence: { max: 10, windowMs: 60_000 },
+  pabandi_crm_setup_workspace: { max: 5, windowMs: 60_000 },
+  pabandi_prepare_escrow_link: { max: 10, windowMs: 60_000 },
+  pabandi_receipt_proof: { max: 60, windowMs: 60_000 },
 };
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 

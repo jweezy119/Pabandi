@@ -18,11 +18,11 @@ primary_region = "iad"
 
 [processes]
   app = "node dist/src/server.js"
-  worker = "node dist/src/queues/worker.js"
 
 [env]
   NODE_ENV = "production"
   PORT = "8080"
+  IN_PROCESS_WORKER = "true"
   API_URL = "https://pabandi.fly.dev"
   PUBLIC_API_URL = "https://pabandi.fly.dev"
   PUBLIC_MCP_URL = "https://pabandi.fly.dev/mcp"
