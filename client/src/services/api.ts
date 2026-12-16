@@ -1560,24 +1560,24 @@ export const documentAIService = {
 
 // User Profile / Trust Passport service
 export const userProfileService = {
-  getProfile: () => apiClient.get('/user/profile'),
-  updateProfile: (data: Record<string, unknown>) => apiClient.patch('/user/profile', data),
-  getPublicProfile: (username: string) => apiClient.get(`/u/${username}`),
+  getProfile: () => apiClient.get('/profile/me'),
+  updateProfile: (data: Record<string, unknown>) => apiClient.patch('/profile/me', data),
+  getPublicProfile: (username: string) => apiClient.get(`/profile/${encodeURIComponent(username)}`),
   getPublicAttestations: (username: string, page = 1, limit = 20) =>
-    apiClient.get(`/u/${username}/attestations`, { params: { page, limit } }),
+    apiClient.get(`/trust/resolve/${encodeURIComponent(username)}`, { params: { page, limit } }),
   getPublicActivity: (username: string, page = 1, limit = 20) =>
-    apiClient.get(`/u/${username}/activity`, { params: { page, limit } }),
+    apiClient.get(`/trust/resolve/${encodeURIComponent(username)}`, { params: { page, limit } }),
   createSocialLink: (data: { platform: string; url: string; displayName?: string }) =>
-    apiClient.post('/user/social-links', data),
-  updateSocialLink: (id: string, data: Record<string, unknown>) => apiClient.patch(`/user/social-links/${id}`, data),
-  verifySocialLink: (id: string) => apiClient.post(`/user/social-links/${id}/verify`),
-  deleteSocialLink: (id: string) => apiClient.delete(`/user/social-links/${id}`),
-  reorderSocialLinks: (ids: string[]) => apiClient.patch('/user/social-links/reorder', { ids }),
+    apiClient.patch('/profile/me', { socialLinks: { [data.platform.toLowerCase()]: data.url } }),
+  updateSocialLink: (_id: string, data: Record<string, unknown>) => apiClient.patch('/profile/me', data),
+  verifySocialLink: (id: string) => apiClient.get(`/profile/me`, { params: { verifyLink: id } }),
+  deleteSocialLink: (id: string) => apiClient.patch('/profile/me', { socialLinks: { [id]: '' } }),
+  reorderSocialLinks: (ids: string[]) => apiClient.patch('/profile/me', { socialLinkOrder: ids }),
   createPortfolioItem: (data: { title: string; description?: string; mediaUrl?: string; linkUrl?: string }) =>
-    apiClient.post('/user/portfolio', data),
-  updatePortfolioItem: (id: string, data: Record<string, unknown>) => apiClient.patch(`/user/portfolio/${id}`, data),
-  deletePortfolioItem: (id: string) => apiClient.delete(`/user/portfolio/${id}`),
-  reorderPortfolioItems: (ids: string[]) => apiClient.patch('/user/portfolio/reorder', { ids }),
+    apiClient.patch('/profile/me', { portfolioItems: [data] }),
+  updatePortfolioItem: (_id: string, data: Record<string, unknown>) => apiClient.patch('/profile/me', data),
+  deletePortfolioItem: (_id: string) => apiClient.patch('/profile/me', { portfolioItems: [] }),
+  reorderPortfolioItems: (ids: string[]) => apiClient.patch('/profile/me', { portfolioOrder: ids }),
 };
 
 /**

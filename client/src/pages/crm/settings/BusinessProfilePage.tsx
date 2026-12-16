@@ -36,6 +36,7 @@ export function BusinessProfilePage() {
 
   useEffect(() => {
     if (businessId) loadProfile();
+    else setLoading(false);
   }, [businessId]);
 
   const loadProfile = async () => {
@@ -50,11 +51,16 @@ export function BusinessProfilePage() {
   const saveProfile = async () => {
     setSaving(true);
     try {
-      await fetch(`${API_BASE}/api/v1/settings/profile`, {
+      const res = await fetch(`${API_BASE}/api/v1/settings/profile`, {
         method: 'PUT',
         headers: getHeaders(),
         body: JSON.stringify({ businessId, data: profile })
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        toast.error(body?.error || body?.message || 'Error saving profile');
+        return;
+      }
       toast.success('Profile saved');
     } catch (err) {
       toast.error('Error saving profile');

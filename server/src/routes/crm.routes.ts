@@ -494,6 +494,23 @@ router.post('/import/clients', async (req: AuthRequest, res: Response, next: Nex
     const errors: string[] = [];
     const parsed: Array<{ data: any }> = [];
 
+    // Preload business clients once to avoid N+1 DB lookups inside the CSV row loop.
+    const existingClients = await prisma.crmClient.findMany({
+      where: { OR: [{ businessId }, { serviceBusinessId: businessId }] },
+      select: { id: true, email: true, name: true },
+    });
+    const clientByEmail = new Map<string, string>();
+    const clientByName = new Map<string, string[]>();
+    for (const c of existingClients) {
+      if (c.email) clientByEmail.set(c.email.trim().toLowerCase(), c.id);
+      if (c.name) {
+        const key = c.name.trim().toLowerCase();
+        const arr = clientByName.get(key) ?? [];
+        arr.push(c.id);
+        clientByName.set(key, arr);
+      }
+    }
+
     for (let r = 1; r < rows.length; r += 1) {
       const row = rows[r];
       const rowNumber = r + 1;
@@ -887,7 +904,15 @@ router.get('/invoices', async (req: AuthRequest, res: Response, next: NextFuncti
     if (status) where.status = status;
     const clientId = req.query.clientId ? String(req.query.clientId) : undefined;
     if (clientId) where.clientId = clientId;
-    const invoices = await prisma.invoice.findMany({ where, orderBy: { createdAt: 'desc' } });
+    const search = String(req.query.search ?? '').trim();
+    if (search) {
+      where.OR = [
+        { invoiceNumber: { contains: search, mode: 'insensitive' } },
+        { notes: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+    const take = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
+    const invoices = await prisma.invoice.findMany({ where, orderBy: { createdAt: 'desc' }, take });
     ok(res, invoices);
   } catch (e) {
     next(e);
@@ -1105,6 +1130,8 @@ router.get('/deals', async (req: AuthRequest, res: Response, next: NextFunction)
     const where: any = { OR: [{ businessId }, { serviceBusinessId: businessId }] };
     const stage = req.query.stage ? String(req.query.stage) : undefined;
     if (stage) where.stage = stage;
+    const clientId = req.query.clientId ? String(req.query.clientId) : undefined;
+    if (clientId) where.clientId = clientId;
     const search = String(req.query.search ?? '').trim();
     if (search) {
       where.AND = [
@@ -1116,9 +1143,11 @@ router.get('/deals', async (req: AuthRequest, res: Response, next: NextFunction)
         },
       ];
     }
+    const take = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
     const deals = await prisma.crmDeal.findMany({
       where,
       orderBy: [{ stage: 'asc' }, { createdAt: 'desc' }],
+      take,
     });
     ok(res, deals.map((deal) => redactFields(crm.role, crm.isOwner, 'deal', deal as any)));
   } catch (e) {
@@ -1217,7 +1246,10 @@ router.get('/deals/:id', async (req: AuthRequest, res: Response, next: NextFunct
       where: { id: req.params.id, OR: [{ businessId }, { serviceBusinessId: businessId }] },
     });
     if (!deal) throw new CustomError('Deal not found', 404);
-    ok(res, redactFields(crm.role, crm.isOwner, 'deal', deal as any));
+    const client = deal.clientId
+      ? await prisma.crmClient.findUnique({ where: { id: deal.clientId } })
+      : null;
+    ok(res, redactFields(crm.role, crm.isOwner, 'deal', { ...deal, client } as any));
   } catch (e) {
     next(e);
   }
@@ -1378,6 +1410,23 @@ router.post('/import/deals', async (req: AuthRequest, res: Response, next: NextF
     const errors: string[] = [];
     const parsed: Array<{ data: any }> = [];
 
+    // Preload business clients once to avoid N+1 DB lookups inside the CSV row loop.
+    const existingClients = await prisma.crmClient.findMany({
+      where: { OR: [{ businessId }, { serviceBusinessId: businessId }] },
+      select: { id: true, email: true, name: true },
+    });
+    const clientByEmail = new Map<string, string>();
+    const clientByName = new Map<string, string[]>();
+    for (const c of existingClients) {
+      if (c.email) clientByEmail.set(c.email.trim().toLowerCase(), c.id);
+      if (c.name) {
+        const key = c.name.trim().toLowerCase();
+        const arr = clientByName.get(key) ?? [];
+        arr.push(c.id);
+        clientByName.set(key, arr);
+      }
+    }
+
     for (let r = 1; r < rows.length; r += 1) {
       const row = rows[r];
       // Row 1 is the header, so the user's row number is one higher.
@@ -1421,12 +1470,22 @@ router.post('/import/deals', async (req: AuthRequest, res: Response, next: NextF
       const clientRaw = csvCell(row, header, 'client');
       let clientId: string | null = null;
       if (clientRaw) {
-        const resolved = await resolveImportClient(businessId, clientRaw);
-        if (resolved.error) {
-          errors.push(`Row ${rowNumber}: ${resolved.error}`);
-          continue;
+        const key = clientRaw.trim().toLowerCase();
+        const emailMatch = clientByEmail.get(key);
+        if (emailMatch) {
+          clientId = emailMatch;
+        } else {
+          const nameMatches = clientByName.get(key) ?? [];
+          if (nameMatches.length === 1) {
+            clientId = nameMatches[0];
+          } else if (nameMatches.length > 1) {
+            errors.push(`Row ${rowNumber}: multiple clients match "${clientRaw}" — use email to disambiguate`);
+            continue;
+          } else {
+            errors.push(`Row ${rowNumber}: client "${clientRaw}" not found`);
+            continue;
+          }
         }
-        clientId = resolved.id;
       }
 
       parsed.push({
@@ -1599,7 +1658,8 @@ router.get('/activities', async (req: AuthRequest, res: Response, next: NextFunc
     if (type && type !== 'ALL') where.type = type;
     const clientId = req.query.clientId ? String(req.query.clientId) : undefined;
     if (clientId) where.clientId = clientId;
-    const activities = await prisma.crmActivity.findMany({ where, orderBy: { createdAt: 'desc' } });
+    const take = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
+    const activities = await prisma.crmActivity.findMany({ where, orderBy: { createdAt: 'desc' }, take });
     ok(res, activities);
   } catch (e) {
     next(e);
@@ -1610,11 +1670,19 @@ router.post('/activities', async (req: AuthRequest, res: Response, next: NextFun
   try {
     const crm = requireCrmContext(req);
     const businessId = crm.businessId!;
-    const { type, description, clientId, dealId } = req.body ?? {};
+    const { type, title, description, clientId, dealId } = req.body ?? {};
+    const combinedDesc =
+      title && description
+        ? `${String(title).trim()} — ${String(description).trim()}`
+        : title
+          ? String(title).trim()
+          : description
+            ? String(description)
+            : null;
     const activity = await prisma.crmActivity.create({
       data: {
         type: type ? String(type) : 'NOTE',
-        description: description ? String(description) : null,
+        description: combinedDesc,
         clientId: clientId ? String(clientId) : null,
         dealId: dealId ? String(dealId) : null,
         serviceBusinessId: businessId,

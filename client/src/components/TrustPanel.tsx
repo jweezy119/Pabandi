@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Shield, ShieldAlert, ShieldCheck, Activity, AlertCircle } from 'lucide-react';
-import { getAuthToken } from '../utils/authToken';
+import apiClient from '../services/api';
 
 interface TrustPanelProps {
   passportId?: string;
@@ -15,21 +15,22 @@ export function TrustPanel({ passportId }: TrustPanelProps) {
       setLoading(false);
       return;
     }
+    let active = true;
     const fetchPassport = async () => {
       try {
-        const token = getAuthToken();
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/trust/passports/${passportId}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        const json = await res.json();
-        if (json.success) setPassport(json.data);
+        const res = await apiClient.get(`/trust/resolve/${encodeURIComponent(passportId)}`);
+        const json = res.data;
+        if (active && (json?.success || json?.data)) {
+          setPassport(json.data ?? json);
+        }
       } catch (err) {
         console.error(err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchPassport();
+    return () => { active = false; };
   }, [passportId]);
 
   if (loading) {

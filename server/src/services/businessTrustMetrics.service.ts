@@ -51,13 +51,12 @@ export async function getBusinessTrustMetrics(userId: string): Promise<BusinessT
   // Count disputes against this user / business
   let calculatedDisputeRate = 0.5; // Default 0.5%
   try {
-    const disputeCount = await prisma.dispute.count({
-      where: { userId },
-    });
-
-    const txCount = business?.id
-      ? await prisma.invoice.count({ where: { businessId: business.id } })
-      : 0;
+    const [disputeCount, txCount] = await Promise.all([
+      prisma.dispute.count({ where: { userId } }),
+      business?.id
+        ? prisma.invoice.count({ where: { businessId: business.id } })
+        : Promise.resolve(0),
+    ]);
 
     if (txCount > 0) {
       calculatedDisputeRate = Math.min(100, Math.round((disputeCount / txCount) * 1000) / 10);

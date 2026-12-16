@@ -291,7 +291,7 @@ export default function InvoicesPage() {
             ) : (
               <div className="space-y-3">
                 {quotes.map((q: any) => {
-                  const shareUrl = `https://pabandi.com/p/estimate/${q.quoteRef || q.referenceId || q.id}`;
+                  const shareUrl = `${window.location.origin}/p/quote/${q.quoteRef || q.referenceId || q.id}`;
                   const isCopied = copiedQuoteId === q.id;
                   return (
                     <div key={q.id} className="rounded-2xl border border-[rgba(191,179,163,0.35)] bg-white p-5 hover:border-[var(--clay)] transition shadow-sm">

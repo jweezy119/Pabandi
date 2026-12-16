@@ -15,6 +15,7 @@ import {
 import { useBusinessSettings } from '../../hooks/useBusinessSettings';
 import { useVerticalPersona } from '../../config/verticalPersonas';
 import { useAuthStore } from '../../store/authStore';
+import { useWalletModal } from '../../hooks/useWalletModal';
 import { getAuthToken } from '../../utils/authToken';
 import { ClayButton } from '../../components/clay/ClayButton';
 import { ClayCard } from '../../components/clay/ClayCard';
@@ -36,6 +37,7 @@ export default function ContactOSPage() {
   const [enrolled, setEnrolled] = useState<boolean | null>(null);
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const { openModal: openWalletModal } = useWalletModal();
   const persona = useVerticalPersona();
 
   const businessId = (user as { business?: { id?: string } | null } | null)?.business?.id
@@ -103,76 +105,32 @@ export default function ContactOSPage() {
     }
   };
 
-  // Registration/fallback lookups only — the numbers above come from the stats API.
+  // Sync businessName & enrollment from the cached /business/stats query instead of
+  // firing two redundant uncached raw fetch() calls (/businesses/:id + /crm/clients).
   useEffect(() => {
-    let cancelled = false;
-    const loadData = async () => {
-      try {
-        if (!businessId || businessId === 'undefined') {
+    if (statsLoading) return;
+    if (stats?.businessName) {
+      setBusinessName(stats.businessName);
+      setEnrolled(true);
+      setLoading(false);
+      return;
+    }
+    if (stats && !stats.businessId) {
+      const local = useBusinessSettings.getState().settings;
+      const looksSetUp = local.hasCompletedSetup || Boolean(local.vertical);
+      if (looksSetUp) {
+        void enrollNow('Your workspace').then((ok) => {
+          setEnrolled(ok);
           setLoading(false);
-          return;
-        }
-
-        const token = getAuthToken();
-        const headers = { Authorization: `Bearer ${token}` };
-
-        // Business profile name (stats API supplies everything else)
-        const bizRes = await fetch(
-          `${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/businesses/${businessId}`,
-          { headers }
-        );
-        if (!cancelled && bizRes.ok) {
-          const biz = await bizRes.json();
-          setBusinessName(biz.data?.business?.name || biz.data?.name || biz.name || 'Your Business');
-        }
-
-        if (cancelled) return;
-      } catch (err) {
-        console.error('[ContactOS] dashboard load error:', err);
-      } finally {
+        });
+      } else {
+        setEnrolled(false);
         setLoading(false);
       }
-    };
-    loadData();
-    return () => { cancelled = true; };
-  }, [businessId]);
-
-  // ... enrollment self-heal logic preserved from original
-  useEffect(() => {
-    let cancelled = false;
-    const fetchLeads = async () => {
-      try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/clients`, {
-          headers: { Authorization: `Bearer ${getAuthToken()}` },
-        });
-        if (cancelled) return;
-        if (res.ok) {
-          setEnrolled(true);
-          return;
-        }
-        if (res.status === 403) {
-          const local = useBusinessSettings.getState().settings;
-          const looksSetUp = local.hasCompletedSetup || Boolean(local.vertical);
-          if (looksSetUp) {
-            const ok = await enrollNow('Your workspace');
-            if (!cancelled) setEnrolled(ok);
-            return;
-          }
-          if (!cancelled) setEnrolled(false);
-          return;
-        }
-        console.error('Failed to fetch clients:', res.status);
-        setEnrolled(true);
-      } catch (err) {
-        console.error('Failed to fetch leads:', err);
-        if (cancelled) return;
-        setEnrolled(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    fetchLeads();
-  }, []);
+      return;
+    }
+    setLoading(false);
+  }, [stats, statsLoading]);
 
   useEffect(() => {
     if (enrolled === false) {
@@ -439,7 +397,7 @@ export default function ContactOSPage() {
             <ClayButton className="flex w-full flex-col items-center justify-center gap-1.5 min-h-[64px] py-3" onClick={() => navigate('/contact/builder')}>
               <span className="text-lg">✨</span> <span className="text-xs">Build your CRM</span>
             </ClayButton>
-            <ClayButton className="flex w-full flex-col items-center justify-center gap-1.5 min-h-[64px] py-3" onClick={() => navigate('/wallet')}>
+            <ClayButton className="flex w-full flex-col items-center justify-center gap-1.5 min-h-[64px] py-3" onClick={() => openWalletModal()}>
               <Wallet className="h-5 w-5" /> <span className="text-xs">Wallet</span>
             </ClayButton>
           </div>

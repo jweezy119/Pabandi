@@ -134,6 +134,7 @@ export const useAuthStore = create<AuthState>()(
       loginWithWallet: async (walletAddress: string, signature: string) => {
         const response = await authService.verifyWalletLogin({ walletAddress, signature });
         const payload = response.data?.data ?? response.data;
+        syncBusinessId(payload.user?.businessId ?? payload.user?.business?.id);
         set({
           user: payload.user,
           token: payload.token,
@@ -144,13 +145,16 @@ export const useAuthStore = create<AuthState>()(
       register: async (data: RegisterData) => {
         const response = await authService.register(data);
         const payload = response.data?.data ?? response.data; // support both shapes
+        syncBusinessId(payload.user?.businessId ?? payload.user?.business?.id);
         set({
           user: payload.user,
           token: payload.token,
+          refreshToken: payload.refreshToken ?? get().refreshToken,
           isAuthenticated: true,
         });
       },
       logout: () => {
+        syncBusinessId(null);
         set({
           user: null,
           token: null,
@@ -168,13 +172,15 @@ export const useAuthStore = create<AuthState>()(
         set({ user });
       },
       setToken: (token: string) => set({ token, isAuthenticated: true }),
-      setAuth: (user: User, token: string, refreshToken?: string) =>
+      setAuth: (user: User, token: string, refreshToken?: string) => {
+        syncBusinessId((user as any)?.businessId ?? (user as any)?.business?.id);
         set({
           user,
           token,
           ...(refreshToken ? { refreshToken } : {}),
           isAuthenticated: true,
-        }),
+        });
+      },
 
       refreshSession: async () => {
         const { refreshToken: current } = get();
@@ -218,8 +224,14 @@ export const useAuthStore = create<AuthState>()(
           }));
         }
       },
-      updateProfile: (updatedUser: Partial<User>) => 
-        set((state) => ({ user: state.user ? { ...state.user, ...updatedUser } : null })),
+      updateProfile: (updatedUser: Partial<User>) =>
+        set((state) => {
+          const merged = state.user ? { ...state.user, ...updatedUser } : null;
+          if (merged) {
+            syncBusinessId((merged as any)?.businessId ?? (merged as any)?.business?.id);
+          }
+          return { user: merged };
+        }),
       /**
        * Enroll this account as a service business, and adopt the reissued token.
        *

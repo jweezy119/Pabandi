@@ -207,24 +207,31 @@ export default function ContactJobsPage() {
       
       // Add filters based on UI state
       if (filters.filter === 'today') {
-        const today = new Date().toISOString().split('T')[0];
-        queryParams.append('scheduledDate_gte', today);
-        queryParams.append('scheduledDate_lte', today);
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const end = new Date();
+        end.setHours(23, 59, 59, 999);
+        queryParams.append('scheduledDate_gte', start.toISOString());
+        queryParams.append('scheduledDate_lte', end.toISOString());
       } else if (filters.filter === 'this week') {
         const startOfWeek = new Date();
         startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
-        queryParams.append('scheduledDate_gte', startOfWeek.toISOString().split('T')[0]);
+        startOfWeek.setHours(0, 0, 0, 0);
+        queryParams.append('scheduledDate_gte', startOfWeek.toISOString());
         const endOfWeek = new Date();
         endOfWeek.setDate(endOfWeek.getDate() + (6 - endOfWeek.getDay()));
-        queryParams.append('scheduledDate_lte', endOfWeek.toISOString().split('T')[0]);
+        endOfWeek.setHours(23, 59, 59, 999);
+        queryParams.append('scheduledDate_lte', endOfWeek.toISOString());
       } else if (filters.filter === 'upcoming') {
-        const today = new Date().toISOString().split('T')[0];
-        queryParams.append('scheduledDate_gte', today);
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        queryParams.append('scheduledDate_gte', start.toISOString());
       } else if (filters.filter === 'past') {
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
-        queryParams.append('scheduledDate_lte', yesterday.toISOString().split('T')[0]);
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        queryParams.append('scheduledDate_lte', start.toISOString());
       } else if (filters.filter === 'recurring') {
+        queryParams.append('recurring', 'true');
       }
       
       if (filters.search) {
@@ -237,6 +244,7 @@ export default function ContactJobsPage() {
       if (filters.sort === 'date-asc') { sortOrder = 'asc'; }
       else if (filters.sort === 'client-asc') { sortField = 'clientName'; sortOrder = 'asc'; }
       else if (filters.sort === 'client-desc') { sortField = 'clientName'; sortOrder = 'desc'; }
+      else if (filters.sort === 'status') { sortField = 'status'; sortOrder = 'asc'; }
       
       queryParams.append('sortBy', sortField);
       queryParams.append('sortOrder', sortOrder);
@@ -265,9 +273,9 @@ export default function ContactJobsPage() {
     
     const searchLower = clientSearch.toLowerCase();
     const filtered = clients.filter(client => 
-      client.name.toLowerCase().includes(searchLower) ||
-      client.email.toLowerCase().includes(searchLower) ||
-      client.phone.toLowerCase().includes(searchLower)
+      (client.name ?? '').toLowerCase().includes(searchLower) ||
+      (client.email ?? '').toLowerCase().includes(searchLower) ||
+      (client.phone ?? '').toLowerCase().includes(searchLower)
     );
     setFilteredClients(filtered);
   }, [clients, clientSearch]);
@@ -437,7 +445,7 @@ export default function ContactJobsPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-3">
                         <div>
-                          <p className="font-medium text-[var(--warm-ink)] truncate">{job.client?.name || 'Unknown Client'}</p>
+                          <p className="font-medium text-[var(--warm-ink)] truncate">{(job as any).clientName || job.client?.name || 'Walk-in Client'}</p>
                           <p className="text-sm text-[var(--soft-stone)] truncate">
                             {job.serviceType || 'Service'} {job.durationMinutes ? `(${job.durationMinutes}min)` : ''}
                           </p>

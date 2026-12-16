@@ -126,6 +126,7 @@ export function isStale(html: string, currentSrc: string | null | undefined): bo
 export async function checkForStaleBuild(currentBundleHash: string | null): Promise<boolean> {
   if (inFlight) return false;
   if (!currentBundleHash) return false;
+  inFlight = true;
 
   try {
     const res = await fetch('/index.html', {
@@ -170,23 +171,20 @@ export function currentBundleHash(doc: Document = document): string | null {
  * merely left open picks up a deploy on its next check rather than needing a refresh.
  */
 export function watchForStaleBuild(): void {
-  const run = () => {
+  let lastCheckedAt = 0;
+  const run = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastCheckedAt < CHECK_INTERVAL_MS) return;
+    lastCheckedAt = now;
     void checkForStaleBuild(currentBundleHash());
   };
 
   if (typeof window === 'undefined') return;
 
-  // Immediately, then on the slow poll. Everything below this line is about catching
-  // a tab that was open across a deploy, and the sooner it is caught the less of the
-  // old behaviour anybody meets.
-  setTimeout(run, FIRST_CHECK_DELAY_MS);
-  setTimeout(run, CHECK_INTERVAL_MS);
-  window.addEventListener('focus', run);
-
-  // `pageshow` fires on a bfcache restore, which is how returning to a tab left open
-  // for a day actually happens. Nothing else here covers that case: no focus event,
-  // and a stale tab does not notice on its own.
-  window.addEventListener('pageshow', run);
+  // Defer initial check so it never competes with first paint or lazy route chunks.
+  setTimeout(() => run(true), Math.max(FIRST_CHECK_DELAY_MS, 10_000));
+  window.addEventListener('focus', () => run());
+  window.addEventListener('pageshow', () => run());
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') run();

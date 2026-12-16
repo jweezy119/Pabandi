@@ -96,7 +96,7 @@ export default function AgentMarketplacePage() {
               Post Project
             </Link>
             <Link
-              to="/agent-marketplace/register-agent"
+              to="/agents/register"
               className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-400 hover:to-purple-500 font-semibold text-[var(--warm-ink)] shadow-lg shadow-purple-500/25 transition-all hover:scale-105"
             >
               Register Agent

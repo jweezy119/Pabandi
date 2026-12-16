@@ -22,7 +22,7 @@ import { PageTransition } from './PageTransition';
 const BUSINESS_MOBILE_MODULES = [
   { id: 'contact', label: 'Contact', path: '/contact', icon: 'contacts', color: 'var(--clay)', end: false },
   { id: 'jobs', label: 'Jobs', path: '/contact/jobs', icon: 'work', color: 'var(--muted-ochre)', end: false },
-  { id: 'workspace', label: 'Workspace', path: '/business-os', icon: 'grid_view', color: 'var(--sage)', end: false },
+  { id: 'invoices', label: 'Invoices', path: '/contact/invoices', icon: 'receipt_long', color: 'var(--sage)', end: false },
   { id: 'booking', label: 'Book', path: '/booking', icon: 'book_online', color: 'var(--sage)', end: false },
 ];
 
@@ -38,6 +38,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const { user, wallet } = useAuthStore();
   const { openModal } = useWalletModal();
+
+  React.useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('wallet') === 'open') {
+      openModal();
+    }
+  }, [location.search, openModal]);
   const activeMode = (user?.preferredMode || 'business').toUpperCase();
   const isBusiness = activeMode === 'BUSINESS';
   const visibleModules = isBusiness ? BUSINESS_MOBILE_MODULES : PERSONAL_MOBILE_MODULES;

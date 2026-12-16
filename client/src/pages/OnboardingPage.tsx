@@ -459,7 +459,7 @@ export default function OnboardingPage() {
                       />
                     </div>
                     <p className="mt-1.5 text-xs text-[#8a9aa8]">
-                      Your public profile will be available at <span className="font-mono text-[#e8eef4]">pabandi.com/@{username || 'yourhandle'}</span>
+                      Your public profile will be available at <span className="font-mono text-[#e8eef4]">pabandi.com/u/{username || 'yourhandle'}</span>
                     </p>
                   </div>
 

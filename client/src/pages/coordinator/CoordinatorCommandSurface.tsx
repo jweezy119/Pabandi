@@ -137,10 +137,23 @@ export default function CoordinatorCommandSurface() {
 
   const copy = STREAM_COPY[activeFilter];
   const selectedWorkOrder = workOrders.find((workOrder) => workOrder.id === selectedId) ?? null;
-  const visibleWorkOrders = useMemo(
-    () => applyStreamFilter(workOrders, streamFilter),
-    [workOrders, streamFilter],
-  );
+  const visibleWorkOrders = useMemo(() => {
+    const base = applyStreamFilter(workOrders, streamFilter);
+    if (activeFilter === 'review') {
+      return base.filter((w: any) =>
+        w.status === 'NEEDS_APPROVAL' || w.status === 'PENDING_REVIEW' || w.hitlPolicy === 'HUMAN_MANDATORY' || w.requiresReview
+      );
+    }
+    if (activeFilter === 'radar') {
+      return base.filter((w: any) =>
+        Boolean(w.riskTier || w.risk || w.prediction || w.completionProbability !== undefined)
+      );
+    }
+    if (activeFilter === 'team') {
+      return base.filter((w: any) => Boolean(w.technicianId || w.technician || w.assignedTo));
+    }
+    return base;
+  }, [workOrders, streamFilter, activeFilter]);
 
   const commands = useCoordinatorCommands({
     workOrders,
@@ -171,7 +184,7 @@ export default function CoordinatorCommandSurface() {
         onFilterChange={setActiveFilter}
         onNewWorkOrder={() => setShowNewOrder(true)}
         onConnectWhatsApp={() => {
-          /* Phase 4 wires this to WhatsApp onboarding. */
+          window.location.href = '/whatsapp';
         }}
         streamTitle={copy.title}
         streamDate={activeFilter === 'dispatch' ? todayLabel() : copy.dateLabel}

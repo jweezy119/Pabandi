@@ -456,7 +456,41 @@ export default function SetupWizardPage() {
   };
 
   const handleEnter = () => {
-    navigate('/contact?onboarded=true');
+    markSetupComplete();
+    navigate('/contact?onboarded=true', { replace: true });
+  };
+
+  const handleSkip = async () => {
+    if (enrolling) return;
+    setEnrolling(true);
+    setEnrollError(null);
+    try {
+      const vertical = selectedVertical || 'general';
+      const user = useAuthStore.getState().user as any;
+      const existingBizId = user?.business?.id || user?.businessId || localStorage.getItem('businessId');
+      if (!existingBizId) {
+        const defaultName =
+          businessName.trim() ||
+          user?.business?.name ||
+          (user?.firstName ? `${user.firstName}'s Business` : 'My Business');
+        await useAuthStore.getState().enrollBusiness({
+          businessName: defaultName,
+          ownerName: user?.name || user?.firstName || defaultName,
+          serviceType: vertical,
+        });
+      }
+      applyPreset(vertical);
+      markSetupComplete();
+      navigate('/contact?onboarded=true', { replace: true });
+    } catch (err: any) {
+      setEnrollError(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          'Could not initialize workspace. Please complete setup above.'
+      );
+    } finally {
+      setEnrolling(false);
+    }
   };
 
   return (
@@ -550,11 +584,12 @@ export default function SetupWizardPage() {
             <div className="text-center mt-6">
               <button
                 type="button"
-                onClick={handleEnter}
-                className="text-sm hover:underline transition"
+                disabled={enrolling}
+                onClick={handleSkip}
+                className="text-sm hover:underline transition disabled:opacity-50"
                 style={{ color: 'var(--soft-stone)' }}
               >
-                Skip setup — take me straight in
+                {enrolling ? 'Setting up workspace…' : 'Skip setup — take me straight in'}
               </button>
             </div>
           )}

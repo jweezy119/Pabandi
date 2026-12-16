@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, ArrowRight, ShieldCheck, Terminal, AlertCircle, Loader2, KeyRound } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
@@ -192,8 +192,14 @@ export default function LoginPage() {
   const privyAppId = import.meta.env.VITE_PRIVY_APP_ID;
   const isPrivyConfigured = Boolean(privyAppId && typeof privyAppId === 'string' && privyAppId.length === 25);
 
+  const location = useLocation();
   const intentParam = searchParams.get('intent');
-  const safeReturnTo = safeInternalPath(searchParams.get('return_to'));
+  const rawReturnTarget =
+    searchParams.get('return_to') ||
+    searchParams.get('redirect') ||
+    (location.state as { from?: string } | null)?.from ||
+    null;
+  const safeReturnTo = safeInternalPath(rawReturnTarget);
 
   const buildOnboardingUrl = React.useCallback(() => {
     const qs = new URLSearchParams();

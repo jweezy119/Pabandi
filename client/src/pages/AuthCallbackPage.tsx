@@ -56,6 +56,7 @@ export default function AuthCallbackPage() {
       claims?.mode === 'personal' || resolvedRole === 'CUSTOMER' || resolvedRole === 'customer'
         ? 'personal'
         : 'business';
+    const resolvedBusinessId = claims?.businessId || claims?.activeBusinessId || null;
     const user = {
       id: claims?.id || '',
       email: claims?.email || '',
@@ -65,6 +66,7 @@ export default function AuthCallbackPage() {
       preferredMode,
       profileType: claims?.profileType || null,
       username: claims?.username || null,
+      businessId: resolvedBusinessId,
       reliabilityScore: 750,
       trustScore: 725,
       disputeRate: 0.0,
@@ -73,7 +75,7 @@ export default function AuthCallbackPage() {
       hospitalityScore: 73.75,
       freelanceScore: 73.75,
       appointmentScore: 73.75,
-      business: null,
+      business: resolvedBusinessId ? { id: resolvedBusinessId } : null,
     };
 
     // Pass the refresh token through. OAuth sessions used to get an access

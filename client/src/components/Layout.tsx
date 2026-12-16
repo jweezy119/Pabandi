@@ -86,33 +86,23 @@ function DropdownItem({ to, children }: { to: string; children: React.ReactNode 
 function MobileMoreSheet({ onClose, pathname }: { onClose: () => void; pathname: string }) {
   const sections = [
     { title: 'PabandiOS Suite', items: [
-      { to: '/property', icon: 'apartment', label: 'PropertyOS' },
-      { to: '/capital', icon: 'account_balance', label: 'CapitalOS' },
+      { to: '/contact', icon: 'contacts', label: 'ContactOS' },
+      { to: '/booking', icon: 'event', label: 'BookingOS' },
       { to: '/trust-os', icon: 'shield', label: 'TrustOS' },
       { to: '/sandbox', icon: 'architecture', label: 'Sandbox' },
     ]},
-    { title: 'Marketplace', items: [
-      { to: '/live-selling', icon: 'videocam', label: 'Live Selling' },
-      { to: '/hospitality', icon: 'hotel', label: 'Hospitality' },
-      { to: '/freelance', icon: 'group', label: 'Freelancers' },
+    { title: 'Marketplace & Agents', items: [
       { to: '/gigs', icon: 'work', label: 'Gig Board' },
-      { to: '/agent-dashboard', icon: 'smart_toy', label: 'AI Agent Loop' },
-      { to: '/booking', icon: 'event', label: 'BookingOS' },
+      { to: '/agents', icon: 'smart_toy', label: 'AI Agents' },
+      { to: '/guarantee', icon: 'verified', label: 'The Guarantee' },
+      { to: '/verify-trust', icon: 'shield', label: 'Verify Passport' },
     ]},
-    { title: 'Trust & Money', items: [
-      { to: '/trust', icon: 'verified', label: 'Trust Passports' },
-      { to: '/cashout', icon: 'payments', label: 'Cash Out' },
-      { to: '/payroll', icon: 'account_balance_wallet', label: 'Instant Pay' },
-      { to: '/economy', icon: 'trending_up', label: 'Economy' },
-      { to: '/web3', icon: 'token', label: 'Web3' },
-      { to: '/protected-deposit', icon: 'shield', label: 'Protected Deposit' },
-    ]},
-    { title: 'Company', items: [
+    { title: 'Company & Developers', items: [
       { to: '/about', icon: 'info', label: 'About' },
       { to: '/contact-us', icon: 'mail', label: 'Contact Us' },
       { to: '/sharia-compliance', icon: 'menu_book', label: 'Sharia Compliance' },
-      { to: '/technology', icon: 'memory', label: 'Technology' },
-      { to: '/join', icon: 'storefront', label: 'List Business' },
+      { to: '/business/join', icon: 'storefront', label: 'List Business' },
+      { to: '/pricing', icon: 'payments', label: 'Pricing' },
       { to: '/developers', icon: 'code', label: 'API Docs' },
     ]},
   ];
@@ -203,9 +193,10 @@ function MobileTab({ to, icon, label, current }: { to: string; icon: string; lab
 function SearchSheet({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const navigate = useNavigate();
-  const go = () => {
-    if (!q.trim()) return;
-    navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+  const go = (overrideQuery?: string) => {
+    const query = (overrideQuery ?? q).trim();
+    if (!query) return;
+    navigate(`/search?q=${encodeURIComponent(query)}`);
     onClose();
   };
   return (
@@ -233,23 +224,18 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && go()}
-            placeholder="Find venues, live sellers, services..."
+            placeholder="Find venues, services, providers..."
             className="bg-transparent w-full text-sm font-body focus:outline-none text-[var(--warm-ink)]"
           />
-          <button onClick={go} className="px-3.5 py-1.5 rounded-xl bg-[var(--clay)] text-white text-xs font-bold shrink-0">Search</button>
+          <button onClick={() => go()} className="px-3.5 py-1.5 rounded-xl bg-[var(--clay)] text-white text-xs font-bold shrink-0">Search</button>
         </div>
         <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar">
-          {['Chicago', 'Live Selling', 'Freelance', 'Hospitality'].map((chip) => (
+          {['Chicago', 'Lahore', 'Auto Repair', 'Consulting'].map((chip) => (
             <button
               key={chip}
               onClick={() => {
-                if (chip === 'Live Selling') {
-                  navigate('/live-selling');
-                  onClose?.();
-                  return;
-                }
                 setQ(chip);
-                go();
+                go(chip);
               }}
               className="shrink-0 px-4 py-2 rounded-xl bg-white border border-[rgba(191,179,163,0.3)] text-xs font-bold text-[var(--warm-ink)] hover:bg-[var(--warm-sand)]/50 transition-colors touch-target compact-touch"
             >
@@ -425,19 +411,18 @@ export default function Layout() {
           <nav className="hidden md:flex items-center gap-2 font-headline text-sm">
             <DesktopNavLink to="/" current={location.pathname === '/'}>Home</DesktopNavLink>
             <DesktopNavLink to="/contact-us" current={location.pathname.startsWith('/partners') || location.pathname.startsWith('/contact-us')}>Contact</DesktopNavLink>
-            <Dropdown label="PabandiOS Suite" current={['/booking', '/freight', '/property', '/contact', '/capital'].some((p) => location.pathname.startsWith(p))}>
+            <Dropdown label="PabandiOS Suite" current={['/booking', '/contact', '/trust-os', '/sandbox'].some((p) => location.pathname.startsWith(p))}>
               <DropdownItem to="/contact">Contact OS</DropdownItem>
               <DropdownItem to="/booking">BookingOS</DropdownItem>
-              <DropdownItem to="/property">PropertyOS</DropdownItem>
-              <DropdownItem to="/freight">FreightOS</DropdownItem>
-              <DropdownItem to="/capital">CapitalOS</DropdownItem>
+              <DropdownItem to="/trust-os">TrustOS</DropdownItem>
+              <DropdownItem to="/sandbox">Sandbox</DropdownItem>
             </Dropdown>
-            <Dropdown label="Money" current={['/cashout', '/payroll', '/economy', '/web3', '/revenue', '/agent-passport'].some((p) => location.pathname.startsWith(p))}>
-              <DropdownItem to="/cashout">Cash Out</DropdownItem>
-              <DropdownItem to="/payroll">Instant Pay</DropdownItem>
-              <DropdownItem to="/economy">Economy</DropdownItem>
-              <DropdownItem to="/revenue">Revenue</DropdownItem>
-              <DropdownItem to="/web3">Web3</DropdownItem>
+            <Dropdown label="Trust & Agents" current={['/verify-trust', '/guarantee', '/agents', '/developers', '/pricing'].some((p) => location.pathname.startsWith(p))}>
+              <DropdownItem to="/verify-trust">Verify Passport</DropdownItem>
+              <DropdownItem to="/guarantee">The Guarantee</DropdownItem>
+              <DropdownItem to="/agents">AI Agents</DropdownItem>
+              <DropdownItem to="/developers">API Docs</DropdownItem>
+              <DropdownItem to="/pricing">Pricing</DropdownItem>
             </Dropdown>
           </nav>
 
@@ -456,12 +441,9 @@ export default function Layout() {
                 <Dropdown label={initials} current={false}>
                   <DropdownItem to="/dashboard">Dashboard</DropdownItem>
                   <DropdownItem to="/wallet">Wallet</DropdownItem>
-                  <DropdownItem to="/notifications">🔔 Notifications</DropdownItem>
-                  <DropdownItem to="/loans">Halal DeFi</DropdownItem>
-                  <DropdownItem to="/mudarabah">💰 Mudarabah Profit Share</DropdownItem>
-                  <DropdownItem to="/mudarabah/business">📊 Business Mudarabah</DropdownItem>
-                  <DropdownItem to="/account-manager">Partner Portal</DropdownItem>
-                  <DropdownItem to="/profile">Profile</DropdownItem>
+                  <DropdownItem to="/contact/settings/notifications">Notifications</DropdownItem>
+                  <DropdownItem to={user?.preferredMode === 'personal' ? '/me/profile' : '/contact/settings/profile'}>Profile</DropdownItem>
+                  <DropdownItem to="/contact/settings">Settings</DropdownItem>
                   <button onClick={handleLogout} className="block w-full text-left px-4 py-2.5 text-sm text-error hover:bg-error-container/20 transition-all duration-150">Log Out</button>
                 </Dropdown>
               </div>
@@ -518,30 +500,29 @@ export default function Layout() {
                 <p className="font-headline font-bold text-base text-[var(--warm-ink)] mb-3">PabandiOS Suite</p>
                 <Link to="/contact" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Contact OS</Link>
                 <Link to="/booking" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">BookingOS</Link>
-                <Link to="/property" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">PropertyOS</Link>
-                <Link to="/freight" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">FreightOS</Link>
-                <Link to="/capital" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">CapitalOS</Link>
+                <Link to="/trust-os" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">TrustOS</Link>
+                <Link to="/sandbox" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Sandbox</Link>
               </div>
               <div>
-                <p className="font-headline font-bold text-base text-[var(--warm-ink)] mb-3">Marketplace</p>
-                <Link to="/marketplace/live-selling" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Live Selling</Link>
-                <Link to="/marketplace/freelancers" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Freelancers</Link>
-                <Link to="/marketplace/gigs" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Gig Board</Link>
-                <Link to="/marketplace/hospitality" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Hospitality</Link>
+                <p className="font-headline font-bold text-base text-[var(--warm-ink)] mb-3">Platform</p>
+                <Link to="/gigs" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Gig Board</Link>
+                <Link to="/agents" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">AI Agents</Link>
+                <Link to="/pricing" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Pricing</Link>
+                <Link to="/business/join" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">List Your Business</Link>
               </div>
               <div>
-                <p className="font-headline font-bold text-base text-[var(--warm-ink)] mb-3">Trust &amp; Money</p>
-                <Link to="/trust/passports" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Trust Passports</Link>
-                <Link to="/trust/deposits" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Protected Deposit</Link>
-                <Link to="/trust/escrow" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Escrow</Link>
-                <Link to="/wallet/cashout" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Cash Out</Link>
+                <p className="font-headline font-bold text-base text-[var(--warm-ink)] mb-3">Trust &amp; Escrow</p>
+                <Link to="/verify-trust" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Verify Passport</Link>
+                <Link to="/guarantee" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">The Guarantee</Link>
+                <Link to="/transparency" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Transparency</Link>
+                <Link to="/compliance" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Compliance &amp; Refunds</Link>
               </div>
               <div>
                 <p className="font-headline font-bold text-base text-[var(--warm-ink)] mb-3">Company</p>
                 <Link to="/about" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">About</Link>
                 <Link to="/contact-us" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Contact Us</Link>
-                <Link to="/technology" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Technology</Link>
-                <Link to="/blog" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Blog</Link>
+                <Link to="/privacy" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Privacy Policy</Link>
+                <Link to="/terms" className="block text-[var(--soft-stone)] font-medium hover:text-[var(--terracotta)] py-1 transition-colors">Terms of Service</Link>
               </div>
             </div>
             <div className="mt-8 pt-6 border-t border-[rgba(191,179,163,0.45)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--soft-stone)]">

@@ -1,7 +1,7 @@
 import { track } from '../lib/analytics';
 import { needsOnboarding } from '../utils/accountMode';
 import React, { useState, useMemo } from 'react';
-import { Link, useLocation, Navigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { Eye, EyeOff, Check, ArrowLeft, Sparkles, ShieldCheck, Mail, RefreshCw } from 'lucide-react';
 import { authService } from '../services/api';
 import { useAuthStore } from '../store/authStore';
@@ -12,6 +12,7 @@ type Step = 'details' | 'verify';
 export const RegisterPage: React.FC = () => {
   const { isAuthenticated } = useAuthStore();
   const location = useLocation();
+  const navigate = useNavigate();
   const query = new URLSearchParams(location.search);
   const isCrm = query.get('module') === 'contact';
 
@@ -87,8 +88,8 @@ export const RegisterPage: React.FC = () => {
       setError('Please enter your email address.');
       return;
     }
-    if (password.length < 8) {
-      setError('Please choose a password with at least 8 characters.');
+    if (!pwChecks.length || !pwChecks.upper || !pwChecks.lower || !pwChecks.number || !pwChecks.symbol) {
+      setError('Password must be 8+ characters and include uppercase, lowercase, a number, and a special character.');
       return;
     }
     void requestCode(false);
@@ -118,11 +119,11 @@ export const RegisterPage: React.FC = () => {
         riskAccepted,
       });
       const data = res.data?.data ?? res.data;
-      if (!data?.accessToken) throw new Error(data?.message || 'Registration failed');
-      useAuthStore.getState().setUser(data.user);
-      useAuthStore.setState({ token: data.accessToken, isAuthenticated: true });
+      const accessToken = data?.token ?? data?.accessToken;
+      if (!accessToken) throw new Error(data?.message || 'Registration failed');
+      useAuthStore.getState().setAuth(data.user, accessToken, data?.refreshToken);
       track('account_created');
-      window.location.href = isCrm ? '/contact?wizard=true' : (needsOnboarding(data.user) ? '/onboarding' : '/dashboard');
+      navigate(isCrm ? '/contact?wizard=true' : (needsOnboarding(data.user) ? '/onboarding' : '/dashboard'), { replace: true });
     } catch (e) {
       const err = e as { response?: { data?: { message?: string } }; message?: string };
       setError(err?.response?.data?.message || err?.message || 'Registration failed. Please check your code and try again.');

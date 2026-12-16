@@ -37,8 +37,10 @@ export function ContactTasksPage() {
   useEffect(() => {
     if (businessId) {
       loadData();
+    } else {
+      setLoading(false);
     }
-  }, [businessId]);
+  }, [businessId, filters.status, filters.priority]);
 
   const loadData = async () => {
     const params = new URLSearchParams();
@@ -183,50 +185,47 @@ export function ContactTasksPage() {
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-2 mb-4">
+          <select
+            value={filters.status}
+            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
+            aria-label="Filter by status"
+            className="px-3 py-1.5 rounded-xl border border-[var(--soft-stone)]/40 text-sm bg-white"
+          >
+            <option value="">All statuses</option>
+            {TASK_STATUSES.map((s) => <option key={s} value={s}>{TASK_STATUS_LABELS[s] ?? s}</option>)}
+          </select>
+          <select
+            value={filters.priority}
+            onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value }))}
+            aria-label="Filter by priority"
+            className="px-3 py-1.5 rounded-xl border border-[var(--soft-stone)]/40 text-sm bg-white"
+          >
+            <option value="">All priorities</option>
+            {TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+          {(filters.status || filters.priority) && (
+            <button
+              onClick={() => setFilters({ status: '', priority: '' })}
+              className="px-3 py-1.5 text-sm text-[var(--soft-stone)] hover:text-[var(--warm-ink)]"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
         {loading ? (
           <div className="space-y-3 p-4">{[0, 1, 2].map((i) => <ClaySkeletonCard key={i} />)}</div>
         ) : tasks.length === 0 ? (
           <EmptyState
             icon="check_box"
-            title="No Tasks"
-            description="You don't have any tasks pending."
+            title={filters.status || filters.priority ? 'No Matching Tasks' : 'No Tasks'}
+            description={filters.status || filters.priority ? 'Try clearing your filters or creating a new task.' : "You don't have any tasks pending."}
             actionLabel="Create Task"
             onAction={openCreateTask}
           />
         ) : (
           <>
-            {/* Filters. Status and priority are both stored and validated on write,
-                and neither was reachable — the board showed everything regardless of
-                column, so "what is urgent" had no answer. */}
-            <div className="flex flex-wrap gap-2 mb-4">
-              <select
-                value={filters.status}
-                onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
-                aria-label="Filter by status"
-                className="px-3 py-1.5 rounded-xl border border-[var(--soft-stone)]/40 text-sm bg-white"
-              >
-                <option value="">All statuses</option>
-                {TASK_STATUSES.map((s) => <option key={s} value={s}>{TASK_STATUS_LABELS[s] ?? s}</option>)}
-              </select>
-              <select
-                value={filters.priority}
-                onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value }))}
-                aria-label="Filter by priority"
-                className="px-3 py-1.5 rounded-xl border border-[var(--soft-stone)]/40 text-sm bg-white"
-              >
-                <option value="">All priorities</option>
-                {TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-              {(filters.status || filters.priority) && (
-                <button
-                  onClick={() => setFilters({ status: '', priority: '' })}
-                  className="px-3 py-1.5 text-sm text-[var(--soft-stone)] hover:text-[var(--warm-ink)]"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-
             {actionError && (
               <p role="alert" className="text-sm mb-3" style={{ color: 'var(--dusty-rose)' }}>
                 {actionError}

@@ -38,11 +38,16 @@ export function NotificationsPage() {
 
   const saveConfig = async (newConfig: any) => {
     try {
-      await fetch(`${API_BASE}/api/v1/settings/config`, {
+      const res = await fetch(`${API_BASE}/api/v1/settings/config`, {
         method: 'PUT',
         headers: getHeaders(),
         body: JSON.stringify({ businessId, data: { enabledFeatures: newConfig.enabledFeatures } })
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert(body?.error || body?.message || 'Error saving notification settings');
+        return;
+      }
       setConfig(newConfig);
       alert('Notification settings saved!');
     } catch (err) {

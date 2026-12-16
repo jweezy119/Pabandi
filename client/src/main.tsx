@@ -1,21 +1,51 @@
 import './polyfills';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from 'react-query';
 import App from './App';
 import AuthHydrationGate from './components/AuthHydrationGate';
 import './i18n';
-// Privy is optional and heavy. Only fetch it when a real app id is configured;
-// otherwise render children directly and keep its chunk out of first paint.
+// Privy is optional and heavy (~1.1 MB with wallet adapters). Only mount it when
+// a real 25-char app id is configured AND the user is on a route that can use
+// Privy auth/wallets — never block public marketing, docs, or quote pages.
 const LazyPrivyProvider = React.lazy(() =>
   import('./components/PrivyProvider').then((m) => ({ default: m.PrivyProvider })),
 );
 const privyAppId = import.meta.env.VITE_PRIVY_APP_ID;
-const PrivyGate: React.ComponentType<{ children: React.ReactNode }> =
-  typeof privyAppId === 'string' && privyAppId.length === 25
-    ? LazyPrivyProvider
-    : ({ children }) => <>{children}</>;
+const HAS_PRIVY = typeof privyAppId === 'string' && privyAppId.length === 25;
+const PUBLIC_NO_PRIVY_PREFIXES = [
+  '/pricing',
+  '/compliance',
+  '/guarantee',
+  '/about',
+  '/contact-us',
+  '/verify-trust',
+  '/sandbox',
+  '/p/',
+  '/developers',
+  '/agents',
+  '/sharia-compliance',
+  '/impact',
+  '/transparency',
+  '/terms',
+  '/privacy',
+  '/risk',
+  '/customers',
+];
+
+function PrivyGate({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  if (!HAS_PRIVY) return <>{children}</>;
+  const isPublicNoPrivy =
+    pathname === '/' || PUBLIC_NO_PRIVY_PREFIXES.some((p) => pathname.startsWith(p));
+  if (isPublicNoPrivy) return <>{children}</>;
+  return (
+    <React.Suspense fallback={<div className="min-h-dvh-shell bg-[var(--bg-main)]" />}>
+      <LazyPrivyProvider>{children}</LazyPrivyProvider>
+    </React.Suspense>
+  );
+}
 // Root boundary. Deliberately the OUTERMOST element inside StrictMode: it has to sit above
 // the router, the auth gate and every provider, because a throw in any of those — or in any of
 // the ~258 lazy route chunks — currently unmounts the entire tree and leaves a blank page with
@@ -51,6 +81,8 @@ document.documentElement.setAttribute('data-build', buildSha);
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 30_000,
+      cacheTime: 5 * 60_000,
       refetchOnWindowFocus: false,
       // Background tabs are the main cause of mobile battery drain and of
       // duplicate request bursts when a user returns to a CRM screen.
@@ -65,15 +97,13 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <SWUpdateBanner />
     <AppErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <React.Suspense fallback={<div className="min-h-dvh-shell bg-[var(--bg-main)]" />}>
+        <BrowserRouter>
           <PrivyGate>
-            <BrowserRouter>
-              <AuthHydrationGate>
-                <App />
-              </AuthHydrationGate>
-            </BrowserRouter>
+            <AuthHydrationGate>
+              <App />
+            </AuthHydrationGate>
           </PrivyGate>
-        </React.Suspense>
+        </BrowserRouter>
       </QueryClientProvider>
     </AppErrorBoundary>
   </React.StrictMode>

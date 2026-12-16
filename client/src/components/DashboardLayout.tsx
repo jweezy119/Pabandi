@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { CommandPalette } from './CommandPalette';
@@ -9,6 +9,7 @@ import { useOfflineMode } from '../hooks/useOfflineMode';
 import { useCustomObjects } from '../hooks/useCustomObjects';
 
 const MotionLink = motion(Link);
+const DashboardLayoutContext = React.createContext(false);
 
 export interface NavItem {
   path: string;
@@ -149,11 +150,10 @@ function buildNavFromSettings(settings: any, osName: string, defaultNav?: NavIte
       // reports which modules are installed, so it is how a landlord reaches
       // their properties from inside the CRM rather than by typing a URL.
       { path: '/contact/builder', label: 'Build your CRM', icon: 'auto_awesome', feature: null },
-      { path: '/business-os', label: 'Workspace', icon: 'grid_view', feature: null },
       { path: '/contact/settings/automations', label: 'Automations', icon: 'bolt', feature: null },
       { path: '/contact/settings/channels', label: 'Email & Calendar', icon: 'mail', feature: null },
       { path: '/contact/settings/tags', label: 'Tags & Lists', icon: 'sell', feature: null },
-      { path: '/contact/settings/modules', label: 'Settings', icon: 'settings', feature: null },
+      { path: '/contact/settings', label: 'Settings', icon: 'settings', feature: null },
     ],
     'Trust OS': [
       { path: '/trust-os', label: 'Reliability Engine', icon: 'shield', feature: null, end: true },
@@ -175,7 +175,19 @@ function buildNavFromSettings(settings: any, osName: string, defaultNav?: NavIte
   return defaultNav || [];
 }
 
-export default function DashboardLayout({
+export default function DashboardLayout(props: DashboardLayoutProps) {
+  const isNested = React.useContext(DashboardLayoutContext);
+  if (isNested) {
+    return <>{props.children}</>;
+  }
+  return (
+    <DashboardLayoutContext.Provider value={true}>
+      <DashboardLayoutShell {...props} />
+    </DashboardLayoutContext.Provider>
+  );
+}
+
+function DashboardLayoutShell({
   osName,
   osIcon,
   osColor,
@@ -219,7 +231,6 @@ export default function DashboardLayout({
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
-  const [navItemsMounted, setNavItemsMounted] = useState(false);
 
   // ⌘K and the g-then-key navigation. Both lived in files that were written and
   // never mounted, so the CRM had no keyboard affordances at all despite having the
@@ -247,14 +258,7 @@ export default function DashboardLayout({
     });
   }
 
-  // Staggered entrance animation for nav items when they change
-  useEffect(() => {
-    if (!reducedMotion) {
-      setNavItemsMounted(true);
-    } else {
-      setNavItemsMounted(true);
-    }
-  }, [navItems.length, osName, reducedMotion]);
+  // Nav items render immediately without remount flash.
 
   return (
     <div className="pg-dashboard h-dashboard-shell flex overflow-hidden relative" style={{ background: 'var(--atmosphere)' }}>
@@ -323,13 +327,7 @@ export default function DashboardLayout({
         {/* ─── Navigation with collapsible groups ─────────────────────── */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label={`${osName} navigation`}>
           {/* Standalone items (not in a group) */}
-          <motion.div
-            layout
-            initial={false}
-            animate={{ opacity: navItemsMounted ? 1 : 0, y: navItemsMounted ? 0 : 20 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30, staggerChildren: 0.06 }}
-            className="space-y-1"
-          >
+          <div className="space-y-1">
             {navItems
               .filter(item => !navGroups.some(g => g.items.some(i => i.path === item.path)))
               .map((item, index) => {
@@ -378,7 +376,7 @@ export default function DashboardLayout({
                   </MotionLink>
                 );
               })}
-          </motion.div>
+          </div>
 
           {/* Collapsible groups */}
           {navGroups.map(group => {
@@ -386,13 +384,7 @@ export default function DashboardLayout({
             return (
               <div key={group.label}>
                 {/* Group header — chevron + label */}
-                <motion.div
-                  layout
-                  initial={false}
-                  animate={{ opacity: navItemsMounted ? 1 : 0, y: navItemsMounted ? 0 : 20 }}
-                  transition={{ type: 'spring', stiffness: 380, damping: 30, staggerChildren: 0.06 }}
-                  className="space-y-1"
-                >
+                <div className="space-y-1">
                   <motion.button
                     type="button"
                     className="w-full flex items-center justify-between px-4 py-2.5 rounded-2xl text-left touch-target"
@@ -488,7 +480,7 @@ export default function DashboardLayout({
                       </motion.div>
                     )}
                   </AnimatePresence>
-                </motion.div>
+                </div>
               </div>
             );
           })}

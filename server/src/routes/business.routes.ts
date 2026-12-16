@@ -288,13 +288,12 @@ router.get('/', rateLimiter, async (req, res, next) => {
       }
     }
 
-    // Only skip the live (LocationIQ/Overpass) lookups when there is NO specific
-    // query (pure browse-all) and the local directory already has enough results.
-    // Any real search term or placeId must always go to the live sources so the
-    // user actually gets matches for what they typed (this is what made searches
-    // appear to "always show no results" / the wrong generic list).
+    // Skip slow external Nominatim (5s) / Overpass (10s) HTTP calls whenever local
+    // Postgres already has matches or unless the caller explicitly requests external
+    // OSM enrichment (?includeExternal=true). Keeps standard directory search <50ms.
+    const includeExternal = String(req.query.includeExternal ?? '').toLowerCase() === 'true';
     const hasSpecificQuery = !!cleanSearch || !!googlePlaceId;
-    const shouldSkipLiveLookups = !hasSpecificQuery && mergedBusinesses.length >= 12;
+    const shouldSkipLiveLookups = !includeExternal && (mergedBusinesses.length > 0 || !hasSpecificQuery);
 
     let lat = latitude ? parseFloat(String(latitude)) : null;
     let lng = longitude ? parseFloat(String(longitude)) : null;

@@ -376,17 +376,21 @@ export async function runConcierge(req: ConciergeRequest): Promise<ConciergeResu
     };
   }
 
-  const classification = await aiNlpService
-    .classifyIntentAndLanguage(query)
-    .catch(() => ({ intent: 'booking', language: 'en', sentiment: 'neutral', confidence: 0.5 }));
   const entities = extractEntities(query);
 
-  const scored = await discoverAndRank({
-    query,
-    city: req.city,
-    categoryHint: entities.categoryHint,
-    limit: 5,
-  });
+  // Run NLP intent/language classification and DB business discovery concurrently
+  // instead of waiting for LLM call #1 before querying Postgres.
+  const [classification, scored] = await Promise.all([
+    aiNlpService
+      .classifyIntentAndLanguage(query)
+      .catch(() => ({ intent: 'booking', language: 'en', sentiment: 'neutral', confidence: 0.5 })),
+    discoverAndRank({
+      query,
+      city: req.city,
+      categoryHint: entities.categoryHint,
+      limit: 5,
+    }),
+  ]);
 
   const top = scored[0] ?? null;
   const proposal = top ? buildProposal(top, entities) : null;

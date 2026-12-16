@@ -576,6 +576,8 @@ model Escrow {
   @@index([status])
   @@index([payerId])
   @@index([payeeId])
+  @@index([businessId, status])
+  @@index([payerId, createdAt])
 }
 
 model UniversalEscrow {
@@ -718,6 +720,8 @@ model Booking {
   workOrder   WorkOrder?   @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
 
   @@index([businessId, slotStart])
+  @@index([businessId, status])
+  @@index([clientId])
   @@index([employeeId])
   @@index([employeeId, slotStart])
 }
@@ -831,6 +835,8 @@ model Invoice {
   ReconciliationMatch ReconciliationMatch[]
 
   @@index([businessId, status])
+  @@index([businessId, status, paidAt])
+  @@index([businessId, createdAt])
   @@index([clientId])
 }
 
@@ -1072,6 +1078,7 @@ model CrmClient {
   invoices      Invoice[]
 
   @@index([businessId])
+  @@index([serviceBusinessId])
   @@index([name])
   @@map("crm_clients")
 }
@@ -1461,6 +1468,7 @@ model CrmExpense {
   business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([businessId])
+  @@index([serviceBusinessId])
   @@index([category])
   @@index([date])
   @@map("crm_expenses")

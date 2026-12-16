@@ -210,7 +210,7 @@ export function ApiKeysPage() {
             <p className="text-sm text-[var(--soft-stone)] mt-0.5">
               Issue scoped keys for AI agents (MCP &amp; REST) ·{' '}
               <a
-                href={`${API_BASE}/openapi.yaml`}
+                href={`${API_BASE}/api/v1/docs/openapi.yaml`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[var(--clay)] hover:underline font-semibold"

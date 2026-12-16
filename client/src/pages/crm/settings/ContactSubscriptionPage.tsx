@@ -233,9 +233,7 @@ export default function ContactSubscriptionPage() {
                 <Card
                   key={t}
                   padding="lg"
-                  className={`cursor-pointer hover:shadow-md transition-shadow ${isCurrent ? 'bg-[var(--clay)]/20 border border-[var(--clay)]' : 'bg-white border border-[var(--soft-stone)]/30'}`}
-                  onClick={isCurrent ? undefined : () => handleUpgrade(t)}
-                  disabled={isCurrent}
+                  className={`hover:shadow-md transition-shadow ${isCurrent ? 'bg-[var(--clay)]/20 border border-[var(--clay)]' : 'bg-white border border-[var(--soft-stone)]/30'}`}
                 >
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="font-bold text-[var(--warm-ink)]">{TIER_LABELS[t]}</h3>

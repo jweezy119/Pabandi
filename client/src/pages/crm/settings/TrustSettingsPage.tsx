@@ -16,6 +16,7 @@ export function TrustSettingsPage() {
 
   useEffect(() => {
     if (businessId) loadConfig();
+    else setLoading(false);
   }, [businessId]);
 
   const loadConfig = async () => {
@@ -29,11 +30,16 @@ export function TrustSettingsPage() {
 
   const saveConfig = async (newConfig: any) => {
     try {
-      await fetch(`${API_BASE}/api/v1/settings/config`, {
+      const res = await fetch(`${API_BASE}/api/v1/settings/config`, {
         method: 'PUT',
         headers: getHeaders(),
         body: JSON.stringify({ businessId, data: { enabledFeatures: newConfig.enabledFeatures } })
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert(body?.error || body?.message || 'Error saving trust settings');
+        return;
+      }
       setConfig(newConfig);
       alert('Trust settings saved!');
     } catch (err) {

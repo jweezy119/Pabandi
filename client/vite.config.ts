@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
          manualChunks(id: string) {
            if (!id.includes('node_modules')) return undefined;
            if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react';
-           if (/[\\/]node_modules[\\/](react-router|react-router-dom|react-query|@tanstack)[\\/]/.test(id)) return 'router';
+           if (/[\\/]node_modules[\\/](react-router|react-router-dom|react-query|@tanstack[\\/]react-query)[\\/]/.test(id)) return 'router';
            if (/[\\/]node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/.test(id)) return 'motion';
            if (/[\\/]node_modules[\\/]react-icons[\\/]/.test(id)) return 'icons';
            if (/[\\/]node_modules[\\/]axios[\\/]/.test(id)) return 'http';

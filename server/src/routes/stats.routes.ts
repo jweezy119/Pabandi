@@ -93,9 +93,14 @@ businessStatsRouter.get('/', authenticate, async (req: AuthRequest, res: Respons
     const endOfDay = new Date(startOfDay);
     endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
 
-    const [invoices, bookings, heldEscrows, paidToday] = await Promise.all([
-      prisma.invoice.findMany({
-        where: { businessId: business.id, status: 'PENDING' },
+    const [openInvAgg, bookings, heldEscrowAgg, paidToday] = await Promise.all([
+      prisma.invoice.aggregate({
+        where: {
+          businessId: business.id,
+          status: { in: ['PENDING', 'pending', 'sent', 'SENT', 'overdue', 'OVERDUE'] },
+        },
+        _count: true,
+        _sum: { subtotal: true },
       }),
       prisma.booking.findMany({
         where: {
@@ -105,14 +110,15 @@ businessStatsRouter.get('/', authenticate, async (req: AuthRequest, res: Respons
         include: { client: true },
         orderBy: { slotStart: 'asc' },
       }),
-      prisma.escrow.findMany({
+      prisma.escrow.aggregate({
         where: { businessId: business.id, status: 'HELD' },
-        select: { amount: true },
+        _count: true,
+        _sum: { amount: true },
       }),
       prisma.invoice.aggregate({
         where: {
           businessId: business.id,
-          status: 'PAID',
+          status: { in: ['PAID', 'paid'] },
           paidAt: { gte: startOfDay, lt: endOfDay },
         },
         _sum: { subtotal: true },
@@ -128,18 +134,18 @@ businessStatsRouter.get('/', authenticate, async (req: AuthRequest, res: Respons
           trustScore: business.trustScore,
         },
         openInvoices: {
-          count: invoices.length,
-          totalUsd: invoices.reduce((sum, inv) => sum + (inv.subtotal || 0), 0),
+          count: openInvAgg._count ?? 0,
+          totalUsd: +(openInvAgg._sum.subtotal ?? 0).toFixed(2),
         },
         todayBookings: { count: bookings.length },
         // Shape expected by the ContactOS dashboard.
         businessId: business.id,
         businessName: business.name,
-        todayRevenue: paidToday._sum.subtotal ?? 0,
+        todayRevenue: +(paidToday._sum.subtotal ?? 0).toFixed(2),
         todayRevenueCurrency: 'USD',
         pendingEscrows: {
-          count: heldEscrows.length,
-          totalUsd: +heldEscrows.reduce((sum, e) => sum + e.amount, 0).toFixed(2),
+          count: heldEscrowAgg._count ?? 0,
+          totalUsd: +(heldEscrowAgg._sum.amount ?? 0).toFixed(2),
         },
         saasCredit: 0,
         todayJobs: bookings.map((booking) => ({

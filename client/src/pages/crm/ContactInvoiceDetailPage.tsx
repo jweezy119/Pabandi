@@ -8,8 +8,23 @@ import { withBusinessId } from '../../utils/businessContext';
 import { TermsRecommendationPanel } from './components/TermsRecommendationPanel';
 import { InvoiceLineItemsEditor } from './components/InvoiceLineItemsEditor';
 
-const CRM_API = `${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm`;
+const API_ROOT = `${(import.meta.env.VITE_API_URL || 'https://api.pabandi.com').replace(/\/api\/v1\/?$/, '')}/api/v1`;
+const CRM_API = `${API_ROOT}/crm`;
 const APP_URL = window.location.origin;
+
+async function invoiceApi(path: string, options: RequestInit = {}) {
+  const separator = path.includes('?') ? '&' : '?';
+  const url = `${API_ROOT}${path}${separator}${withBusinessId().replace(/^\?/, '')}`;
+  const res = await fetch(url, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken() || ''}`, ...(options.headers || {}) },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || body.message || 'API error');
+  }
+  return res.json();
+}
 
 /**
  * Every CRM call carries the tenant. The server can fall back to the token, but
@@ -116,15 +131,18 @@ export default function ContactInvoiceDetailPage() {
   if (loading) return <div className="p-8"><ClaySkeletonCard /></div>;
   if (!invoice) return <div className="p-8">Invoice not found.</div>;
 
+  const [copiedLink, setCopiedLink] = useState(false);
+
   const handleSend = async () => {
     setSaving(true);
+    setStatusError(null);
     try {
-      await api(`/invoices/${id}/send`, { method: 'POST' });
+      await invoiceApi(`/invoices/${id}/send`, { method: 'POST' });
       const res = await api(`/invoices/${id}`);
       setInvoice(res.data || res);
       setRouting(res.routing || null);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setStatusError(err?.message || 'Could not send invoice.');
     } finally {
       setSaving(false);
     }
@@ -164,8 +182,9 @@ export default function ContactInvoiceDetailPage() {
 
   const handleSaveEdit = async () => {
     setSaving(true);
+    setStatusError(null);
     try {
-      await api(`/invoices/${id}`, {
+      await invoiceApi(`/invoices/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(editForm),
       });
@@ -180,8 +199,8 @@ export default function ContactInvoiceDetailPage() {
       } catch { }
       setNotesText(text);
       setIsEditing(false);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setStatusError(err?.message || 'Could not save invoice changes.');
     } finally {
       setSaving(false);
     }
@@ -350,7 +369,16 @@ export default function ContactInvoiceDetailPage() {
             <p className="text-sm text-[var(--soft-stone)] mb-1">Payment &amp; Magic Link</p>
             <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap">
               <input type="text" readOnly value={paymentLink} className="flex-1 px-3 py-2 bg-gray-50 border rounded text-sm" />
-              <Button variant="secondary" onClick={() => navigator.clipboard.writeText(paymentLink)}>Copy</Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  navigator.clipboard.writeText(paymentLink);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 1800);
+                }}
+              >
+                {copiedLink ? 'Copied!' : 'Copy'}
+              </Button>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(`Hi ${invoice.client?.name || 'there'}, here is your secure payment link: ${paymentLink}`)}`}
                 target="_blank"

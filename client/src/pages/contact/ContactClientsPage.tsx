@@ -32,8 +32,6 @@ export default function ContactClientsPage() {
   const [pagination, setPagination] = useState<{
     page: number; limit: number; total: number; totalPages: number;
   } | null>(null);
-  /** True while a search box is in use, which is the only debounced input. */
-  const searchTimer = useRef(true);
   const [loading, setLoading] = useState(true);
   // Quick action from the CRM home deep-links here with ?new=1.
   const [showFormModal, setShowFormModal] = useState(() => new URLSearchParams(window.location.search).get('new') === '1');
@@ -54,41 +52,36 @@ export default function ContactClientsPage() {
 
   async function fetchBusinessSettings() {
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/settings`, {
-        headers: { Authorization: `Bearer ${getAuthToken()}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const apiBase = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
+      const headers = { Authorization: `Bearer ${getAuthToken()}` };
+      const [settingsRes, companiesRes, tagsRes] = await Promise.all([
+        fetch(`${apiBase}/api/v1/crm/settings`, { headers }).catch(() => null),
+        fetch(`${apiBase}/api/v1/crm/companies`, { headers }).catch(() => null),
+        fetch(`${apiBase}/api/v1/crm/taxonomy/tags`, { headers }).catch(() => null),
+      ]);
+      if (settingsRes?.ok) {
+        const data = await settingsRes.json();
         const settings = data.data;
-        // Settings writes capitalized entity keys; older settings used lowercase.
         const fields = settings?.customFields?.Client ?? settings?.customFields?.client;
         if (Array.isArray(fields)) setCustomFields(fields);
       }
-      try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/companies`, {
-          headers: { Authorization: `Bearer ${getAuthToken()}` },
-        });
-        if (res.ok) setCompanies((await res.json()).data || []);
-      } catch {
-        // Company picker is optional; the free-text company field still works.
+      if (companiesRes?.ok) {
+        setCompanies((await companiesRes.json()).data || []);
       }
-      try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/taxonomy/tags`, {
-          headers: { Authorization: `Bearer ${getAuthToken()}` },
-        });
-        if (res.ok) setTags((await res.json()).data || []);
-      } catch {
-        // Bulk tagging is optional.
+      if (tagsRes?.ok) {
+        setTags((await tagsRes.json()).data || []);
       }
     } catch (err) {
       console.error('Failed to fetch settings:', err);
     }
   }
 
-  // One request per query change. 250ms on search so typing a name does not fire a
-  // request per keystroke; immediate for a page or sort change, which are deliberate.
+  // One request per query change: 250ms debounce for search input, immediate for
+  // initial mount, page, or sort changes (never double-firing on mount).
+  const initialMount = useRef(true);
   useEffect(() => {
-    if (!searchTimer.current) {
+    if (initialMount.current) {
+      initialMount.current = false;
       fetchClients();
       return;
     }
@@ -97,7 +90,8 @@ export default function ContactClientsPage() {
   }, [listQuery.search]);
 
   useEffect(() => {
-    if (searchTimer.current) fetchClients();
+    if (initialMount.current) return;
+    fetchClients();
   }, [listQuery.page, listQuery.sortBy, listQuery.sortOrder]);
 
   /**

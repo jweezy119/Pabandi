@@ -56,12 +56,23 @@ const TRAJECTORY: { t: string; tag: TagKind; label: string; msg: string; code: s
 
 function TrajectoryConsole() {
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
   const [count, setCount] = useState(reduce ? TRAJECTORY.length : 0);
   const [run, setRun] = useState(4092);
 
   useEffect(() => {
-    if (reduce) return;
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.05 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (reduce || !visible) return;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setCount((c) => {
         if (c >= TRAJECTORY.length + 3) {
           setRun((r) => r + 1);
@@ -71,13 +82,13 @@ function TrajectoryConsole() {
       });
     }, 1100);
     return () => window.clearInterval(id);
-  }, [reduce]);
+  }, [reduce, visible]);
 
   const shown = Math.min(count, TRAJECTORY.length);
   const done = shown === TRAJECTORY.length;
 
   return (
-    <div className="pg-glass pg-console" aria-label="Example trajectory: an AI agent hires a human through Pabandi">
+    <div ref={containerRef} className="pg-glass pg-console" aria-label="Example trajectory: an AI agent hires a human through Pabandi">
       <div className="pg-console-bar">
         <div className="pg-dots"><i /><i /><i /></div>
         <span className="pg-console-title">trajectory · run_{run}</span>

@@ -91,6 +91,9 @@ export default function ModulesSettingsPage() {
       <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" >
         <div className="max-w-3xl mx-auto space-y-8 py-4 clay-fade">
           <div className="clay-heading">
+            <a href="/contact/settings" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--clay)] hover:underline mb-2">
+              ← Back to Settings Hub
+            </a>
             <h1 className="text-3xl font-bold" style={{ color: 'var(--warm-ink)' }}>Clay Modularity</h1>
             <p className="text-[var(--soft-stone)] mt-2">
               Your CRM adapts to your business. Turn features on or off as needed. A cleaner workspace means faster work.
@@ -110,7 +113,7 @@ export default function ModulesSettingsPage() {
 
             return (
               <StaggerItem key={mod.id} className="w-full">
-                <MorphItem isVisible={isContact || isModuleEnabled} index={modIndex}>
+                <MorphItem isVisible={true} index={modIndex}>
                   <Card hover={false} className={`p-6 ${!isModuleEnabled && !isContact ? 'opacity-70' : ''}`}>
                     <div className="flex items-center justify-between mb-6 clay-heading">
                       <div className="flex items-center gap-3">
@@ -135,7 +138,7 @@ export default function ModulesSettingsPage() {
                           const isFeatEnabled = settings.enabledFeatures[mod.id]?.includes(feat.id);
                           return (
                             <StaggerItem key={feat.id} className="w-full">
-                              <MorphItem isVisible={isFeatEnabled || !feat.defaultOn} index={i} direction="horizontal">
+                              <MorphItem isVisible={true} index={i} direction="horizontal">
                                 <div className={`flex items-center justify-between p-3 rounded-xl transition-all clay-card--interactive clay-table-row`} style={{ boxShadow: isFeatEnabled ? 'var(--shadow-soft)' : 'none' }}>
                                   <div>
                                     <div className="flex items-center gap-2">

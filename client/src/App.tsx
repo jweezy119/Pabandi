@@ -207,12 +207,12 @@ function FeatureGate({ feature, children }: { feature: string; children: React.R
 }
 
 import { AppShell } from './components/AppShell';
+import DashboardLayout from './components/DashboardLayout';
 import { BusinessGuard, PersonalGuard } from './components/RouteGuards';
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
 import { needsOnboarding } from './utils/accountMode';
 import Layout from './components/Layout';
-import './pages/LandingPage.css';
 
 // import SettingsPage from './pages/SettingsPage';
 // import VenueSearchPage from './pages/VenueSearchPage';
@@ -248,6 +248,21 @@ function AppShellLayout() {
     <AppShell>
       <Outlet />
     </AppShell>
+  );
+}
+
+/**
+ * Shared persistent ContactOS layout route. Keeps DashboardLayout (sidebar,
+ * mobile bottom nav, CommandPalette, custom objects) mounted across every CRM
+ * navigation instead of unmounting and re-animating on every click.
+ */
+function ContactOSLayoutRoute() {
+  return (
+    <BusinessGuard>
+      <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay">
+        <Outlet />
+      </DashboardLayout>
+    </BusinessGuard>
   );
 }
 
@@ -331,7 +346,8 @@ function AnimatedAppRoutes() {
                 (Business → /contact, Personal → /me). It is never a
                 standalone page with hardcoded data. */}
             <Route path="dashboard" element={<Navigate to={dashboardTarget} replace />} />
-            <Route path="profile" element={<PlaceholderPage />} />
+            <Route path="profile" element={<Navigate to={user?.preferredMode === 'personal' ? '/me/profile' : '/contact/settings/profile'} replace />} />
+            <Route path="wallet" element={<Navigate to={`${dashboardTarget}?wallet=open`} replace />} />
             <Route path="sulha/:id" element={<SulhaCasePage />} />
             <Route path="arbiters" element={<ArbiterPanelPage />} />
 
@@ -355,58 +371,51 @@ function AnimatedAppRoutes() {
           <Route path="simulator" element={<SimulatorPage />} />
 
           <Route path="coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
-          <Route path="coordinator/dispatch" element={<CoordinatorCommandSurface />} />
+          <Route path="coordinator/dispatch" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
           <Route path="contact/coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
 
-           {/* Contact OS - CRM & Sales */}
-           <Route path="contact" element={<BusinessGuard><ContactOSPage /></BusinessGuard>} />
-          <Route path="contact/bookings" element={<BusinessGuard><ContactBookingsPage /></BusinessGuard>} />
-           <Route path="contact/clients" element={<BusinessGuard><FeatureGate feature="clients"><ContactClientsPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/companies" element={<BusinessGuard><FeatureGate feature="clients"><CompaniesPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/builder" element={<BusinessGuard><FeatureGate feature="clients"><CrmBuilderPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/objects/:objectId" element={<BusinessGuard><FeatureGate feature="clients"><CustomObjectPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/clients/:id" element={<BusinessGuard><FeatureGate feature="clients"><ContactClientDetailPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/jobs" element={<BusinessGuard><FeatureGate feature="jobs"><ContactJobsPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/jobs/:id" element={<BusinessGuard><FeatureGate feature="jobs"><ContactJobDetailPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/deals" element={<BusinessGuard><FeatureGate feature="deals"><ContactDealsPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/deals/:id" element={<BusinessGuard><FeatureGate feature="deals"><ContactDealDetailPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/activities" element={<BusinessGuard><FeatureGate feature="activities"><ContactActivitiesPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/arbitration" element={<BusinessGuard><FeatureGate feature="activities"><ContactArbitrationPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/tasks" element={<BusinessGuard><FeatureGate feature="tasks"><ContactTasksPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/team" element={<BusinessGuard><FeatureGate feature="team"><ContactTeamPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/team/:id" element={<BusinessGuard><FeatureGate feature="team"><ContactTeamMemberPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/reports" element={<BusinessGuard><ContactAnalyticsPage /></BusinessGuard>} />
-           <Route path="invite/accept" element={<InviteAcceptPage />} />
-           <Route path="contact/invoices" element={<BusinessGuard><FeatureGate feature="invoices"><InvoicesPage /></FeatureGate></BusinessGuard>} />
-           <Route path="contact/invoices/:id" element={<BusinessGuard><FeatureGate feature="invoices"><ContactInvoiceDetailPage /></FeatureGate></BusinessGuard>} />
-          <Route path="contact/money-flow" element={<BusinessGuard><FeatureGate feature="invoices"><ContactMoneyFlowPage /></FeatureGate></BusinessGuard>} />
-          <Route path="contact/trust-passport" element={<BusinessGuard><TrustPassportTab /></BusinessGuard>} />
-          <Route path="dashboard/trust-passport" element={<BusinessGuard><TrustPassportTab /></BusinessGuard>} />
-           <Route path="contact/settings" element={<BusinessGuard><SettingsHubPage /></BusinessGuard>} />
-           <Route path="contact/settings/profile" element={<BusinessGuard><BusinessProfilePage /></BusinessGuard>} />
-           <Route path="contact/settings/modules" element={<BusinessGuard><ModulesSettingsPage /></BusinessGuard>} />
-           {/* The Business OS workspace. This shell has existed and been lazy-loaded
-               since it was written, but no <Route> ever rendered it, so the module
-               grid the server populates had no page to live on — the one working
-               property-in-CRM integration was invisible. Guarded like the rest of
-               Contact OS, because it reads the caller's CRM context. */}
-           <Route path="business-os" element={<BusinessGuard><BusinessWorkspaceShell /></BusinessGuard>} />
-           <Route path="contact/settings/custom-fields" element={<BusinessGuard><CustomFieldsPage /></BusinessGuard>} />
-           <Route path="contact/settings/pipeline" element={<BusinessGuard><PipelineSettingsPage /></BusinessGuard>} />
-           <Route path="contact/settings/services" element={<BusinessGuard><ServiceCatalogPage /></BusinessGuard>} />
-          <Route path="contact/settings/payment" element={<BusinessGuard><PaymentSettingsPage /></BusinessGuard>} />
-          <Route path="contact/settings/subscription" element={<BusinessGuard><ContactSubscriptionPage /></BusinessGuard>} />
-          <Route path="contact/settings/trust" element={<BusinessGuard><TrustSettingsPage /></BusinessGuard>} />
-          <Route path="contact/settings/notifications" element={<NotificationsPage />} />
-          <Route path="contact/settings/api-keys" element={<ApiKeysPage />} />
-          <Route path="contact/settings/automations" element={<BusinessGuard><AutomationPage /></BusinessGuard>} />
-          <Route path="contact/settings/channels" element={<BusinessGuard><ChannelsSettingsPage /></BusinessGuard>} />
-          <Route path="contact/settings/tags" element={<BusinessGuard><TaxonomySettingsPage /></BusinessGuard>} />
-          <Route path="contact/settings/webhooks" element={<WebhooksPage />} />
-          {/* Was unguarded, so a personal-mode user could reach it by typing the URL
-              while every other ContactOS route showed the mode gate. It enrolls a
-              business, so it belongs behind the same guard. Only ContactOSPage links
-              here, and that is already guarded, so nothing that worked before stops. */}
+          {/* Contact OS - CRM & Sales (persistent DashboardLayout across navigations) */}
+          <Route element={<ContactOSLayoutRoute />}>
+            <Route path="outreach" element={<OutreachPage />} />
+            <Route path="contact" element={<ContactOSPage />} />
+            <Route path="contact/bookings" element={<ContactBookingsPage />} />
+            <Route path="contact/clients" element={<FeatureGate feature="clients"><ContactClientsPage /></FeatureGate>} />
+            <Route path="contact/companies" element={<FeatureGate feature="clients"><CompaniesPage /></FeatureGate>} />
+            <Route path="contact/builder" element={<FeatureGate feature="clients"><CrmBuilderPage /></FeatureGate>} />
+            <Route path="contact/objects/:objectId" element={<FeatureGate feature="clients"><CustomObjectPage /></FeatureGate>} />
+            <Route path="contact/clients/:id" element={<FeatureGate feature="clients"><ContactClientDetailPage /></FeatureGate>} />
+            <Route path="contact/jobs" element={<FeatureGate feature="jobs"><ContactJobsPage /></FeatureGate>} />
+            <Route path="contact/jobs/:id" element={<FeatureGate feature="jobs"><ContactJobDetailPage /></FeatureGate>} />
+            <Route path="contact/deals" element={<FeatureGate feature="deals"><ContactDealsPage /></FeatureGate>} />
+            <Route path="contact/deals/:id" element={<FeatureGate feature="deals"><ContactDealDetailPage /></FeatureGate>} />
+            <Route path="contact/activities" element={<FeatureGate feature="activities"><ContactActivitiesPage /></FeatureGate>} />
+            <Route path="contact/arbitration" element={<FeatureGate feature="activities"><ContactArbitrationPage /></FeatureGate>} />
+            <Route path="contact/tasks" element={<FeatureGate feature="tasks"><ContactTasksPage /></FeatureGate>} />
+            <Route path="contact/team" element={<FeatureGate feature="team"><ContactTeamPage /></FeatureGate>} />
+            <Route path="contact/team/:id" element={<FeatureGate feature="team"><ContactTeamMemberPage /></FeatureGate>} />
+            <Route path="contact/reports" element={<ContactAnalyticsPage />} />
+            <Route path="contact/invoices" element={<FeatureGate feature="invoices"><InvoicesPage /></FeatureGate>} />
+            <Route path="contact/invoices/:id" element={<FeatureGate feature="invoices"><ContactInvoiceDetailPage /></FeatureGate>} />
+            <Route path="contact/money-flow" element={<FeatureGate feature="invoices"><ContactMoneyFlowPage /></FeatureGate>} />
+            <Route path="contact/trust-passport" element={<TrustPassportTab />} />
+            <Route path="dashboard/trust-passport" element={<TrustPassportTab />} />
+            <Route path="contact/settings" element={<SettingsHubPage />} />
+            <Route path="contact/settings/profile" element={<BusinessProfilePage />} />
+            <Route path="contact/settings/modules" element={<ModulesSettingsPage />} />
+            <Route path="business-os" element={<BusinessWorkspaceShell />} />
+            <Route path="contact/settings/custom-fields" element={<CustomFieldsPage />} />
+            <Route path="contact/settings/pipeline" element={<PipelineSettingsPage />} />
+            <Route path="contact/settings/services" element={<ServiceCatalogPage />} />
+            <Route path="contact/settings/payment" element={<PaymentSettingsPage />} />
+            <Route path="contact/settings/subscription" element={<ContactSubscriptionPage />} />
+            <Route path="contact/settings/trust" element={<TrustSettingsPage />} />
+            <Route path="contact/settings/notifications" element={<NotificationsPage />} />
+            <Route path="contact/settings/api-keys" element={<ApiKeysPage />} />
+            <Route path="contact/settings/automations" element={<AutomationPage />} />
+            <Route path="contact/settings/channels" element={<ChannelsSettingsPage />} />
+            <Route path="contact/settings/tags" element={<TaxonomySettingsPage />} />
+            <Route path="contact/settings/webhooks" element={<WebhooksPage />} />
+          </Route>
           <Route path="contact/setup" element={<BusinessGuard><SetupWizardPage /></BusinessGuard>} />
 
           {/* CapitalOS - Finance & Accounting */}
@@ -494,7 +503,7 @@ function AnimatedAppRoutes() {
           <Route path="/verify-trust" element={<TrustVerifyPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/signup" element={<RegisterPage />} />
-          <Route path="/developers" element={<DeveloperPortalPage />} />
+          <Route path="/invite/accept" element={<InviteAcceptPage />} />
           <Route path="/agents" element={<AgentsLandingPage />} />
 
           {/* Customer-facing magic links: /invoice/:id, /pay/:invoiceId, /b/:id.
@@ -552,7 +561,7 @@ function AnimatedAppRoutes() {
             <Route path="tenant" element={<PlaceholderPage />} />
             <Route path="tenant-portal" element={<PlaceholderPage />} />
             <Route path="documents" element={<PlaceholderPage />} />
-            <Route path="marketplace" element={<PlaceholderPage />} />
+            <Route path="marketplace" element={<Navigate to="/gigs" replace />} />
             <Route path="listing/:id" element={<PlaceholderPage />} />
             <Route path="escrow" element={<PlaceholderPage />} />
             <Route path="escrow/:id" element={<PlaceholderPage />} />
@@ -626,7 +635,7 @@ function AnimatedAppRoutes() {
             <Route path="reservations/new" element={<Navigate to="/booking" replace />} />
             <Route path="nightlife" element={<PlaceholderPage />} />
             <Route path="promoter" element={<PlaceholderPage />} />
-            <Route path="agent-dashboard" element={<PlaceholderPage />} />
+            <Route path="agent-dashboard" element={<Navigate to="/me/agent" replace />} />
            {/* Real agent marketplace — this placeholder previously shadowed the
                built page, and PostProjectPage links here ("View the marketplace"). */}
            <Route path="agent-marketplace" element={<AgentMarketplacePage />} />
@@ -656,8 +665,8 @@ function AnimatedAppRoutes() {
             <Route path="business/:id/book" element={<BookingExperience />} />
             <Route path="b/slug/:slug" element={<ShortLinkBookingPage />} />
             <Route path="business/activate/:id" element={<PlaceholderPage />} />
-            <Route path="business/crm" element={<PlaceholderPage />} />
-            <Route path="crm" element={<PlaceholderPage />} />
+            <Route path="business/crm" element={<Navigate to="/contact" replace />} />
+            <Route path="crm" element={<Navigate to="/contact" replace />} />
             <Route path="post-business" element={<PlaceholderPage />} />
             <Route path="business/settings" element={<PlaceholderPage />} />
             <Route path="business/analytics" element={<PlaceholderPage />} />
@@ -667,7 +676,7 @@ function AnimatedAppRoutes() {
             <Route path="admin/whatsapp" element={<WhatsAppAdminDashboard />} />
             <Route path="admin/openwa" element={<WhatsAppAdminDashboard />} />
             <Route path="business-model" element={<PlaceholderPage />} />
-            <Route path="join" element={<PlaceholderPage />} />
+            <Route path="join" element={<Navigate to="/business/join" replace />} />
             <Route path="pricing" element={<MerchantCompliancePage />} />
             <Route path="compliance" element={<MerchantCompliancePage />} />
             <Route path="checkout/:sessionId" element={<PlaceholderPage />} />
@@ -726,11 +735,10 @@ function AnimatedAppRoutes() {
             <Route path="verify-email" element={<VerifyEmailPage />} />
             <Route path="passport/dietary" element={<DietaryPassportPage />} />
             <Route path="demo" element={<DemoWalkthroughPage />} />
-            <Route path="notifications" element={<PlaceholderPage />} />
+            <Route path="notifications" element={<Navigate to="/contact/settings/notifications" replace />} />
             <Route path="try" element={<Navigate to="/demo" replace />} />
             <Route path="oauth/authorize" element={<OAuthConsentPage />} />
             <Route path="oauth/consent" element={<McpOAuthConsentPage />} />
-            <Route path="outreach" element={<BusinessGuard><OutreachPage /></BusinessGuard>} />
             <Route path="partners/dashboard" element={<PlaceholderPage />} />
             <Route path="partners/marketplace" element={<PlaceholderPage />} />
             <Route path="sale/:id" element={<PlaceholderPage />} />

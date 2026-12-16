@@ -260,30 +260,31 @@ if (isProductionEnv && !process.env.SESSION_SECRET) {
   );
 }
 
-// express-session for server-side session store (used by passport, OAuth callbacks)
-app.use(
-  session({
-    name: 'pabandi.sid',
-    secret: sessionSecret!,
-    store: sessionStore,
-    resave: false,
-    saveUninitialized: false,
-    // rolling:true re-sent the cookie and re-wrote the session to Redis on EVERY
-    // response, even for stateless API calls. The API authenticates with JWTs;
-    // only the OAuth callback flow needs a session, and it completes in minutes,
-    // so refreshing a 30-day cookie on each request buys nothing and cost two
-    // Upstash commands per request (the free plan is 500k/month).
-    rolling: false,
-    cookie: {
-      secure: isProductionEnv,
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
-      domain: isProductionEnv ? '.pabandi.com' : undefined,
-    },
-    genid: () => crypto.randomBytes(16).toString('hex'),
-  })
-);
+// express-session for server-side session store (used by passport, OAuth callbacks).
+// Skip session + Redis lookup for stateless Bearer JWT API calls and /health checks.
+const sessionMiddleware = session({
+  name: 'pabandi.sid',
+  secret: sessionSecret!,
+  store: sessionStore,
+  resave: false,
+  saveUninitialized: false,
+  rolling: false,
+  cookie: {
+    secure: isProductionEnv,
+    httpOnly: true,
+    sameSite: 'lax',
+    maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
+    domain: isProductionEnv ? '.pabandi.com' : undefined,
+  },
+  genid: () => crypto.randomBytes(16).toString('hex'),
+});
+
+app.use((req, res, next) => {
+  if (req.path === '/health' || req.headers.authorization?.startsWith('Bearer ')) {
+    return next();
+  }
+  return sessionMiddleware(req, res, next);
+});
 
 // CSRF token generation middleware (the token lives in the express-session
 // above; no second session middleware must be layered on top of it).
@@ -333,12 +334,14 @@ app.use(
   express.raw({ type: 'application/json', limit: '10mb' })
 );
 
-// JSON body parsing with rawBody capture
+// JSON body parsing — only retain rawBody buffer on webhook paths that verify HMAC signatures
 app.use(
   express.json({
     limit: '10mb',
     verify: (req: any, _res, buf) => {
-      req.rawBody = buf;
+      if (/webhook|callback/i.test(req.originalUrl || '')) {
+        req.rawBody = buf;
+      }
     },
   })
 );

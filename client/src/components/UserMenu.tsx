@@ -37,14 +37,18 @@ export function UserMenu() {
     }
   };
 
+  const currentMode = user?.preferredMode || 'business';
+  const profilePath = currentMode === 'business' ? '/contact/settings/profile' : '/me/profile';
+
   const menuItems = [
     { label: 'Dashboard', path: '/dashboard', icon: 'dashboard', onClick: () => setIsOpen(false) },
-    { label: 'Profile', path: '/profile', icon: 'person', onClick: () => setIsOpen(false) },
+    { label: 'Profile', path: profilePath, icon: 'person', onClick: () => setIsOpen(false) },
     { label: 'Wallet', icon: 'account_balance_wallet', onClick: () => { setIsOpen(false); openModal(); } },
-    { label: 'Business Settings', path: '/business', icon: 'storefront', onClick: () => setIsOpen(false) },
+    ...(currentMode === 'business'
+      ? [{ label: 'Business Settings', path: '/contact/settings', icon: 'storefront', onClick: () => setIsOpen(false) }]
+      : []),
   ];
 
-  const currentMode = user?.preferredMode || 'business';
   const modeLabel = currentMode === 'business' ? 'Switch to Personal' : 'Switch to Business';
 
   return (

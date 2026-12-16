@@ -4,7 +4,7 @@ import { Home, Search, CreditCard, Settings } from 'lucide-react';
 
 const TABS = [
   { id: 'home', label: 'Home', href: '/app', icon: Home, exact: true },
-  { id: 'discover', label: 'Discover', href: '/app/discover', icon: Search, exact: false },
+  { id: 'discover', label: 'Discover', href: '/booking', icon: Search, exact: false },
   { id: 'passport', label: 'Passport', href: '/app/passport', icon: CreditCard, exact: false },
   { id: 'settings', label: 'Settings', href: '/app/settings', icon: Settings, exact: false },
 ];

@@ -17,6 +17,9 @@ export function SettingsHubPage() {
     { id: 'payment', icon: 'payments', title: 'Payment & Escrow', desc: 'Deposit rules and invoicing preferences', path: '/contact/settings/payment' },
     { id: 'trust', icon: 'verified_user', title: 'Trust Settings', desc: 'Thresholds, escrow triggers, scores', path: '/contact/settings/trust' },
     { id: 'notifications', icon: 'notifications_active', title: 'Notifications', desc: 'Email, SMS, and in-app alerts', path: '/contact/settings/notifications' },
+    { id: 'automations', icon: 'bolt', title: 'Automations', desc: 'Trigger rules and workflow actions', path: '/contact/settings/automations' },
+    { id: 'channels', icon: 'mail', title: 'Email & Calendar', desc: 'Connected inbox and calendar sync', path: '/contact/settings/channels' },
+    { id: 'tags', icon: 'sell', title: 'Tags & Lists', desc: 'Client segments, tags, and taxonomy', path: '/contact/settings/tags' },
     { id: 'api-keys', icon: 'key', title: 'API Keys', desc: 'Generate and manage API keys', path: '/contact/settings/api-keys' },
     { id: 'webhooks', icon: 'webhook', title: 'Webhooks', desc: 'Event subscriptions and delivery logs', path: '/contact/settings/webhooks' },
   ];

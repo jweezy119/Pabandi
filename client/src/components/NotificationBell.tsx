@@ -47,6 +47,7 @@ export function NotificationBell() {
   const drawerRef = useRef<HTMLDivElement>(null);
 
   const fetchNotifications = async () => {
+    setLoading(true);
     try {
       const res = await apiClient.get('/notifications?limit=20');
       if (res.data.success) {
@@ -54,6 +55,8 @@ export function NotificationBell() {
       }
     } catch (e) {
       console.error('Failed to fetch notifications', e);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -69,9 +72,14 @@ export function NotificationBell() {
   };
 
   useEffect(() => {
-    fetchNotifications();
     fetchUnreadCount();
   }, []);
+
+  useEffect(() => {
+    if (open) {
+      void fetchNotifications();
+    }
+  }, [open]);
 
   const handleNotificationClick = async (notification: Notification) => {
     if (!notification.read) {
@@ -101,7 +109,7 @@ export function NotificationBell() {
   };
 
   const viewAll = () => {
-    navigate('/notifications');
+    navigate('/contact/settings/notifications');
     setOpen(false);
   };
 

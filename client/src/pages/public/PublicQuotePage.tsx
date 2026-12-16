@@ -18,14 +18,26 @@ export function PublicQuotePage() {
   const { quoteRef } = useParams<{ quoteRef: string }>();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [acceptError, setAcceptError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
 
   useEffect(() => {
-    const base = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
+    const base = (import.meta.env.VITE_API_URL || 'https://api.pabandi.com').replace(/\/api\/v1\/?$/, '');
     fetch(`${base}/api/v1/public/quotes/${quoteRef}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => setQuote(body?.data || null))
-      .catch(() => setError('Could not load this estimate.'));
+      .then(async (r) => {
+        if (!r.ok) {
+          throw new Error(r.status === 404 ? 'This estimate was not found or has expired.' : 'Could not load this estimate.');
+        }
+        return r.json();
+      })
+      .then((body) => {
+        if (!body?.data) {
+          setError('This estimate was not found or has expired.');
+          return;
+        }
+        setQuote(body.data);
+      })
+      .catch((err) => setError(err?.message || 'Could not load this estimate.'));
   }, [quoteRef]);
 
   if (error) return <div className="min-h-dvh-shell p-8 text-center text-[var(--dusty-rose)]">{error}</div>;
@@ -65,14 +77,15 @@ export function PublicQuotePage() {
             disabled={accepting}
             onClick={async () => {
               setAccepting(true);
+              setAcceptError(null);
               try {
-                const base = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
+                const base = (import.meta.env.VITE_API_URL || 'https://api.pabandi.com').replace(/\/api\/v1\/?$/, '');
                 const res = await fetch(`${base}/api/v1/public/quotes/${quote.quoteRef}/accept`, { method: 'POST' });
                 if (!res.ok) throw new Error(String(res.status));
                 const body = await res.json();
                 setQuote({ ...quote, status: body.data.status });
               } catch {
-                setError('Could not accept this estimate. Please try again.');
+                setAcceptError('Could not accept this estimate. Please try again.');
               } finally {
                 setAccepting(false);
               }
@@ -82,7 +95,7 @@ export function PublicQuotePage() {
             {accepting ? 'Accepting…' : 'Accept estimate'}
           </button>
         )}
-        {error && <p className="text-sm text-[var(--dusty-rose)]">{error}</p>}
+        {acceptError && <p className="text-sm text-[var(--dusty-rose)]">{acceptError}</p>}
       </Card>
     </div>
   );

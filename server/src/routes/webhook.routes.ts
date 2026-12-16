@@ -1,19 +1,39 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { SettingsService } from '../services/settings.service';
 import { apiKeyAuth, requireApiKeyScopes, ApiKeyRequest } from '../middleware/apiKey.middleware';
+import { authenticate, AuthRequest } from '../middleware/auth.middleware';
+import { resolveCrmBusiness } from '../middleware/crmContext.middleware';
 
 const router = Router();
 
+type WebhookRequest = ApiKeyRequest & AuthRequest;
+
 /**
- * Webhook management. Every route is API-key authenticated — previously these
- * were unauthenticated and accepted a caller-supplied businessId, which let
- * anyone read or delete another tenant's delivery configuration.
- *
- * Scope rule: when the key belongs to a business, its own businessId always
- * wins and a body-supplied id is rejected. Agent keys (businessId = null) must
- * pass their own businessId explicitly.
+ * Dual auth middleware: API-key callers (x-api-key header) keep strict scope
+ * verification via apiKeyAuth + requireApiKeyScopes; browser CRM users with a
+ * Bearer JWT authenticate via authenticate + resolveCrmBusiness so the CRM
+ * Webhooks Settings page can manage its own business's endpoints.
  */
-function resolveBusinessId(req: ApiKeyRequest): { businessId?: string; error?: string } {
+function webhookAuth(...scopes: string[]) {
+  const scopeGuard = requireApiKeyScopes(...scopes);
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (req.headers['x-api-key']) {
+      return apiKeyAuth(req as ApiKeyRequest, res, (err?: any) => {
+        if (err) return next(err);
+        return scopeGuard(req as ApiKeyRequest, res, next);
+      });
+    }
+    return authenticate(req as AuthRequest, res, (err?: any) => {
+      if (err) return next(err);
+      return resolveCrmBusiness(req as AuthRequest, res, next);
+    });
+  };
+}
+
+function resolveBusinessId(req: WebhookRequest): { businessId?: string; error?: string } {
+  if (req.crm?.businessId) {
+    return { businessId: req.crm.businessId };
+  }
   const keyBusinessId = req.apiClient?.businessId ?? null;
   const bodyBusinessId =
     typeof req.body?.businessId === 'string' && req.body.businessId.length > 0
@@ -43,7 +63,7 @@ function resolveBusinessId(req: ApiKeyRequest): { businessId?: string; error?: s
   return { businessId: requested };
 }
 
-router.get('/', apiKeyAuth, requireApiKeyScopes('webhooks_read', 'webhooks_write'), async (req: ApiKeyRequest, res) => {
+router.get('/', webhookAuth('webhooks_read', 'webhooks_write'), async (req: WebhookRequest, res) => {
   try {
     const { businessId, error } = resolveBusinessId(req);
     if (error) return res.status(400).json({ error });
@@ -54,22 +74,21 @@ router.get('/', apiKeyAuth, requireApiKeyScopes('webhooks_read', 'webhooks_write
   }
 });
 
-router.post('/', apiKeyAuth, requireApiKeyScopes('webhooks_write'), async (req: ApiKeyRequest, res) => {
+router.post('/', webhookAuth('webhooks_write'), async (req: WebhookRequest, res) => {
   try {
     const { businessId, error } = resolveBusinessId(req);
     if (error) return res.status(400).json({ error });
-    if (!req.body?.url && !req.body?.targetUrl) {
+    const payload = req.body?.data ?? req.body ?? {};
+    const targetUrl = payload.url ?? payload.targetUrl ?? req.body?.url ?? req.body?.targetUrl;
+    if (!targetUrl) {
       return res.status(400).json({
         error: 'url is required',
         example: { businessId: '...', url: 'https://your-agent.com/webhook', events: ['booking.created'] },
       });
     }
-    // Map the agent-facing shape (url/events) onto the stored columns. Previously
-    // these were passed through raw, so every agent webhook was created with an
-    // undefined targetUrl and silently never delivered.
     const data = await SettingsService.createWebhook(businessId!, {
-      targetUrl: req.body.url ?? req.body.targetUrl,
-      subscribedEvents: req.body.events ?? req.body.subscribedEvents ?? [],
+      targetUrl,
+      subscribedEvents: payload.events ?? payload.subscribedEvents ?? req.body?.events ?? req.body?.subscribedEvents ?? [],
     });
     res.status(201).json({ success: true, data });
   } catch (err: any) {
@@ -77,16 +96,15 @@ router.post('/', apiKeyAuth, requireApiKeyScopes('webhooks_write'), async (req: 
   }
 });
 
-router.delete('/:id', apiKeyAuth, requireApiKeyScopes('webhooks_write'), async (req: ApiKeyRequest, res) => {
+router.delete('/:id', webhookAuth('webhooks_write'), async (req: WebhookRequest, res) => {
   try {
-    if (req.apiClient?.businessId) {
-      const rows = await SettingsService.getWebhooks(req.apiClient.businessId);
+    const scopedBusinessId = req.crm?.businessId ?? req.apiClient?.businessId ?? null;
+    if (scopedBusinessId) {
+      const rows = await SettingsService.getWebhooks(scopedBusinessId);
       if (!rows.some((w: any) => w?.id === req.params.id)) {
         return res.status(404).json({ error: 'Webhook not found for this business' });
       }
     } else if (!req.apiClient?.scopes?.includes('*')) {
-      // Otherwise an agent key with no business could delete any tenant's
-      // webhook by guessing its id.
       return res.status(403).json({ error: 'API key is not permitted to delete this webhook' });
     }
     const data = await SettingsService.deleteWebhook(req.params.id);

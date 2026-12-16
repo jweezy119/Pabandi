@@ -1,6 +1,16 @@
 import { AuthRequest } from './auth.middleware';
 import { prisma } from '../utils/database';
 import { CustomError } from './errorHandler';
+import { LRUCache } from 'lru-cache';
+
+const ownerBusinessCache = new LRUCache<string, { id: string; ownerId: string | null }>({
+  max: 2000,
+  ttl: 60_000,
+});
+
+export function invalidateCrmBusinessCache(userId: string): void {
+  ownerBusinessCache.delete(userId);
+}
 
 /**
  * Resolved business context for a CRM request.
@@ -45,16 +55,32 @@ export const resolveCrmBusiness = async (
 
     const requested = req.body?.businessId || req.query?.businessId;
 
-    const biz = requested
-      ? await prisma.business.findFirst({
-          where: { id: requested, ownerId: userId },
+    let biz: { id: string; ownerId: string | null } | null = null;
+    if (requested) {
+      const cached = ownerBusinessCache.get(userId);
+      if (cached && cached.id === String(requested)) {
+        biz = cached;
+      } else {
+        biz = await prisma.business.findFirst({
+          where: { id: String(requested), ownerId: userId },
           select: { id: true, ownerId: true },
-        })
-      : await prisma.business.findFirst({
+        });
+      }
+    } else {
+      const cached = ownerBusinessCache.get(userId);
+      if (cached) {
+        biz = cached;
+      } else {
+        biz = await prisma.business.findFirst({
           where: { ownerId: userId },
           orderBy: { createdAt: 'asc' },
           select: { id: true, ownerId: true },
         });
+        if (biz) {
+          ownerBusinessCache.set(userId, biz);
+        }
+      }
+    }
 
     if (!biz) {
       return next(

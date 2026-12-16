@@ -47,9 +47,10 @@ export function ContactJobDetailPage() {
   const loadJob = async () => {
     try {
       const res = await api.get(`/api/v1/jobs/${jobId}?businessId=${businessId}`);
-      if (res.data) {
-        setJob(res.data);
-        setEditForm(res.data);
+      const payload = res.data?.data ?? res.data;
+      if (payload && payload.id) {
+        setJob(payload);
+        setEditForm(payload);
       }
     } catch (err) {
       console.error(err);
@@ -151,7 +152,13 @@ export function ContactJobDetailPage() {
             <div>
               <label className="text-sm text-gray-400">Related Invoice</label>
               {job.status === 'COMPLETED' ? (
-                <div className="text-blue-400 cursor-pointer hover:underline">View Auto-Generated Invoice</div>
+                <button
+                  type="button"
+                  onClick={() => navigate((job as any).invoiceId ? `/contact/invoices/${(job as any).invoiceId}` : '/contact/invoices')}
+                  className="text-blue-400 cursor-pointer hover:underline bg-transparent border-none p-0 text-left"
+                >
+                  View Auto-Generated Invoice
+                </button>
               ) : (
                 <div className="text-gray-500">Invoice will be generated on check-out</div>
               )}

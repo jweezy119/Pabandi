@@ -241,12 +241,12 @@ export const register = async (
         return res.status(400).json({ success: false, message: 'Invalid verification code' });
       }
 
-      // Verify password complexity
-      const passwordRegex = /^(?=.*[A-Z])(?=.*[!@#$&*])(?=.*[0-9])(?=.*[a-z]).{8,}$/;
+      // Verify password complexity (accept any non-alphanumeric special character)
+      const passwordRegex = /^(?=.*[A-Z])(?=.*[^A-Za-z0-9])(?=.*[0-9])(?=.*[a-z]).{8,}$/;
       if (!passwordRegex.test(password)) {
         return res.status(400).json({ 
           success: false, 
-          message: 'Password must be at least 8 characters long, and contain at least one uppercase letter, one lowercase letter, one number, and one special character (!@#$&*)' 
+          message: 'Password must be at least 8 characters long, and contain at least one uppercase letter, one lowercase letter, one number, and one special character' 
         });
       }
 
@@ -612,13 +612,6 @@ export const login = async (
       });
     }
 
-    // Ensure auth method exists and update lastUsedAt
-    await findOrCreateUser({
-      provider: 'email',
-      providerId: user.email,
-      email: user.email,
-    });
-
     const activeBusinessId = getActiveBusinessId(user);
 
     // preferredMode drives BusinessGuard/PersonalGuard on the client. It was
@@ -707,6 +700,7 @@ export const refreshToken = async (
         role: true,
         activeMode: true,
         preferredMode: true,
+        business: { select: { id: true } },
       },
     });
 
@@ -714,8 +708,9 @@ export const refreshToken = async (
       throw new CustomError('User not found', 404);
     }
 
+    const activeBusinessId = getActiveBusinessId(user);
     const newToken = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, activeBusinessId: getActiveBusinessId(user), mode: user.preferredMode || 'business' } as JwtPayload,
+      { id: user.id, email: user.email, role: user.role, businessId: activeBusinessId, activeBusinessId, mode: user.preferredMode || 'business' } as JwtPayload,
       JWT_SECRET as Secret,
       { expiresIn: JWT_EXPIRES_IN as any }
     );

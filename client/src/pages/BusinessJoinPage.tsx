@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import apiClient from '../services/api';
+import apiClient, { authService, subscriptionService } from '../services/api';
+import { useAuthStore } from '../store/authStore';
 import { tokens } from '../design-system';
 import toast from 'react-hot-toast';
-import { subscriptionService } from '../services/api';
 
 // ── Icons ──────────────────────────────────────────────────────────────
 const CheckIcon = () => (
@@ -39,6 +39,8 @@ export default function BusinessJoinPage() {
     password: '', confirmPassword: '',
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
@@ -111,8 +113,9 @@ export default function BusinessJoinPage() {
       setError('Please fill in all required fields.');
       return;
     }
-    if (!form.password || form.password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    const pwStrong = /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(form.password);
+    if (!pwStrong) {
+      setError('Password must be 8+ characters with uppercase, lowercase, a number, and a special character.');
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -120,23 +123,38 @@ export default function BusinessJoinPage() {
       return;
     }
     setLoading(true);
+    setError('');
     try {
-      await apiClient.post('/auth/register', {
-        email: form.email,
+      if (!codeSent) {
+        await authService.requestVerificationCode(form.email.trim());
+        setCodeSent(true);
+        toast.success(`Verification code sent to ${form.email.trim()}`);
+        return;
+      }
+      if (verificationCode.trim().length < 4) {
+        setError('Please enter the verification code sent to your email.');
+        return;
+      }
+      const res = await apiClient.post('/auth/register', {
+        email: form.email.trim(),
         password: form.password,
         firstName: form.ownerName.split(' ')[0] || form.ownerName,
         lastName: form.ownerName.split(' ').slice(1).join(' ') || '.',
         phone: form.phone,
         role: 'BUSINESS_OWNER',
         businessName: form.businessName,
+        code: verificationCode.trim(),
+        verificationCode: verificationCode.trim(),
+        tosAccepted: true,
+        riskAccepted: true,
       });
+      const payload = res.data?.data ?? res.data;
+      const accessToken = payload?.token ?? payload?.accessToken;
+      if (accessToken && payload?.user) {
+        useAuthStore.getState().setAuth(payload.user, accessToken, payload?.refreshToken);
+      }
       setSubmitted(true);
-      toast.success('Set up your public profile →', {
-        action: {
-          label: 'Set Up',
-          onClick: () => window.location.href = '/me/profile',
-        },
-      });
+      toast.success('Business account created! Redirecting to ContactOS…');
     } catch (err: any) {
       const msg = err.response?.data?.message || '';
       if (msg.includes('already exists')) {
@@ -484,7 +502,11 @@ export default function BusinessJoinPage() {
               <div className="text-xs text-[var(--soft-stone)] mb-6 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[var(--sage)] animate-pulse"></span> Live Business earnings (example)
               </div>
-              <button className="w-full bg-[#9945FF] text-[var(--warm-ink)] py-3 rounded-xl font-bold hover:bg-[#9945FF]/90 transition-colors flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/login?return_to=/contact/settings/payment')}
+                className="w-full bg-[#9945FF] text-white py-3 rounded-xl font-bold hover:bg-[#9945FF]/90 transition-colors flex items-center justify-center gap-2"
+              >
                 ◎ Connect Phantom
               </button>
             </div>
@@ -727,8 +749,29 @@ export default function BusinessJoinPage() {
                 </button>
               </div>
 
+              {codeSent && (
+                <div>
+                  <label htmlFor="verificationCode" className="block text-sm font-medium text-on-surface-variant mb-1">
+                    Email Verification Code *
+                  </label>
+                  <input
+                    id="verificationCode"
+                    name="verificationCode"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={verificationCode}
+                    onChange={(e) => setVerificationCode(e.target.value)}
+                    placeholder="Enter 6-digit code sent to your email"
+                    className="input-field"
+                  />
+                </div>
+              )}
+
               <button type="submit" disabled={loading} className="w-full bg-white text-black font-headline text-sm font-bold py-3.5 rounded-xl hover:bg-[var(--warm-sand)] transition-colors shadow-sm disabled:opacity-60">
-                {loading ? 'Creating account...' : 'Create Account'}
+                {loading
+                  ? (codeSent ? 'Creating account...' : 'Sending code...')
+                  : (codeSent ? 'Verify & Create Account' : 'Send Verification Code')}
               </button>
             </form>
           </div>

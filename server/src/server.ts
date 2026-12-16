@@ -77,11 +77,6 @@ httpServer.listen(parsedPort, '0.0.0.0', async () => {
     void logSchemaCheck().then((result) => {
       setSchemaCheckStatus(result);
     });
-    setInterval(() => {
-      void logSchemaCheck().then((result) => {
-        setSchemaCheckStatus(result);
-      });
-    }, 10 * 60 * 1000).unref();
   });
 
   // Background Crons & In-Process Queue Consumer

@@ -13,7 +13,7 @@ import { disputeService } from '../../services/api';
  */
 
 const navItems = [
-  { path: '/contact/leads', label: 'Leads', icon: 'person_add' },
+  { path: '/contact/clients', label: 'Clients', icon: 'person_add' },
   { path: '/contact/deals', label: 'Guaranteed Bookings', icon: 'workspace_premium' },
   { path: '/contact/activities', label: 'Activities', icon: 'notifications' },
   { path: '/contact/arbitration', label: 'Arbitration', icon: 'gavel' },

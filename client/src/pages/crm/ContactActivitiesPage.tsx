@@ -43,26 +43,34 @@ export function ContactActivitiesPage() {
   useEffect(() => {
     if (businessId) {
       loadData();
+    } else {
+      setLoading(false);
     }
   }, [businessId]);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [actRes, cliRes, dealRes] = await Promise.all([
+      const [actRes, taskRes, cliRes, dealRes] = await Promise.all([
         fetch(`${API_BASE}/api/v1/crm/activities?businessId=${businessId}`, { headers: getHeaders() }),
+        fetch(`${API_BASE}/api/v1/crm/tasks?businessId=${businessId}`, { headers: getHeaders() }),
         fetch(`${API_BASE}/api/v1/crm/clients?businessId=${businessId}`, { headers: getHeaders() }),
         fetch(`${API_BASE}/api/v1/crm/deals?businessId=${businessId}`, { headers: getHeaders() }),
       ]);
-      // readList, not `await res.json()`. This endpoint returns a bare array on
-      // success and `{error}` on failure, so an unchecked read put an OBJECT into
-      // `activities` the moment the token expired — and the line below calls
-      // activities.filter(), which threw and rendered the error boundary. It
-      // presented as "this page ran into a problem"; the console had nothing.
-      const [acts, clients_, deals_] = await Promise.all([
-        readList(actRes), readList(cliRes), readList(dealRes),
+      const [acts, tasks_, clients_, deals_] = await Promise.all([
+        readList(actRes), readList(taskRes), readList(cliRes), readList(dealRes),
       ]);
-      setActivities(acts.items);
+      const normalizedTasks = tasks_.items.map((t: any) => ({
+        ...t,
+        type: 'TASK',
+        completed: t.status === 'DONE' || t.status === 'COMPLETED',
+        description: t.description || t.title,
+        createdAt: t.createdAt || t.dueDate || new Date().toISOString(),
+      }));
+      const merged = [...acts.items, ...normalizedTasks].sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+      setActivities(merged);
       setClients(clients_.items);
       setDeals(deals_.items);
 

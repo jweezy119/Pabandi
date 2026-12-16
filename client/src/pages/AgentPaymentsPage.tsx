@@ -53,9 +53,14 @@ export default function AgentPaymentsPage() {
               <li>• Currency: USDC</li>
               <li>• Scheme: x402</li>
             </ul>
-            <Link to="/.well-known/agent.json" className="text-sm text-[var(--clay)] hover:underline">
+            <a
+              href={`${(import.meta.env.VITE_API_URL || 'https://api.pabandi.com').replace(/\/api\/v1\/?$/, '')}/.well-known/agent.json`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-[var(--clay)] hover:underline"
+            >
               View Agent Card →
-            </Link>
+            </a>
           </div>
 
           <div className="p-6 rounded-[var(--radius-card)] bg-white border border-[rgba(191,179,163,0.3)] shadow-[var(--shadow-soft)]">
@@ -81,7 +86,7 @@ export default function AgentPaymentsPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link
-              to="/marketplace"
+              to="/gigs"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-[var(--radius-btn)] bg-[var(--clay)] text-[var(--warm-ink)] hover:bg-[var(--terracotta)] transition-colors"
             >
               Browse Jobs <ArrowRight className="w-4 h-4" />

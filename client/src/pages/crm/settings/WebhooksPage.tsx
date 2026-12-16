@@ -19,6 +19,8 @@ export function WebhooksPage() {
     if (businessId) {
       loadWebhooks();
       loadDeliveries();
+    } else {
+      setLoading(false);
     }
   }, [businessId]);
 
@@ -39,7 +41,10 @@ export function WebhooksPage() {
   const loadWebhooks = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/v1/webhooks?businessId=${businessId}`, { headers: getHeaders() });
-      if (res.ok) setWebhooks(await res.json());
+      if (res.ok) {
+        const body = await res.json();
+        setWebhooks(Array.isArray(body) ? body : (body?.data ?? []));
+      }
     } finally {
       setLoading(false);
     }
@@ -49,11 +54,16 @@ export function WebhooksPage() {
     const url = prompt('Enter webhook target URL:');
     if (!url) return;
     try {
-      await fetch(`${API_BASE}/api/v1/webhooks`, {
+      const res = await fetch(`${API_BASE}/api/v1/webhooks`, {
         method: 'POST',
         headers: getHeaders(),
-        body: JSON.stringify({ businessId, data: { targetUrl: url, subscribedEvents: ['*'] } })
+        body: JSON.stringify({ businessId, url, targetUrl: url, events: ['*'], subscribedEvents: ['*'] })
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert(body?.error || body?.message || 'Error adding webhook');
+        return;
+      }
       loadWebhooks();
     } catch (err) {
       console.error(err);
@@ -64,7 +74,11 @@ export function WebhooksPage() {
   const deleteWebhook = async (id: string) => {
     if (!confirm('Delete this webhook?')) return;
     try {
-      await fetch(`${API_BASE}/api/v1/webhooks/${id}`, { method: 'DELETE', headers: getHeaders() });
+      const res = await fetch(`${API_BASE}/api/v1/webhooks/${id}`, { method: 'DELETE', headers: getHeaders() });
+      if (!res.ok) {
+        alert('Error deleting webhook');
+        return;
+      }
       loadWebhooks();
     } catch (err) {
       console.error(err);
