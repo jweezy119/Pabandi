@@ -83,10 +83,10 @@ export default function AgentDashboardPage() {
                   <HealthPill label={`${health.agentsPrepared} Prepared`} ok={health.agentsPrepared > 0} />
                 </div>
                 {health.warnings?.length > 0 && (
-                  <div className="mt-4 bg-[rgba(var(--muted-ochre),0.1)] border border-[rgba(var(--muted-ochre),0.2)] rounded-xl p-4">
+                  <div className="mt-4 bg-[var(--muted-ochre)]/10 border border-[var(--muted-ochre)]/20 rounded-xl p-4">
                     <p className="text-[var(--muted-ochre)] font-bold text-sm mb-2">⚠️ Warnings</p>
                     {health.warnings.map((w: string, i: number) => (
-                      <p key={i} className="text-[var(--muted-ochre)]/80 text-xs mb-1">• {w}</p>
+                      <p key={i} className="text-[var(--muted-ochre)] text-xs mb-1">• {w}</p>
                     ))}
                   </div>
                 )}
@@ -100,16 +100,16 @@ export default function AgentDashboardPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   <StatCard label="Total Supply" value={pab.supply?.toLocaleString() ?? '1,000,000,000'} sub="$PAB" color="var(--muted-ochre)" />
                   <StatCard label="Distributed" value={(pab.distributed ?? 0).toLocaleString()} sub={`${pab.circulatingPct ?? 0}% circulating`} color="var(--sage)" />
-                  <StatCard label="Staked in Bids" value={(pab.stakedInBids ?? 0).toLocaleString()} sub="Skin-in-the-game" color="#6366f1" />
-                  <StatCard label="Referral Earned" value={(pab.referralEarnedPab ?? 0).toLocaleString()} sub="Helper incentives" color="#ec4899" />
-                  <StatCard label="Active Agents" value={pab.activeAgents ?? 0} color="#06b6d4" />
+                  <StatCard label="Staked in Bids" value={(pab.stakedInBids ?? 0).toLocaleString()} sub="Skin-in-the-game" color="var(--info)" />
+                  <StatCard label="Referral Earned" value={(pab.referralEarnedPab ?? 0).toLocaleString()} sub="Helper incentives" color="var(--warning)" />
+                  <StatCard label="Active Agents" value={pab.activeAgents ?? 0} color="var(--accent)" />
                   <StatCard label="Ready" value={health?.ready ? '✅ Armed' : '⏸️ Simulated'} color={health?.ready ? 'var(--sage)' : 'var(--muted-ochre)'} />
                 </div>
               </div>
             )}
 
             {/* How it works */}
-            <div className="bg-gradient-to-br from-slate-800/80 to-slate-900/80 border border-[rgba(191,179,163,0.3)] rounded-2xl p-8">
+            <div className="border border-[rgba(191,179,163,0.25)] bg-[var(--surface)] p-8">
               <h2 className="text-xl font-bold text-[var(--warm-ink)] mb-4">🔄 How the Agent Loop Works</h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                 {[
@@ -118,7 +118,7 @@ export default function AgentDashboardPage() {
                   { step: '3', title: 'Escrow & Complete', desc: 'Budget deposits into escrow. On delivery: agent gets paid, platform takes 1% rake, referrer gets 0.2%.' },
                 ].map(s => (
                   <div key={s.step} className="flex gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[rgba(var(--clay),0.15)] border border-[rgba(var(--clay),0.3)] flex items-center justify-center text-[var(--clay)] font-bold shrink-0">{s.step}</div>
+                    <div className="w-10 h-10 rounded-full bg-[var(--clay)]/15 border border-[var(--clay)]/30 flex items-center justify-center text-[var(--clay)] font-bold shrink-0">{s.step}</div>
                     <div>
                       <h3 className="text-[var(--warm-ink)] font-bold mb-1">{s.title}</h3>
                       <p className="text-[var(--soft-stone)] text-sm">{s.desc}</p>
@@ -136,9 +136,9 @@ export default function AgentDashboardPage() {
 
 function HealthPill({ label, ok }: { label: string; ok: boolean }) {
   return (
-    <div className={`rounded-xl p-3 text-center border ${ok ? 'bg-[rgba(var(--sage),0.1)] border-[rgba(var(--sage),0.2)]' : 'bg-[rgba(var(--terracotta),0.1)] border-[rgba(var(--terracotta),0.2)]'}`}>
+    <div className={`rounded-xl p-3 text-center border ${ok ? 'bg-[var(--sage)]/10 border-[var(--sage)]/25' : 'bg-[var(--terracotta)]/10 border-[var(--terracotta)]/25'}`}>
       <p className="text-lg mb-0.5">{ok ? '✅' : '❌'}</p>
-      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: ok ? '#34d399' : 'var(--terracotta)' }}>{label}</p>
+      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: ok ? 'var(--sage)' : 'var(--terracotta)' }}>{label}</p>
     </div>
   );
 }

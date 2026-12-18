@@ -235,7 +235,7 @@ export default function TrustOSPage() {
                   className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all ${
                     active
                       ? 'bg-[var(--pbn-accent,#4fd1c5)] text-slate-950 shadow-md font-bold'
-                      : 'text-[var(--pbn-text-muted,#94a3b8)] hover:text-white hover:bg-white/[0.04]'
+                      : 'text-[#4b5563] hover:text-[#0f172a] hover:bg-white/[0.04]'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -324,7 +324,7 @@ export default function TrustOSPage() {
                   <button
                     onClick={fetchLedger}
                     disabled={loadingLedger}
-                    className="px-3 py-2 rounded-xl text-xs border border-[var(--pbn-border,#334155)] hover:bg-white/[0.04] text-[var(--pbn-text,#f1f5f9)] flex items-center gap-1.5 font-medium"
+                    className="px-3 py-2 rounded-xl text-xs border border-[var(--pbn-border,#334155)] hover:bg-white/[0.04] text-[#334155] hover:text-[#0f172a] flex items-center gap-1.5 font-medium"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loadingLedger ? 'animate-spin' : ''}`} />
                     <span>Refresh</span>

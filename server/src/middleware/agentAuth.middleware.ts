@@ -62,6 +62,12 @@ async function resolveAgentKey(req: Request) {
 
   if (!owner) throw new CustomError('Agent key owner not found', 401);
 
+  const agentPassportId =
+    req.header('x-agent-passport-id')?.trim() ||
+    req.header('x-agent-kya')?.trim() ||
+    undefined;
+  const mandateId = req.header('x-agent-mandate-id')?.trim() || undefined;
+
   (req as AuthRequest).user = {
     id: owner.id,
     email: owner.email,
@@ -72,6 +78,8 @@ async function resolveAgentKey(req: Request) {
     businessId: owner.business?.id,
     agentKeyId: key.id,
     agentId: key.agentId ?? undefined,
+    agentPassportId,
+    mandateId,
     scopes: key.scopes,
     spendLimitUsd: key.spendLimitUsd,
     spendUsedUsd: key.spendUsedUsd,

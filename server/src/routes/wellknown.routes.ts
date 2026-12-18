@@ -180,4 +180,24 @@ router.get('/agent-card.json', (_req: Request, res: Response) => {
   res.json(buildA2AAgentCard());
 });
 
+/**
+ * Pabandi Verified Supply & Settlement Manifest (RFC 0001).
+ * Free and unauthenticated so external agents can discover supply endpoints,
+ * supported settlement rails, MCP endpoint, and trust verification URL.
+ */
+export const PABANDI_SUPPLY_MANIFEST = {
+  protocol: 'pabandi-supply/1',
+  verticals: ['auto_repair'],
+  region: 'US-IL',
+  rails: ['square', 'solana-usdc', 'x402'],
+  mcp_endpoint: '/mcp',
+  trust_verify_url: '/api/v1/trust/verify',
+} as const;
+
+router.get('/pabandi-supply.json', (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(PABANDI_SUPPLY_MANIFEST);
+});
+
 export default router;

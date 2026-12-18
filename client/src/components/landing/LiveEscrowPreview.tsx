@@ -255,6 +255,7 @@ export function LiveEscrowPreview() {
                 <span style={{ color: 'var(--clay)' }}>{scale} / 5</span>
               </label>
               <input
+                aria-label="Scope Scale"
                 type="range"
                 min="1"
                 max="5"
@@ -269,6 +270,7 @@ export function LiveEscrowPreview() {
                 <span style={{ color: 'var(--terracotta)' }}>{urgency === 5 ? 'Rush (24h)' : urgency >= 3 ? 'Standard' : 'Flexible'}</span>
               </label>
               <input
+                aria-label="Urgency"
                 type="range"
                 min="1"
                 max="5"

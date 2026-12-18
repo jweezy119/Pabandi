@@ -3,6 +3,12 @@ import { agentToolHandlers } from '../services/agentTools.handlers';
 import { TOOL_SCOPES, userHasScope } from '../services/agentScopes.service';
 import { evaluatePolicy } from '../services/agentPolicy.service';
 import { recordToolReceipt } from '../services/agentReceiptStore.service';
+import {
+  MandateError,
+  releaseMandateSpend,
+  reserveMandateSpend,
+  verifyAgentKya,
+} from '../services/agentMandate.service';
 import { MCP_RESOURCES, MCP_RESOURCE_TEMPLATES, readMcpResource } from './pabandiMcpResources';
 import { MCP_PROMPTS, getMcpPrompt } from './pabandiMcpPrompts';
 
@@ -41,6 +47,8 @@ const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
   pabandi_search_auto_repair: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_book_auto_repair: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   pabandi_check_shop_trust: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_search_verified_supply: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_get_supply_terms: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_ai_status: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_ai_classify: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -310,6 +318,32 @@ const RAW_TOOLS: McpTool[] = [
       type: 'object',
       properties: {
         shopId: { type: 'string', description: 'Auto repair shop Business ID' },
+      },
+      required: ['shopId'],
+    },
+  },
+  {
+    name: 'pabandi_search_verified_supply',
+    description: 'Search KYB + Trust Passport verified suppliers (starting with US-IL auto repair). Strictly returns only active shops with valid license/insurance proof hashes, active TrustPassport, settledEscrowCount, and disputeRate.',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        vertical: { type: 'string', description: 'Supply vertical (e.g. "auto_repair")' },
+        zip: { type: 'string', description: 'US ZIP code or city (e.g. "60601")' },
+        serviceType: { type: 'string', description: 'Requested service (e.g. "brakes", "oil change", "diagnostic")' },
+      },
+      required: ['vertical'],
+    },
+  },
+  {
+    name: 'pabandi_get_supply_terms',
+    description: 'Return DRPE deposit tiers, accepted settlement rails (square, solana-usdc, x402), and non-custodial escrow terms for a verified supplier shop.',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        shopId: { type: 'string', description: 'Verified supplier Business ID' },
       },
       required: ['shopId'],
     },
@@ -1090,6 +1124,16 @@ const KEY_REQUIRED_TOOLS = new Set([
   'pabandi_dispute_submit_evidence',
 ]);
 
+/** Exact agent escrow/booking tools gated by identity-bound KYA (AgentPassport). */
+export const KYA_REQUIRED_TOOLS = new Set([
+  'pabandi_create_booking',
+  'pabandi_book_auto_repair',
+  'pabandi_release_escrow',
+  'pabandi_refund_booking',
+  'pabandi_mark_checkin',
+  'pabandi_prepare_escrow_link',
+]);
+
 /** Per-key MCP budgets. /mcp has no Express rate limiter, so enforce here. */
 const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   // /mcp has no Express rate limiter. Money-moving tools were missing here,
@@ -1147,6 +1191,8 @@ const TOOL_RATE_LIMITS: Record<string, { max: number; windowMs: number }> = {
   pabandi_crm_setup_workspace: { max: 5, windowMs: 60_000 },
   pabandi_prepare_escrow_link: { max: 10, windowMs: 60_000 },
   pabandi_receipt_proof: { max: 60, windowMs: 60_000 },
+  pabandi_search_verified_supply: { max: 30, windowMs: 60_000 },
+  pabandi_get_supply_terms: { max: 30, windowMs: 60_000 },
 };
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -1253,11 +1299,66 @@ export async function callTool(name: string, args: Record<string, unknown>, user
     };
   }
 
+  const actor = { agentId: user?.agentId, agentKeyId: user?.agentKeyId, userId: user?.id };
+  const receiptPayment = user?.x402Payment
+    ? {
+        scheme: 'x402' as const,
+        rail: user.x402Payment.rail || 'solana-mainnet',
+        asset: 'USDC',
+        amountAtomic: user.x402Payment.amountAtomic,
+        txSignature: user.x402Payment.txSignature ?? user.x402Payment.sessionId ?? null,
+        settled: Boolean(user.x402Payment.settled),
+      }
+    : null;
+
+  // Identity-bound KYA gate on all escrow/booking tools.
+  let verifiedPassportJti: string | null = null;
+  if (KYA_REQUIRED_TOOLS.has(name)) {
+    const kya = await verifyAgentKya(user, args);
+    if (!kya.valid) {
+      const receiptMeta = await recordToolReceipt({
+        actor,
+        tool: name,
+        args,
+        policy: {
+          policyId: 'kya-gate',
+          decision: 'deny',
+          spendLimitUsd: user?.spendLimitUsd ?? null,
+          spendUsedUsd: user?.spendUsedUsd ?? null,
+        },
+        errorCode: 'KYA_REQUIRED',
+        payment: receiptPayment,
+      });
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              code: 'KYA_REQUIRED',
+              status: 403,
+              verify_url: kya.verify_url,
+              error: kya.error,
+              reason: kya.reason,
+              ...(receiptMeta ? { receiptId: receiptMeta.id, receiptHash: receiptMeta.digest } : {}),
+            }),
+          },
+        ],
+        isError: true,
+        ...(receiptMeta ? { _meta: { receiptId: receiptMeta.id, receiptHash: receiptMeta.digest } } : {}),
+      };
+    }
+    verifiedPassportJti = kya.passportId;
+  }
+
   // Deterministic policy gate. Only an explicitly named USD amount is used:
   // many tools have an `amount` that is not money (counts, PAB, task numbers),
   // and misreading one would deny valid calls.
   const amountUsd =
-    typeof (args as any)?.amountUsd === 'number' ? (args as any).amountUsd : undefined;
+    typeof (args as any)?.amountUsd === 'number'
+      ? (args as any).amountUsd
+      : typeof (args as any)?.depositAmount === 'number'
+        ? (args as any).depositAmount
+        : undefined;
   const policyEvaluation = evaluatePolicy(
     { tool: name, amountUsd },
     {
@@ -1268,24 +1369,23 @@ export async function callTool(name: string, args: Record<string, unknown>, user
         : undefined,
     },
   );
-  const actor = { agentId: user?.agentId, agentKeyId: user?.agentKeyId, userId: user?.id };
   const receiptPolicy = {
-    policyId: 'mcp-default',
+    policyId: verifiedPassportJti ? 'mcp-kya-mandate' : 'mcp-default',
     decision: policyEvaluation.decision,
     spendLimitUsd: user?.spendLimitUsd ?? null,
     spendUsedUsd: user?.spendUsedUsd ?? null,
   };
 
   if (policyEvaluation.decision !== 'allow') {
-    if (user) {
-      await recordToolReceipt({
-        actor,
-        tool: name,
-        args,
-        policy: receiptPolicy,
-        errorCode: policyEvaluation.decision === 'deny' ? 'POLICY_DENIED' : 'APPROVAL_REQUIRED',
-      });
-    }
+    const receiptMeta = await recordToolReceipt({
+      actor,
+      tool: name,
+      args,
+      policy: receiptPolicy,
+      errorCode: policyEvaluation.decision === 'deny' ? 'POLICY_DENIED' : 'APPROVAL_REQUIRED',
+      passportJti: verifiedPassportJti,
+      payment: receiptPayment,
+    });
     return {
       content: [
         {
@@ -1302,25 +1402,93 @@ export async function callTool(name: string, args: Record<string, unknown>, user
         },
       ],
       isError: true,
+      ...(receiptMeta ? { _meta: { receiptId: receiptMeta.id, receiptHash: receiptMeta.digest } } : {}),
     };
+  }
+
+  // Atomic AgentMandate enforcement in Prisma transaction when a mandate is present or active.
+  let reservedMandate: { mandateId: string; amountUsd: number } | null = null;
+  const mandateId =
+    (typeof (args as any)?.mandateId === 'string' && (args as any).mandateId.trim()) ||
+    user?.mandateId ||
+    undefined;
+  const shopIdForMandate =
+    (typeof (args as any)?.shopId === 'string' && (args as any).shopId.trim()) ||
+    (typeof (args as any)?.businessId === 'string' && (args as any).businessId.trim()) ||
+    undefined;
+
+  if (KYA_REQUIRED_TOOLS.has(name) && user?.agentKeyId && (mandateId || (amountUsd && amountUsd > 0))) {
+    const reserveAmount = amountUsd && amountUsd > 0 ? amountUsd : 0;
+    if (reserveAmount > 0) {
+      try {
+        const reserved = await reserveMandateSpend({
+          mandateId,
+          agentKeyId: user.agentKeyId,
+          userId: user.id,
+          shopId: shopIdForMandate,
+          amountUsd: reserveAmount,
+        });
+        if (reserved) {
+          reservedMandate = { mandateId: reserved.mandateId, amountUsd: reserveAmount };
+        }
+      } catch (err: any) {
+        const errCode = err instanceof MandateError ? err.code : 'MANDATE_ERROR';
+        const receiptMeta = await recordToolReceipt({
+          actor,
+          tool: name,
+          args,
+          policy: { ...receiptPolicy, decision: 'deny' },
+          errorCode: errCode,
+          passportJti: verifiedPassportJti,
+          payment: receiptPayment,
+        });
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                code: errCode,
+                status: err instanceof MandateError ? err.status : 403,
+                error: err?.message || 'AgentMandate check failed',
+              }),
+            },
+          ],
+          isError: true,
+          ...(receiptMeta ? { _meta: { receiptId: receiptMeta.id, receiptHash: receiptMeta.digest } } : {}),
+        };
+      }
+    }
   }
 
   try {
     const result = await agentToolHandlers[name]?.(args as any, user);
-    if (user) {
-      await recordToolReceipt({ actor, tool: name, args, policy: receiptPolicy, result });
-    }
-    return { content: [{ type: 'text', text: JSON.stringify(result) }], isError: false };
+    const receiptMeta = await recordToolReceipt({
+      actor,
+      tool: name,
+      args,
+      policy: receiptPolicy,
+      result,
+      passportJti: verifiedPassportJti,
+      payment: receiptPayment,
+    });
+    return {
+      content: [{ type: 'text', text: JSON.stringify(result) }],
+      isError: false,
+      ...(receiptMeta ? { _meta: { receiptId: receiptMeta.id, receiptHash: receiptMeta.digest } } : {}),
+    };
   } catch (error: any) {
-    if (user) {
-      await recordToolReceipt({
-        actor,
-        tool: name,
-        args,
-        policy: receiptPolicy,
-        errorCode: 'TOOL_EXECUTION_ERROR',
-      });
+    if (reservedMandate) {
+      await releaseMandateSpend(reservedMandate.mandateId, reservedMandate.amountUsd);
     }
+    const receiptMeta = await recordToolReceipt({
+      actor,
+      tool: name,
+      args,
+      policy: receiptPolicy,
+      errorCode: 'TOOL_EXECUTION_ERROR',
+      passportJti: verifiedPassportJti,
+      payment: receiptPayment,
+    });
     return {
       content: [
         {
@@ -1332,6 +1500,7 @@ export async function callTool(name: string, args: Record<string, unknown>, user
         },
       ],
       isError: true,
+      ...(receiptMeta ? { _meta: { receiptId: receiptMeta.id, receiptHash: receiptMeta.digest } } : {}),
     };
   }
 }

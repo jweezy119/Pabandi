@@ -117,7 +117,7 @@ export default function ShariaCompliancePage() {
             <Link 
               to="/" 
               className="inline-flex items-center gap-2 text-xs font-mono text-[#8a9aa8] hover:text-[#4fd1c5] transition-colors focus-visible:ring-2 focus-visible:ring-[#4fd1c5] focus-visible:outline-none rounded px-2 py-1"
-              aria-label="Navigate back to home"
+              aria-label="Pabandi Core — navigate back to home"
             >
               <ArrowLeft size={14} className={isRTL ? 'rotate-180' : ''} />
               <span>{t('Pabandi Core', 'پابندی کور')}</span>
@@ -725,7 +725,7 @@ export default function ShariaCompliancePage() {
             <span>•</span>
             <Link to="/pricing" className="hover:text-[#4fd1c5] transition-colors">Fair Pricing</Link>
             <span>•</span>
-            <span className="text-[#5a6a78]">WCAG 2.1 AA Compliant</span>
+            <span className="text-[#9aa8b4]">WCAG 2.1 AA Compliant</span>
           </div>
         </div>
       </footer>

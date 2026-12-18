@@ -65,6 +65,7 @@
     "@typescript-eslint/parser": "^8.46.0",
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.4.16",
+    "axe-core": "^4.14.1",
     "eslint": "^8.57.1",
     "eslint-plugin-react": "^7.33.2",
     "eslint-plugin-react-hooks": "^4.6.0",
@@ -82,7 +83,11 @@
     "type-check": "tsc --noEmit",
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:contrast": "playwright test --config=playwright.contrast.config.ts",
+    "test:contrast-sweep": "playwright test --config=playwright.sweep.config.ts",
+    "test:audit-panel": "playwright test --config=playwright.auth-ui.config.ts",
+    "test:contrast-auth": "playwright test --config=playwright.sweep.auth.config.ts"
   },
   "overrides": {
     "@grpc/grpc-js": "^1.13.7",

@@ -2,6 +2,7 @@ import { AgentToolUser, agentTools, assertBookingAccess } from './agentTools.ser
 import { getPaidProofByPublicId, listPaidProofsForWorker } from './paidProof.service';
 import { webacyRiskService } from './webacyRisk.service';
 import { autoRepairService } from './autoRepair.service';
+import { verifiedSupplyService } from './verifiedSupply.service';
 import { agentCrmTools } from './agentCrmTools.service';
 import { aiProviderStatus } from './ai/aiProvider.router';
 import { aiNlpService } from './ai.nlp.service';
@@ -96,6 +97,14 @@ export const agentToolHandlers: Record<string, Handler> = {
     autoRepairService.checkShopTrust({
       shopId: String(args.shopId || ''),
     }),
+  pabandi_search_verified_supply: (args) =>
+    verifiedSupplyService.searchVerifiedSupply({
+      vertical: args.vertical ? String(args.vertical) : 'auto_repair',
+      zip: args.zip ? String(args.zip) : undefined,
+      serviceType: args.serviceType ? String(args.serviceType) : undefined,
+    }),
+  pabandi_get_supply_terms: (args) =>
+    verifiedSupplyService.getSupplyTerms(String(args.shopId || '')),
   pabandi_ai_status: async () => ({ providers: aiProviderStatus(), jev: jevStatus() }),
   pabandi_ai_classify: async (args) => {
     const message = sanitizeUntrusted(String(args.message || ''), { label: 'agent-message' });

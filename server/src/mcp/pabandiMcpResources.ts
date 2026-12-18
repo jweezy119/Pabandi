@@ -2,6 +2,7 @@ import { AgentToolUser } from '../services/agentTools.service';
 import { agentCrmTools } from '../services/agentCrmTools.service';
 import { agentTrustTools } from '../services/agentTrustTools.service';
 import { userHasScope } from '../services/agentScopes.service';
+import { verifiedSupplyService } from '../services/verifiedSupply.service';
 
 export interface McpResource {
   uri: string;
@@ -48,6 +49,12 @@ export const MCP_RESOURCES: McpResource[] = [
     description: 'Authenticated owner Trust OS passport: payment, show-up, and delivery scores, verification state, and Solana attestations.',
     mimeType: 'application/json',
   },
+  {
+    uri: 'pabandi://supply/auto-repair',
+    name: 'Verified Auto Repair Supply (US-IL)',
+    description: 'Active KYB + Trust Passport verified US auto repair shops with service capabilities, trustBand, bayCapacity, and Fair-Price / DRPE pricing policy. Public discovery resource.',
+    mimeType: 'application/json',
+  },
 ];
 
 export const MCP_RESOURCE_TEMPLATES: McpResourceTemplate[] = [
@@ -60,11 +67,26 @@ export const MCP_RESOURCE_TEMPLATES: McpResourceTemplate[] = [
 ];
 
 export async function readMcpResource(uri: string, user?: AgentToolUser) {
+  const cleanUri = String(uri || '').trim();
+
+  // Public discovery resource: free and unauthenticated so agents can discover
+  // verified supply before paying via x402 for premium catalog/terms/trust queries.
+  if (cleanUri === 'pabandi://supply/auto-repair') {
+    const supply = await verifiedSupplyService.listAutoRepairSupplyResource();
+    return {
+      contents: [
+        {
+          uri: cleanUri,
+          mimeType: 'application/json',
+          text: JSON.stringify(supply, null, 2),
+        },
+      ],
+    };
+  }
+
   if (!user) {
     throw Object.assign(new Error('Authentication required to read Pabandi workspace resources.'), { code: -32001 });
   }
-
-  const cleanUri = String(uri || '').trim();
 
   if (cleanUri === 'pabandi://crm/workspace') {
     if (!userHasScope(user, 'pabandi_crm_dashboard')) {

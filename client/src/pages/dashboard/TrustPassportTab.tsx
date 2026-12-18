@@ -230,11 +230,12 @@ export default function TrustPassportTab({ embedded = false }: TrustPassportTabP
         <form onSubmit={handleGenerateProof} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--pbn-text, #f1f5f9)' }}>
+              <label htmlFor="trust-min-score" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--pbn-text, #f1f5f9)' }}>
                 I want to prove my Trust Score is greater than:
               </label>
               <div className="relative">
                 <input
+                  id="trust-min-score"
                   type="number"
                   min={1}
                   max={1000}
@@ -253,11 +254,12 @@ export default function TrustPassportTab({ embedded = false }: TrustPassportTabP
             </div>
 
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--pbn-text, #f1f5f9)' }}>
+              <label htmlFor="trust-max-dispute-rate" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--pbn-text, #f1f5f9)' }}>
                 And my Dispute Rate is less than:
               </label>
               <div className="relative">
                 <input
+                  id="trust-max-dispute-rate"
                   type="number"
                   min={0.1}
                   max={100}

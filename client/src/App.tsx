@@ -26,6 +26,7 @@ const IamConsolePage = lazy(() => import('./pages/developer/IamConsolePage'));
 const SulhaCasePage = lazy(() => import('./pages/SulhaCasePage'));
 const ArbiterPanelPage = lazy(() => import('./pages/ArbiterPanelPage'));
 const AgentPaymentsPage = lazy(() => import('./pages/AgentPaymentsPage'));
+const AgentConsolePage = lazy(() => import('./pages/AgentConsolePage'));
 const AgentsLandingPage = lazy(() => import('./pages/AgentsLandingPage'));
 const AgentsRegisterPage = lazy(() => import('./pages/AgentsRegisterPage'));
 const VCVerifyPage = lazy(() => import('./pages/vc/VCVerifyPage'));
@@ -712,6 +713,7 @@ function AnimatedAppRoutes() {
             <Route path="iam" element={<Navigate to="/developer/iam" replace />} />
             <Route path="agent-payments" element={<AgentPaymentsPage />} />
             <Route path="agents" element={<AgentsLandingPage />} />
+            <Route path="agents/console" element={<AgentConsolePage />} />
             <Route path="agents/register" element={<AgentsRegisterPage />} />
             <Route path="verify" element={<VCVerifyPage />} />
             <Route path="vc/verify" element={<VCVerifyPage />} />

@@ -1,24 +1,222 @@
 @import "tailwindcss";
 
 @theme {
+  /* Kept for the old utility names; new code should use the semantic classes. */
   --color-brand-50: #f0fdfa;
   --color-brand-100: #ccfbf1;
   --color-brand-500: #14b8a6;
   --color-brand-600: #0d9488;
   --color-brand-900: #134e4a;
-  --color-dark-900: #0f172a;
-  --color-dark-800: #1e293b;
-  --color-dark-700: #334155;
+  --color-dark-900: #0b1119;
+  --color-dark-800: #111a24;
+  --color-dark-700: #1c2836;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+   Semantic palette.
+   Every text colour below was chosen against the surfaces it sits on, not
+   against a hue wheel: --muted and --faint are >= 4.5:1 on --bg and on
+   --surface, so they are safe for body/meta text, never just decoration.
+   ───────────────────────────────────────────────────────────────────── */
+:root {
+  --bg: #0b1119;
+  --surface: #111a24;
+  --surface-2: #16212c;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --text: #e8eef4;
+  --muted: #a3b1bf;
+  --faint: #8494a3;
+
+  --accent: #4fd1c5;
+  --accent-soft: rgba(79, 209, 197, 0.12);
+  --accent-border: rgba(79, 209, 197, 0.32);
+
+  --sage: #6ee7b7;
+  --sage-soft: rgba(110, 231, 183, 0.12);
+  --info: #93c5fd;
+  --info-soft: rgba(147, 197, 253, 0.12);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --danger: #fca5a5;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+
+  --code-bg: #0b1119;
+  --code-text: #dbe4ec;
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+  }
   body {
-    @apply bg-dark-900 text-slate-100 font-sans antialiased m-0 p-0 overflow-x-hidden;
+    @apply m-0 p-0 font-sans antialiased;
+    background: var(--bg);
+    color: var(--text);
   }
 }
 
-@layer utilities {
-  .glass-panel {
-    @apply bg-dark-800/50 backdrop-blur-md border border-slate-700/50 shadow-xl rounded-xl;
+/* ── Semantic primitives ─────────────────────────────────────────────── */
+.app-bg {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.panel-muted {
+  background: var(--surface-2);
+}
+
+.text-heading {
+  color: var(--text);
+}
+
+.text-muted {
+  color: var(--muted);
+}
+
+.text-faint {
+  color: var(--faint);
+}
+
+.text-accent {
+  color: var(--accent);
+}
+
+.text-sage {
+  color: var(--sage);
+}
+
+.text-info {
+  color: var(--info);
+}
+
+.text-warning {
+  color: var(--warning);
+}
+
+.text-danger {
+  color: var(--danger);
+}
+
+.border-subtle {
+  border-color: var(--border);
+}
+
+.hover-panel:hover {
+  border-color: var(--border-strong);
+}
+
+.subtle-ring {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* Focus is never removed; every control gets the same visible ring. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Page entrance: one short, respect-reduced-motion fade. */
+.page-enter {
+  animation: page-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Code blocks: light text on a near-black field, with readable token colours. */
+.code-block {
+  background: var(--code-bg);
+  color: var(--code-text);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.code-block .tok-key {
+  color: #a5b4fc;
+}
+
+.code-block .tok-str {
+  color: #86efac;
+}
+
+.code-block .tok-num {
+  color: #fcd34d;
+}
+
+.code-block .tok-fn {
+  color: #7dd3fc;
+}
+
+.code-block .tok-com {
+  color: #7c8b99;
+}
+
+/* Soft tints used behind status text. */
+.bg-accent-soft {
+  background-color: var(--accent-soft);
+}
+
+.bg-accent {
+  background-color: var(--accent);
+}
+
+.bg-sage-soft {
+  background-color: var(--sage-soft);
+}
+
+.bg-warning-soft {
+  background-color: var(--warning-soft);
+}
+
+.bg-danger-soft {
+  background-color: var(--danger-soft);
+}
+
+.border-accent-border {
+  border-color: var(--accent-border);
+}
+
+/* Scrollbars that match the dark surface. */
+.thin-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

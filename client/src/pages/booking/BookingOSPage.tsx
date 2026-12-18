@@ -145,7 +145,7 @@ function BusinessServiceCard({ business, index }: { business: BusinessItem; inde
           </div>
 
           <div className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--cream)] border border-[rgba(191,179,163,0.3)] text-xs font-bold text-[var(--warm-ink)]">
-            <span className="text-amber-500">★</span>
+            <span className="text-amber-700">★</span>
             <span>{business.rating.toFixed(1)}</span>
             <span className="text-[10px] font-normal text-[var(--soft-stone)]">({business.reviewCount})</span>
           </div>
@@ -246,7 +246,7 @@ function CompactBusinessRow({ business }: { business: BusinessItem }) {
 
       <div className="flex items-center gap-3 shrink-0">
         <div className="text-right hidden sm:block text-xs text-[var(--warm-ink)]">
-          <div className="text-amber-500 font-bold">★ {business.rating.toFixed(1)}</div>
+          <div className="text-amber-700 font-bold">★ {business.rating.toFixed(1)}</div>
           <div className="text-[10px] text-[var(--soft-stone)]">({business.reviewCount})</div>
         </div>
 

@@ -436,8 +436,9 @@ export default function DevelopersPage() {
               {/* Interactive Controls */}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <div>
-                  <label className="block text-xs font-mono text-[#8a9aa8] mb-1.5">Amount</label>
+                  <label htmlFor="orchestrator-amount" className="block text-xs font-mono text-[#8a9aa8] mb-1.5">Amount</label>
                   <input
+                    id="orchestrator-amount"
                     type="number"
                     value={orchestratorAmount}
                     onChange={(e) => setOrchestratorAmount(e.target.value)}
@@ -445,8 +446,9 @@ export default function DevelopersPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-mono text-[#8a9aa8] mb-1.5">Currency</label>
+                  <label htmlFor="orchestrator-currency" className="block text-xs font-mono text-[#8a9aa8] mb-1.5">Currency</label>
                   <select
+                    id="orchestrator-currency"
                     value={orchestratorCurrency}
                     onChange={(e) => setOrchestratorCurrency(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[#0a1118] border border-white/10 text-sm font-mono text-[#e8eef4] focus:outline-none focus:border-[#4fd1c5]"
@@ -457,8 +459,9 @@ export default function DevelopersPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-mono text-[#8a9aa8] mb-1.5">Routing Mode</label>
+                  <label htmlFor="orchestrator-rail" className="block text-xs font-mono text-[#8a9aa8] mb-1.5">Routing Mode</label>
                   <select
+                    id="orchestrator-rail"
                     value={orchestratorRail}
                     onChange={(e) => setOrchestratorRail(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[#0a1118] border border-white/10 text-sm font-mono text-[#e8eef4] focus:outline-none focus:border-[#4fd1c5]"

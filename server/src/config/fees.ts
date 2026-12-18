@@ -231,6 +231,7 @@ export const CATEGORY_PRICING: Record<BusinessCategory, CategoryPricing> = {
   HVAC: { multiplier: 1.0, rationale: 'Heating, ventilation, and air conditioning.' },
   SECURITY: { multiplier: 1.0, rationale: 'Guard patrol and facility protection.' },
   CONTRACTOR: { multiplier: 1.0, rationale: 'General and specialty contracting.' },
+  AUTO_REPAIR: { multiplier: 1.0, rationale: 'Vehicle repair and maintenance.' },
   OTHER: { multiplier: 1.0, rationale: 'Default tier.' },
 };
 

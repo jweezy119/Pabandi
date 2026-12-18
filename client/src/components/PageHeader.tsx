@@ -20,7 +20,7 @@ export default function PageHeader({ title, description, eyebrow, backTo, action
             ← Back
           </Link>
         )}
-        {eyebrow && <p className="mt-3 text-xs font-bold uppercase tracking-widest text-primary/80">{eyebrow}</p>}
+        {eyebrow && <p className="mt-3 text-xs font-bold uppercase tracking-widest text-[var(--terracotta)]">{eyebrow}</p>}
         <h1 className="mt-2 font-headline text-2xl sm:text-3xl md:text-4xl font-black">{title}</h1>
         {description && <p className="mt-2 text-sm sm:text-base text-on-surface-variant max-w-2xl">{description}</p>}
         {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}

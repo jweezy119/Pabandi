@@ -27,10 +27,10 @@ type BusinessItem = {
 };
 
 const tierForScore = (score: number) => {
-  if (score >= 800) return { label: 'Platinum', color: 'text-amber-500' };
-  if (score >= 650) return { label: 'Gold', color: 'text-amber-400' };
-  if (score >= 500) return { label: 'Silver', color: 'text-amber-300' };
-  return { label: 'Bronze', color: 'text-amber-600' };
+  if (score >= 800) return { label: 'Platinum', color: 'text-amber-700' };
+  if (score >= 650) return { label: 'Gold', color: 'text-amber-800' };
+  if (score >= 500) return { label: 'Silver', color: 'text-amber-700' };
+  return { label: 'Bronze', color: 'text-amber-800' };
 };
 
 export default function ConsumerHomePage() {
@@ -94,7 +94,7 @@ export default function ConsumerHomePage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-lg font-bold text-amber-900">Hello, {greetingName}</h1>
-            <p className="text-xs text-amber-600">Your personal trust &amp; escrow hub</p>
+            <p className="text-xs text-amber-800">Your personal trust &amp; escrow hub</p>
           </div>
           <button
             onClick={() => navigate('/app/passport')}
@@ -109,28 +109,28 @@ export default function ConsumerHomePage() {
         <div className="bg-white rounded-2xl shadow-sm border border-amber-200 p-4">
           <div className="flex items-start justify-between mb-3">
             <div>
-              <p className="text-xs font-semibold text-amber-600 uppercase tracking-wider">Your Trust Score</p>
+              <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider">Your Trust Score</p>
               <div className="flex items-baseline gap-1">
                 <span className="text-3xl font-black">{overallScore}</span>
                 <span className={tier.color + ' font-bold'}>{tier.label}</span>
               </div>
             </div>
             <div className="w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center border border-amber-500/30">
-              <span className="text-2xl font-bold text-amber-500">{overallScore > 700 ? '★' : '☆'}</span>
+              <span className="text-2xl font-bold text-amber-700">{overallScore > 700 ? '★' : '☆'}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3 text-center border-t border-amber-100 pt-3">
             <div>
-              <p className="text-xs text-amber-600">Payment</p>
+              <p className="text-xs text-amber-800">Payment</p>
               <p className="text-lg font-bold">{trustScores.paymentScore || 500}</p>
             </div>
             <div>
-              <p className="text-xs text-amber-600">Show Up</p>
+              <p className="text-xs text-amber-800">Show Up</p>
               <p className="text-lg font-bold">{trustScores.showUpScore || 500}</p>
             </div>
             <div>
-              <p className="text-xs text-amber-600">Delivery</p>
+              <p className="text-xs text-amber-800">Delivery</p>
               <p className="text-lg font-bold">{trustScores.deliveryScore || 500}</p>
             </div>
           </div>
@@ -150,8 +150,8 @@ export default function ConsumerHomePage() {
 
         {!loading && activeEscrows.length === 0 && (
           <div className="h-64 flex flex-col items-center justify-center text-center">
-            <p className="text-amber-600 text-sm">No active escrows</p>
-            <p className="text-xs text-amber-400 mt-1">Funds are held safely until work is verified.</p>
+            <p className="text-amber-800 text-sm">No active escrows</p>
+            <p className="text-xs text-amber-800 mt-1">Funds are held safely until work is verified.</p>
           </div>
         )}
 
@@ -162,7 +162,7 @@ export default function ConsumerHomePage() {
                 <div className="flex justify-between items-start mb-2">
                   <div className="flex-1">
                     <h3 className="font-bold text-sm">{escrow.businessName}</h3>
-                    <p className="text-xs text-amber-600">{escrow.service}</p>
+                    <p className="text-xs text-amber-800">{escrow.service}</p>
                   </div>
                   <span
                     className={`px-2 py-1 rounded text-xs font-bold ${
@@ -176,7 +176,7 @@ export default function ConsumerHomePage() {
                 </div>
                 <div className="flex items-baseline gap-1 mt-2">
                   <span className="text-xl font-black">{escrow.amount}</span>
-                  <span className="text-xs text-amber-600">in escrow</span>
+                  <span className="text-xs text-amber-800">in escrow</span>
                 </div>
 
                 {escrow.status === 'WORK_COMPLETED' && (
@@ -212,14 +212,14 @@ export default function ConsumerHomePage() {
               </div>
               <h4 className="text-sm font-bold line-clamp-1">{biz.name}</h4>
               <div className="flex items-center gap-1 mt-1">
-                <span className="text-xs text-amber-500 font-bold">★ {biz.rating}</span>
-                <span className="text-xs text-amber-600">· {biz.category}</span>
+                <span className="text-xs text-amber-700 font-bold">★ {biz.rating}</span>
+                <span className="text-xs text-amber-800">· {biz.category}</span>
               </div>
             </div>
           ))}
           {discoverBusinesses.length === 0 && (
             <div className="w-32 flex-shrink-0 bg-white rounded-xl shadow-sm border border-amber-200 p-3 flex flex-col items-center justify-center">
-              <p className="text-xs text-amber-400">No businesses</p>
+              <p className="text-xs text-amber-800">No businesses</p>
             </div>
           )}
         </div>

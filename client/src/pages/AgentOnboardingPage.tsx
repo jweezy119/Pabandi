@@ -191,7 +191,7 @@ export default function AgentOnboardingPage() {
           <div style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 12, color: tokens.color.textDim }}>Cost</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: tokens.color.primary }}>2 $PAB</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: tokens.color.textDim }}>2 $PAB</span>
             </div>
             <button
               onClick={issuePassport}
@@ -201,8 +201,8 @@ export default function AgentOnboardingPage() {
                 padding: 12,
                 borderRadius: 8,
                 border: 'none',
-                background: issuing || !agentId.trim() ? tokens.color.border : tokens.color.primary,
-                color: '#fff',
+                background: issuing || !agentId.trim() ? tokens.color.border : '#1a73e8',
+                color: issuing || !agentId.trim() ? tokens.color.textDim : '#fff',
                 fontWeight: 600,
                 cursor: issuing || !agentId.trim() ? 'not-allowed' : 'pointer',
                 fontSize: 14,
@@ -262,8 +262,8 @@ export default function AgentOnboardingPage() {
                 padding: 12,
                 borderRadius: 8,
                 border: 'none',
-                background: purchasing || !buyerId.trim() || !guaranteeAmount.trim() ? tokens.color.border : tokens.color.primary,
-                color: '#fff',
+                background: purchasing || !buyerId.trim() || !guaranteeAmount.trim() ? tokens.color.border : '#1a73e8',
+                color: purchasing || !buyerId.trim() || !guaranteeAmount.trim() ? tokens.color.textDim : '#fff',
                 fontWeight: 600,
                 cursor: purchasing || !buyerId.trim() || !guaranteeAmount.trim() ? 'not-allowed' : 'pointer',
                 fontSize: 14,

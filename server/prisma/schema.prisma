@@ -63,6 +63,7 @@ enum BusinessCategory {
   CONTRACTOR
   HOTEL
   PROPERTY_RENTAL
+  AUTO_REPAIR
   OTHER
 }
 
@@ -271,6 +272,12 @@ model Business {
   serviceAddress        String?
   serviceRadiusMiles    Float?           @default(25)
   maxConcurrentBookings Int              @default(1)
+  licenseOrRegHash      String?
+  insuranceProofHash    String?
+  bayCapacity           Int              @default(2)
+  fairPricePolicy       String           @default("FAIR_PRICE_GUARDRAIL_V1")
+  settledEscrowCount    Int              @default(0)
+  disputeRate           Float            @default(0.0)
 
   owner                User?                   @relation("BusinessOwner", fields: [ownerId], references: [id])
   // Restored with the SMS feature (4e5b9e39 removed all four models). Each is
@@ -766,6 +773,24 @@ model AgentApiKey {
 
   @@index([ownerUserId])
   @@index([agentId])
+}
+
+model AgentMandate {
+  id             String   @id @default(cuid())
+  agentKeyId     String
+  userId         String
+  maxTotalUsd    Float
+  spentUsd       Float    @default(0)
+  allowedShopIds String[] @default([])
+  expiresAt      DateTime
+  nonce          String   @unique
+  revoked        Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([agentKeyId, revoked])
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model AgentActionAudit {

@@ -538,33 +538,33 @@ export default function BusinessJoinPage() {
           <div className="grid md:grid-cols-3 gap-5 sm:p-8">
             {/* Starter */}
             <div className="bg-[#080e17] rounded-3xl p-5 sm:p-8 border border-[rgba(191,179,163,0.3)] flex flex-col">
-              <h3 className="text-2xl font-bold text-[var(--warm-ink)] mb-2">Starter</h3>
-              <div className="text-2xl sm:text-3xl font-black text-[var(--warm-ink)] mb-4">Free <span className="text-base sm:text-lg text-[var(--soft-stone)] font-normal">/ forever</span></div>
-              <p className="text-sm text-[var(--soft-stone)] mb-8 h-10">Perfect for single-location businesses just getting started.</p>
+              <h3 className="text-2xl font-bold text-[#F5EFE6] mb-2">Starter</h3>
+              <div className="text-2xl sm:text-3xl font-black text-[#F5EFE6] mb-4">Free <span className="text-base sm:text-lg text-[#B9B1A6] font-normal">/ forever</span></div>
+              <p className="text-sm text-[#B9B1A6] mb-8 h-10">Perfect for single-location businesses just getting started.</p>
               <ul className="space-y-4 mb-10 flex-1">
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Up to 50 bookings / month</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> AI risk scoring</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> SMS & email reminders</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Basic analytics dashboard</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Up to 50 bookings / month</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> AI risk scoring</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> SMS & email reminders</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Basic analytics dashboard</li>
               </ul>
-              <a href="#join-form" className="w-full text-center py-4 rounded-xl font-bold border border-[rgba(191,179,163,0.4)] text-[var(--warm-ink)] hover:bg-[var(--warm-sand)] transition-colors">Start Free →</a>
+              <a href="#join-form" className="w-full text-center py-4 rounded-xl font-bold border border-[rgba(191,179,163,0.4)] text-[#F5EFE6] hover:bg-[var(--warm-sand)] hover:text-[var(--warm-ink)] transition-colors">Start Free →</a>
             </div>
 
             {/* Growth */}
-            <div className="bg-gradient-to-b from-[var(--cream)] to-[#080e17] rounded-3xl p-5 sm:p-8 border border-[var(--sky-wash)] flex flex-col relative shadow-[0_0_50px_rgba(59,130,246,0.1)] scale-105 z-10">
+            <div className="bg-[#080e17] rounded-3xl p-5 sm:p-8 border border-[var(--sky-wash)] flex flex-col relative shadow-[0_0_50px_rgba(59,130,246,0.1)] scale-105 z-10">
               <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[var(--sky-wash)] text-[var(--warm-ink)] px-4 py-1 rounded-full text-xs font-bold uppercase tracking-widest">Most Popular</div>
-              <h3 className="text-2xl font-bold text-[var(--warm-ink)] mb-2">Growth</h3>
-              <div className="text-2xl sm:text-3xl font-black text-[var(--warm-ink)] mb-4">
+              <h3 className="text-2xl font-bold text-[#F5EFE6] mb-2">Growth</h3>
+              <div className="text-2xl sm:text-3xl font-black text-[#F5EFE6] mb-4">
                 {starterPrice === null ? '—' : `$${starterPrice}`}{' '}
-                <span className="text-base sm:text-lg text-[var(--soft-stone)] font-normal">/ month</span>
+                <span className="text-base sm:text-lg text-[#B9B1A6] font-normal">/ month</span>
               </div>
-              <p className="text-sm text-[var(--soft-stone)] mb-8 h-10">For active venues that need full protection and automation.</p>
+              <p className="text-sm text-[#B9B1A6] mb-8 h-10">For active venues that need full protection and automation.</p>
               <ul className="space-y-4 mb-10 flex-1">
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Unlimited bookings</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Dynamic deposit capture</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Webhook & CRM integration</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Advanced analytics + exports</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Priority support (WhatsApp)</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Unlimited bookings</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Dynamic deposit capture</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Webhook & CRM integration</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Advanced analytics + exports</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Priority support (WhatsApp)</li>
               </ul>
               {/* Disabled with a reason while billing is unconfigured, rather than a live
                   button that charges nothing. The server reports this as
@@ -582,7 +582,7 @@ export default function BusinessJoinPage() {
                     : 'Upgrade →'}
               </button>
               {purchasable === false && (
-                <p className="text-xs mt-2 text-center" style={{ color: 'var(--soft-stone)' }}>
+                <p className="text-xs mt-2 text-center" style={{ color: '#B9B1A6' }}>
                   Start free below and we will enable billing shortly.
                 </p>
               )}
@@ -590,16 +590,16 @@ export default function BusinessJoinPage() {
 
             {/* Enterprise */}
             <div className="bg-[#080e17] rounded-3xl p-5 sm:p-8 border border-[rgba(191,179,163,0.3)] flex flex-col">
-              <h3 className="text-2xl font-bold text-[var(--warm-ink)] mb-2">Enterprise</h3>
-              <div className="text-2xl sm:text-3xl font-black text-[var(--warm-ink)] mb-4">Custom</div>
-              <p className="text-sm text-[var(--soft-stone)] mb-8 h-10">For chains and multi-location operators.</p>
+              <h3 className="text-2xl font-bold text-[#F5EFE6] mb-2">Enterprise</h3>
+              <div className="text-2xl sm:text-3xl font-black text-[#F5EFE6] mb-4">Custom</div>
+              <p className="text-sm text-[#B9B1A6] mb-8 h-10">For chains and multi-location operators.</p>
               <ul className="space-y-4 mb-10 flex-1">
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Unlimited locations & seats</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Dedicated account manager</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> Custom integrations</li>
-                <li className="flex items-center gap-3 text-sm text-[var(--soft-stone)]"><span className="text-[var(--sky-wash)]">✓</span> IP whitelisting & SSO</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Unlimited locations & seats</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Dedicated account manager</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> Custom integrations</li>
+                <li className="flex items-center gap-3 text-sm text-[#B9B1A6]"><span className="text-[#93C5FD]">✓</span> IP whitelisting & SSO</li>
               </ul>
-              <a href="#join-form" className="w-full text-center py-4 rounded-xl font-bold border border-[rgba(191,179,163,0.4)] text-[var(--warm-ink)] hover:bg-[var(--warm-sand)] transition-colors">Contact Sales →</a>
+              <a href="#join-form" className="w-full text-center py-4 rounded-xl font-bold border border-[rgba(191,179,163,0.4)] text-[#F5EFE6] hover:bg-[var(--warm-sand)] hover:text-[var(--warm-ink)] transition-colors">Contact Sales →</a>
             </div>
           </div>
         </div>

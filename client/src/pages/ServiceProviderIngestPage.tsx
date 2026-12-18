@@ -98,7 +98,7 @@ export default function ServiceProviderIngestPage() {
           {!isAuthenticated && (
             <div className="mt-6 rounded-xl bg-[rgba(201,123,90,0.1)] border border-[rgba(201,123,90,0.3)] p-4 text-center">
               <p className="text-[var(--soft-stone)] text-sm mb-3">Sign in to import providers and create Trust Passports.</p>
-              <Link to="/auth/login" className="text-[var(--clay)] font-semibold hover:underline">Sign in</Link>
+              <Link to="/auth/login" className="text-[#7a3d22] font-semibold hover:underline">Sign in</Link>
             </div>
           )}
 

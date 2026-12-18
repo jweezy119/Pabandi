@@ -19,7 +19,7 @@ function getMedalEmoji(rank: number): string {
 
 export default function LeaderboardTable({ entries }: { entries: Entry[] }) {
   if (entries.length === 0) {
-    return <div className="text-sm text-slate-400 text-center py-4">No agents yet</div>;
+    return <div className="text-sm text-[var(--warm-ink)]/70 text-center py-4">No agents yet</div>;
   }
 
   return (

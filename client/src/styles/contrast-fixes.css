@@ -216,3 +216,12 @@ a[role="button"]:not(:disabled):active {
   button:not(:disabled):active,
   a[role="button"]:not(:disabled):active { scale: 1; translate: none; }
 }
+
+/* Leaflet ships #0078A8 attribution links on #DDD (3.64:1). Darken them and
+   give the attribution strip a solid enough backdrop to read against maps. */
+.leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.92) !important;
+}
+.leaflet-control-attribution a {
+  color: #334155 !important;
+}

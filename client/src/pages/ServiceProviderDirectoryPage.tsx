@@ -94,8 +94,9 @@ export default function ServiceProviderDirectoryPage() {
               />
             </div>
             <div className="flex flex-col gap-2">
-              <label className="text-xs font-semibold text-[var(--soft-stone)]">Category</label>
+              <label htmlFor="sp-category-filter" className="text-xs font-semibold text-[var(--soft-stone)]">Category</label>
               <select
+                id="sp-category-filter"
                 className="rounded-lg border border-[rgba(191,179,163,0.3)] bg-[var(--warm-sand)] px-3 py-2 text-sm text-[var(--warm-ink)] focus:outline-none focus:border-[var(--clay)]"
                 value={filters.category}
                 onChange={e => setFilters(f => ({ ...f, category: e.target.value }))}

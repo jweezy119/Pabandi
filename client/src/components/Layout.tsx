@@ -380,10 +380,10 @@ export default function Layout() {
         </div>
       )}
       {showInstall && (
-        <div className="fixed top-0 left-0 right-0 z-[60] bg-primary text-on-primary text-center text-xs font-bold py-2 px-4 flex items-center justify-center gap-3">
+        <div className="fixed top-0 left-0 right-0 z-[60] bg-primary text-[#241a14] text-center text-xs font-bold py-2 px-4 flex items-center justify-center gap-3">
           <span>Install Pabandi CRM</span>
-          <button onClick={handleInstall} className="px-3 py-1 rounded-lg bg-white/20 text-[var(--warm-ink)] text-xs">Install</button>
-          <button onClick={() => setShowInstall(false)} className="text-[var(--warm-ink)]/70 hover:text-[var(--warm-ink)]">Dismiss</button>
+          <button onClick={handleInstall} className="px-3 py-1 rounded-lg bg-black/10 text-[#241a14] text-xs">Install</button>
+          <button onClick={() => setShowInstall(false)} className="text-[#241a14]/80 hover:text-[#241a14]">Dismiss</button>
         </div>
       )}
       {/* Background */}
@@ -530,7 +530,7 @@ export default function Layout() {
               <div className="flex flex-wrap items-center gap-4">
                 <Link
                   to="/sharia-compliance"
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/10 text-emerald-700 border border-emerald-500/30 hover:border-emerald-600 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/10 text-emerald-800 border border-emerald-500/30 hover:border-emerald-600 transition-colors"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
                   <span>Sharia Compliant · Audited by AAOIFI Standards</span>

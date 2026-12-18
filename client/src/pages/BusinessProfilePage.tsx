@@ -210,7 +210,7 @@ export default function BusinessProfilePage() {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center bg-[var(--warm-sand)] text-on-surface p-6">
         <div className="text-center max-w-sm bg-[var(--warm-sand)]-container-lowest p-8 rounded-2xl border border-outline-variant/20 shadow-sm">
-          <div className="w-12 h-12 rounded-full bg-error-container/20 text-error flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 rounded-full bg-error-container/20 text-[#991B1B] flex items-center justify-center mx-auto mb-4">
             ⚠️
           </div>
           <h3 className="font-headline font-bold text-lg mb-2">Failed to Load Profile</h3>
@@ -219,7 +219,7 @@ export default function BusinessProfilePage() {
           </p>
           <button 
             onClick={() => refetch()} 
-            className="w-full bg-primary text-on-primary font-headline text-sm font-bold py-2.5 rounded-xl hover:opacity-90 transition-opacity"
+            className="w-full bg-primary text-[#241a14] font-headline text-sm font-bold py-2.5 rounded-xl hover:opacity-90 transition-opacity"
           >
             Retry
           </button>

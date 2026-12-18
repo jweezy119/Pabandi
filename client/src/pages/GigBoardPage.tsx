@@ -367,7 +367,7 @@ export default function GigBoardPage() {
             </button>
             <Link
               to="/agents/register"
-              aria-label="Register agent profile"
+              aria-label="Work as an Agent — register agent profile"
               className="pbn-btn-outline"
             >
               <Bot className="w-4 h-4 text-[var(--pbn-accent)]" aria-hidden="true" />
@@ -442,7 +442,7 @@ export default function GigBoardPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('discover')}
-              aria-label="View all discoverable gigs"
+              aria-label={`Discover Projects (${filteredGigs.length}) — view all discoverable gigs`}
               className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors min-h-[44px] ${
                 activeTab === 'discover'
                   ? 'bg-[var(--pbn-accent)] text-[var(--pbn-on-accent)]'
@@ -455,7 +455,7 @@ export default function GigBoardPage() {
             {isAuthenticated && (
               <button
                 onClick={() => setActiveTab('mine')}
-                aria-label="View my posted projects or bids"
+                aria-label={`${isBusiness ? "My Posted Projects" : "My Active Bids"} — view my posted projects or bids`}
                 className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors min-h-[44px] ${
                   activeTab === 'mine'
                     ? 'bg-[var(--pbn-accent)] text-[var(--pbn-on-accent)]'
@@ -472,7 +472,7 @@ export default function GigBoardPage() {
             <button
               onClick={handleDetectLocation}
               disabled={location.loading}
-              aria-label="Use current location for radius filtering"
+              aria-label="Filter by Location — use current location for radius filtering"
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--pbn-bg-raised)] border border-[var(--pbn-border)] text-xs text-[var(--pbn-text-muted)] hover:text-white min-h-[44px] transition-colors"
             >
               <MapPin className="w-3.5 h-3.5 text-[var(--pbn-accent)]" aria-hidden="true" />

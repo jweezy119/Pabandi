@@ -346,13 +346,14 @@ export default function SimulatorPage() {
               {FACTOR_CONFIG.map((fc) => (
                 <div key={fc.key} className="col-span-1 md:col-span-1">
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-semibold text-[var(--soft-stone)]">{fc.label}</label>
+                    <label htmlFor={`factor-${fc.key}`} className="text-xs font-semibold text-[var(--soft-stone)]">{fc.label}</label>
                     <span className="text-[10px] text-[var(--soft-stone)] flex gap-2 font-medium">
                       <span>{fc.labels[0]}</span>
                       <span>{fc.labels[1]}</span>
                     </span>
                   </div>
                   <input
+                    id={`factor-${fc.key}`}
                     type="range"
                     min={fc.min}
                     max={fc.max}

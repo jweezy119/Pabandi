@@ -33,9 +33,18 @@ export interface AgentToolUser {
   phone?: string;
   agentKeyId?: string;
   agentId?: string;
+  agentPassportId?: string;
+  mandateId?: string;
   scopes?: string[];
   spendLimitUsd?: number | null;
   spendUsedUsd?: number;
+  x402Payment?: {
+    txSignature?: string | null;
+    sessionId?: string | null;
+    amountAtomic: string;
+    rail?: string;
+    settled: boolean;
+  };
 }
 
 export async function listBusinesses(query: {

@@ -58,6 +58,16 @@ export const MCP_PROMPTS: McpPrompt[] = [
       { name: 'walletAddress', description: 'Optional Solana wallet address to screen via Webacy', required: false },
     ],
   },
+  {
+    name: 'book_verified_auto_repair',
+    description: 'End-to-end verified US auto repair booking flow: search verified KYB supply -> verify Trust Passport & terms -> check bay availability -> lock escrow booking -> deliver 1-tap Magic Link.',
+    arguments: [
+      { name: 'zip', description: 'US ZIP code (e.g. "60601" in Illinois)', required: true },
+      { name: 'serviceType', description: 'Requested auto repair service (e.g. "brakes", "oil change", "diagnostic")', required: true },
+      { name: 'vehicleVin', description: 'Optional 17-character Vehicle Identification Number (VIN)', required: false },
+      { name: 'clientPhone', description: 'Optional car owner US phone number for the 1-tap Magic Link', required: false },
+    ],
+  },
 ];
 
 export function getMcpPrompt(name: string, args: Record<string, string> = {}) {
@@ -164,6 +174,30 @@ export function getMcpPrompt(name: string, args: Record<string, string> = {}) {
               text:
                 `Vet counterparty "${id}" using Pabandi Trust OS. Call pabandi_trust_resolve_profile (and pabandi_list_businesses if it is a business name)${wallet}. ` +
                 'Report their payment, show-up, and delivery trust scores, on-chain Solana attestations, wallet risk band (if screened), and a clear recommendation on whether to require escrow or upfront deposit.',
+            },
+          },
+        ],
+      };
+    }
+    case 'book_verified_auto_repair': {
+      const zip = args.zip || '60601';
+      const serviceType = args.serviceType || 'brakes';
+      const vin = args.vehicleVin ? ` for VIN ${args.vehicleVin}` : '';
+      const phone = args.clientPhone ? ` (owner phone: ${args.clientPhone})` : '';
+      return {
+        description: `Book verified auto repair (${serviceType}) near ZIP ${zip} using Pabandi Verified Supply.`,
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text:
+                `Book a verified auto repair service ("${serviceType}") near ZIP ${zip}${vin}${phone} using Pabandi Verified Supply (protocol pabandi-supply/1). Follow this exact 5-step tool chain:\n` +
+                `1. Search verified supply: call pabandi_search_verified_supply(vertical: "auto_repair", zip: "${zip}", serviceType: "${serviceType}") (or inspect pabandi://supply/auto-repair) to get only KYB + Trust Passport verified shops.\n` +
+                `2. Verify passport & terms: call pabandi_trust_resolve_profile on the top shop's passportHandle and call pabandi_get_supply_terms(shopId) to inspect DRPE deposit tiers, accepted rails (square, solana-usdc, x402), and escrow terms.\n` +
+                `3. Check availability & trust: call pabandi_check_shop_trust(shopId) and confirm nextAvailableBay and bayCapacity.\n` +
+                `4. Lock escrow & create repair order: ensure your AgentPassport (KYA) and AgentMandate are bound, then call pabandi_book_auto_repair (or pabandi_create_booking) to lock the Fair-Price Verified estimate and escrow.\n` +
+                `5. Deliver Magic Link: return the 1-tap approval & deposit funding Magic Link (magicLinkUrl, or create one via pabandi_prepare_escrow_link) along with the Ed25519 receipt hash.`,
             },
           },
         ],

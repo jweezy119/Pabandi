@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Activity, ShieldCheck, Database, Zap } from 'lucide-react';
+import { Activity, ShieldCheck, Database, Zap, Radio } from 'lucide-react';
 
 export default function NetworkScreen() {
   const [hashes, setHashes] = useState<string[]>([]);
 
-  // Simulate a live feed of zero-knowledge hashes streaming in from the network
+  // Simulated live feed of zero-knowledge hashes. The real surface is the
+  // network stream; this keeps the console readable before that is wired.
   useEffect(() => {
     const generateHash = () => {
       const chars = '0123456789abcdef';
@@ -16,10 +17,10 @@ export default function NetworkScreen() {
     };
 
     const interval = setInterval(() => {
-      setHashes(prev => {
-        const newHashes = [generateHash(), ...prev];
-        if (newHashes.length > 8) newHashes.pop();
-        return newHashes;
+      setHashes((prev) => {
+        const next = [generateHash(), ...prev];
+        if (next.length > 8) next.pop();
+        return next;
       });
     }, 2000);
 
@@ -27,85 +28,84 @@ export default function NetworkScreen() {
   }, []);
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      
-      <div className="mb-8">
-        <h2 className="text-3xl font-bold text-slate-100 mb-2">Zero-Knowledge Network</h2>
-        <p className="text-slate-400">Live view of the federated intelligence graph.</p>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Zero-Knowledge Network</h2>
+          <p className="mt-1 text-sm text-muted">Live view of the federated intelligence graph.</p>
+        </div>
+        <span className="inline-flex items-center gap-2 self-start rounded-full border border-subtle bg-[var(--surface)] px-3 py-1 text-xs font-mono text-muted sm:self-auto">
+          <Radio size={14} className="text-accent" /> Demo feed · every 2s
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Info Column */}
-        <div className="lg:col-span-1 space-y-6">
-          <div className="glass-panel p-6 border-l-4 border-l-brand-500">
-            <h3 className="font-bold text-lg mb-2 flex items-center gap-2">
-              <ShieldCheck className="text-brand-500" />
-              100% Privacy Preserved
-            </h3>
-            <p className="text-sm text-slate-400">
-              Pabandi never sees or stores phone numbers. The network only shares irreversible cryptographic hashes.
-            </p>
-          </div>
-
-          <div className="glass-panel p-6 border-l-4 border-l-indigo-500">
-            <h3 className="font-bold text-lg mb-2 flex items-center gap-2">
-              <Database className="text-indigo-500" />
-              Consortium Data
-            </h3>
-            <p className="text-sm text-slate-400">
-              When a buyer commits fraud on a TikTok shop, their hash is broadcast to all Shopify merchants instantly.
-            </p>
-          </div>
-
-          <div className="glass-panel p-6 border-l-4 border-l-rose-500">
-            <h3 className="font-bold text-lg mb-2 flex items-center gap-2">
-              <Zap className="text-rose-500" />
-              Edge Bloom Filters
-            </h3>
-            <p className="text-sm text-slate-400">
-              95% of your buyers are verified locally in the browser via Bloom Filters without ever hitting the database.
-            </p>
-          </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="panel hover-panel border-l-4 border-l-[var(--accent)] p-5">
+          <h3 className="flex items-center gap-2 text-lg font-bold">
+            <ShieldCheck size={20} className="text-accent" /> Privacy preserved
+          </h3>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Pabandi never sees or stores phone numbers. The network only shares irreversible
+            cryptographic hashes.
+          </p>
         </div>
 
-        {/* Live Feed Column */}
-        <div className="lg:col-span-2">
-          <div className="glass-panel p-6 h-full flex flex-col">
-            <div className="flex justify-between items-center mb-6 border-b border-slate-700/50 pb-4">
-              <h3 className="font-bold text-lg flex items-center gap-2">
-                <Activity className="text-brand-500 animate-pulse" />
-                Live Global Intercepts
-              </h3>
-              <span className="text-xs font-mono text-slate-500">HMAC-SHA256 STREAM</span>
-            </div>
+        <div className="panel hover-panel border-l-4 border-l-[var(--info)] p-5">
+          <h3 className="flex items-center gap-2 text-lg font-bold">
+            <Database size={20} className="text-info" /> Consortium data
+          </h3>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            When a buyer commits fraud, their hash is shared with merchant peers so the next attempt is
+            intercepted before payment.
+          </p>
+        </div>
 
-            <div className="flex-1 space-y-3 font-mono text-xs md:text-sm overflow-hidden relative">
-              {/* Fade out at bottom */}
-              <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-dark-800 to-transparent z-10" />
-              
-              {hashes.map((hash, i) => (
-                <div 
-                  key={hash} 
-                  className="p-3 bg-dark-900 rounded border border-slate-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-in slide-in-from-top-2 fade-in duration-300"
-                  style={{ opacity: 1 - (i * 0.15) }}
-                >
-                  <span className="text-slate-300 truncate w-full sm:w-2/3">{hash}</span>
-                  <span className="text-brand-400 whitespace-nowrap bg-brand-500/10 px-2 py-1 rounded">
-                    Risk Assessment: BLOCK
+        <div className="panel hover-panel border-l-4 border-l-[var(--warning)] p-5">
+          <h3 className="flex items-center gap-2 text-lg font-bold">
+            <Zap size={20} className="text-warning" /> Edge Bloom filters
+          </h3>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Most buyer checks run locally in the browser via Bloom filters, without ever hitting the
+            database.
+          </p>
+        </div>
+      </div>
+
+      <div className="panel flex flex-col overflow-hidden">
+        <div className="flex flex-col gap-2 border-b border-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="flex items-center gap-2 text-lg font-bold">
+            <Activity size={20} className="text-accent" /> Live Global Intercepts
+          </h3>
+          <span className="font-mono text-xs text-faint">HMAC-SHA256 STREAM</span>
+        </div>
+
+        <div className="relative flex-1">
+          <div className="max-h-[28rem] space-y-2 overflow-y-auto px-4 py-4 thin-scroll">
+            {hashes.map((hash, index) => (
+              <div
+                key={`${hash}-${index}`}
+                className="flex flex-col gap-2 rounded-lg border border-subtle bg-[var(--surface-2)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span className="truncate font-mono text-xs text-muted sm:text-sm">{hash}</span>
+                <span className="inline-flex items-center gap-2 self-start sm:self-auto">
+                  <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-bold text-danger">
+                    BLOCK
                   </span>
-                </div>
-              ))}
-              
-              {hashes.length === 0 && (
-                <div className="text-slate-500 text-center py-10">Listening for network events...</div>
-              )}
-            </div>
+                  <span className="text-[11px] text-faint">risk</span>
+                </span>
+              </div>
+            ))}
+            {hashes.length === 0 && (
+              <p className="py-10 text-center text-sm text-muted">Listening for network events…</p>
+            )}
           </div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[var(--bg)] to-transparent" />
         </div>
 
+        <div className="border-t border-subtle px-5 py-3 text-xs leading-5 text-faint">
+          Simulated feed for the demo console. Each row is a random hash; it is not a real event.
+        </div>
       </div>
-
     </div>
   );
 }

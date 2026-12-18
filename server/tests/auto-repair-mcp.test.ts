@@ -97,6 +97,26 @@ describe('Sprint 1 — Agentic US Auto Repair (MCP + AI Trust Guardrails)', () =
         vehicle: { id: 'veh_01', vin: '1HGCV1F30MA000001', year: 2021, make: 'HONDA', model: 'Accord' },
       })),
     };
+    (prisma as any).agentPassport = {
+      findFirst: vi.fn().mockResolvedValue({
+        passportId: 'pass_auto_01',
+        agentId: 'agt_auto_01',
+        capabilities: ['act:book'],
+        riskBand: 'A',
+        expiresAt: new Date(Date.now() + 3600_000),
+        revokedAt: null,
+        credential: { subject: { id: 'agt_auto_01' } },
+      }),
+      findUnique: vi.fn().mockResolvedValue({
+        passportId: 'pass_auto_01',
+        agentId: 'agt_auto_01',
+        capabilities: ['act:book'],
+        riskBand: 'A',
+        expiresAt: new Date(Date.now() + 3600_000),
+        revokedAt: null,
+        credential: { subject: { id: 'agt_auto_01' } },
+      }),
+    };
 
     const rpcRes: any = await handleRpc({
       jsonrpc: '2.0',
@@ -116,6 +136,7 @@ describe('Sprint 1 — Agentic US Auto Repair (MCP + AI Trust Guardrails)', () =
       email: 'agent@example.com',
       role: 'USER',
       agentKeyId: 'key_1',
+      agentId: 'agt_auto_01',
       scopes: ['booking', 'directory'],
     } as any);
 

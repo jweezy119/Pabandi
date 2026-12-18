@@ -181,6 +181,7 @@ const PUBLIC_MCP_CORS_PATHS = new Set([
   '/api/v1/openapi-actions.json',
   '/.well-known/agent.json',
   '/.well-known/agent-card.json',
+  '/.well-known/pabandi-supply.json',
   '/.well-known/pabandi-keys.json',
   '/.well-known/agent-receipt-key.pem',
   '/.well-known/openid-configuration',
@@ -232,7 +233,11 @@ const strictAppCors = cors({
 
 app.use((req, res, next) => {
   const cleanPath = req.path.replace(/\/+$/, '') || '/';
-  if (PUBLIC_MCP_CORS_PATHS.has(cleanPath) || cleanPath.startsWith('/api/v1/agents/x402')) {
+  if (
+    PUBLIC_MCP_CORS_PATHS.has(cleanPath) ||
+    cleanPath.startsWith('/api/v1/agents/x402') ||
+    cleanPath.startsWith('/api/v1/supply')
+  ) {
     return publicMcpCors(req, res, next);
   }
   return strictAppCors(req, res, next);

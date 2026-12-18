@@ -129,7 +129,7 @@ export default function MerchantCompliancePage() {
               </span>
               PABANDI
             </Link>
-            <span className="text-xs text-[#64748b]">•</span>
+            <span className="text-xs text-[#94a3b8]">•</span>
             <span className="text-xs font-medium text-[#94a3b8]">
               {isComplianceFocus ? 'Merchant Compliance & Underwriting Hub' : 'Transparent Pricing & Compliance'}
             </span>
@@ -200,7 +200,7 @@ export default function MerchantCompliancePage() {
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-extrabold text-white">{tier.name}</h2>
                   {tier.highlighted && (
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500 text-white uppercase">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white uppercase">
                       Most Popular
                     </span>
                   )}
@@ -211,7 +211,7 @@ export default function MerchantCompliancePage() {
                     {(currencyView === 'BOTH' || currencyView === 'USD') && (
                       <span className="text-3xl font-black text-white">{tier.usd}</span>
                     )}
-                    {currencyView === 'BOTH' && <span className="text-lg text-[#64748b]">/</span>}
+                    {currencyView === 'BOTH' && <span className="text-lg text-[#94a3b8]">/</span>}
                     {(currencyView === 'BOTH' || currencyView === 'PKR') && (
                       <span className="text-2xl font-extrabold text-emerald-300">{tier.pkr}</span>
                     )}
@@ -366,7 +366,7 @@ export default function MerchantCompliancePage() {
             </button>
           </div>
 
-          <pre className="p-4 rounded-xl bg-[#020617] border border-white/10 text-[11px] text-[#cbd5e1] font-mono whitespace-pre-wrap overflow-x-auto max-h-72">
+          <pre tabIndex={0} aria-label="Safepay approval reply template" className="p-4 rounded-xl bg-[#020617] border border-white/10 text-[11px] text-[#cbd5e1] font-mono whitespace-pre-wrap overflow-x-auto max-h-72">
             {SAFEPAY_APPROVAL_TEMPLATE}
           </pre>
         </section>

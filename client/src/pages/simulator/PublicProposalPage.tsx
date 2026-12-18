@@ -400,7 +400,7 @@ export default function PublicProposalPage() {
               </span>
               PABANDI
             </Link>
-            <span className="text-xs text-[#64748b]">•</span>
+            <span className="text-xs text-[#94a3b8]">•</span>
             <span className="text-xs font-medium text-[#94a3b8]">
               Interactive Scope & Escrow Proposal
             </span>
@@ -517,12 +517,13 @@ export default function PublicProposalPage() {
                 return (
                   <div key={fc.key} className="p-4 rounded-xl border border-white/[0.07] bg-[#020617]/60 space-y-2">
                     <div className="flex items-center justify-between">
-                      <label className="text-sm font-semibold text-white">{fc.label}</label>
+                      <label htmlFor={`factor-${fc.key}`} className="text-sm font-semibold text-white">{fc.label}</label>
                       <span className="px-2.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 text-xs font-semibold">
                         Level {val}/5 — {fc.tierNames[val]}
                       </span>
                     </div>
                     <input
+                      id={`factor-${fc.key}`}
                       type="range"
                       min={fc.min}
                       max={fc.max}
@@ -534,7 +535,7 @@ export default function PublicProposalPage() {
                       }
                       className="w-full accent-indigo-500 h-2 bg-[#1e293b] rounded-lg appearance-none cursor-pointer disabled:opacity-50"
                     />
-                    <div className="flex justify-between text-[11px] text-[#64748b]">
+                    <div className="flex justify-between text-[11px] text-[#94a3b8]">
                       <span>{fc.labels[0]}</span>
                       <span>{fc.labels[1]}</span>
                     </div>
@@ -615,7 +616,7 @@ export default function PublicProposalPage() {
                         {AGENT_LABELS[run.agentRole] || run.agentRole}
                       </span>
                       {typeof run.executionTimeMs === 'number' && isDone && (
-                        <span className="text-[10px] text-[#64748b]">{run.executionTimeMs}ms</span>
+                        <span className="text-[10px] text-[#94a3b8]">{run.executionTimeMs}ms</span>
                       )}
                     </div>
                     <p className="text-xs text-[#94a3b8] mt-1.5 pl-7">{summary}</p>
@@ -656,7 +657,7 @@ export default function PublicProposalPage() {
                   {materialsRun?.materials?.map((m, idx) => (
                     <div key={idx} className="flex items-center justify-between text-xs">
                       <span className="text-[#cbd5e1]">
-                        {m.item} <span className="text-[#64748b]">× {m.quantity} units @ ${m.unitCost.toFixed(2)}</span>
+                        {m.item} <span className="text-[#94a3b8]">× {m.quantity} units @ ${m.unitCost.toFixed(2)}</span>
                       </span>
                       <span className="font-semibold text-white">
                         ${(m.quantity * m.unitCost).toFixed(2)}
@@ -678,7 +679,7 @@ export default function PublicProposalPage() {
                   {staffingRun?.roles?.map((r, idx) => (
                     <div key={idx} className="flex items-center justify-between text-xs">
                       <span className="text-[#cbd5e1]">
-                        {r.role} <span className="text-[#64748b]">({r.count}× @ ${r.hourlyRate.toFixed(2)}/hr)</span>
+                        {r.role} <span className="text-[#94a3b8]">({r.count}× @ ${r.hourlyRate.toFixed(2)}/hr)</span>
                       </span>
                       <span className="font-semibold text-white">
                         ${(r.count * r.hourlyRate * 40).toFixed(2)}
@@ -817,7 +818,7 @@ export default function PublicProposalPage() {
                   </button>
                 </div>
 
-                <p className="text-xs text-center text-[#64748b]">
+                <p className="text-xs text-center text-[#94a3b8]">
                   Square accepts Visa, Mastercard, Amex, Apple Pay, Google Pay, and Cash App Pay.
                   Solana Pay settles instantly in USDC. Safepay & Raast settle in PKR (Rs.) under Pabandi Sulha Escrow protection.
                 </p>
@@ -879,7 +880,7 @@ export default function PublicProposalPage() {
                       Send exactly <strong className="text-white">{solanaCheckout.amount.toFixed(2)} USDC</strong> to lock Escrow Reference{' '}
                       <code className="text-emerald-200">{solanaCheckout.referenceId}</code>.
                     </p>
-                    <div className="text-[11px] font-mono text-[#64748b] break-all">
+                    <div className="text-[11px] font-mono text-[#94a3b8] break-all">
                       Vault: {solanaCheckout.merchantWallet}
                     </div>
                     <div className="pt-1">
@@ -916,7 +917,7 @@ export default function PublicProposalPage() {
         )}
 
         {/* Footer with Compliance & Pricing links */}
-        <footer className="pt-6 pb-8 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#64748b]">
+        <footer className="pt-6 pb-8 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#94a3b8]">
           <div>
             © {new Date().getFullYear()} Pabandi Inc. • Programmable Escrow & Trust OS
           </div>

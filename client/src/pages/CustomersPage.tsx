@@ -323,7 +323,7 @@ export default function CustomersPage() {
                   fontSize: '11px',
                   fontWeight: language === 'EN' ? 700 : 400,
                   background: language === 'EN' ? '#C97B5A' : 'transparent',
-                  color: language === 'EN' ? '#fff' : '#6c6258',
+                  color: language === 'EN' ? '#241a14' : '#5b534a',
                   border: 'none',
                   cursor: 'pointer',
                 }}
@@ -339,7 +339,7 @@ export default function CustomersPage() {
                   fontSize: '11px',
                   fontWeight: language === 'UR' ? 700 : 400,
                   background: language === 'UR' ? '#C97B5A' : 'transparent',
-                  color: language === 'UR' ? '#fff' : '#6c6258',
+                  color: language === 'UR' ? '#241a14' : '#5b534a',
                   border: 'none',
                   cursor: 'pointer',
                 }}
@@ -629,7 +629,7 @@ export default function CustomersPage() {
                             </div>
                             <div>
                               <label htmlFor="cust-last-finish" className="block text-xs font-semibold text-[#5a5348] mb-1">
-                                Last Name <span className="font-normal text-[#8b8072]">(optional)</span>
+                                Last Name <span className="font-normal text-[var(--warm-ink)]/70">(optional)</span>
                               </label>
                               <input
                                 id="cust-last-finish"
@@ -708,7 +708,7 @@ export default function CustomersPage() {
                             </div>
                             <div>
                               <label htmlFor="cust-last-name" className="block text-xs font-semibold text-[#5a5348] mb-1">
-                                Last Name <span className="font-normal text-[#8b8072]">(optional)</span>
+                                Last Name <span className="font-normal text-[var(--warm-ink)]/70">(optional)</span>
                               </label>
                               <input
                                 id="cust-last-name"

@@ -305,7 +305,7 @@ export default function TrustPassportPage() {
             </div>
 
             {/* Micro details */}
-            <div className="pt-2 border-t border-[#334155]/60 flex items-center justify-between text-[10px] font-mono text-[#64748b]">
+            <div className="pt-2 border-t border-[#334155]/60 flex items-center justify-between text-[10px] font-mono text-[#94a3b8]">
               <span>Issued: {new Date(passport.issuedAt).toLocaleDateString()}</span>
               <span>Schema.org Person JSON-LD Active</span>
             </div>

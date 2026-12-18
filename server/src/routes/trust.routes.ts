@@ -182,6 +182,102 @@ router.post('/passport/verify', verifyRateLimiter, async (req: Request, res: Res
   }
 });
 
+/**
+ * POST /api/v1/trust/verify
+ * Unified Trust & KYA (Know Your Agent) verification endpoint advertised by
+ * /.well-known/pabandi-supply.json (`trust_verify_url`) and KYA_REQUIRED responses.
+ * Verifies either an AgentPassport (by passportId, agentId, or signed attestation)
+ * or a counterparty TrustPassport (by handle / passportId).
+ */
+router.post('/verify', verifyRateLimiter, async (req: Request, res: Response) => {
+  try {
+    const body = req.body ?? {};
+    const passportId = typeof body.passportId === 'string' ? body.passportId.trim() : '';
+    const agentId = typeof body.agentId === 'string' ? body.agentId.trim() : '';
+    const handle = typeof body.handle === 'string' ? body.handle.trim() : '';
+    const identifier = typeof body.identifier === 'string' ? body.identifier.trim() : '';
+    const now = new Date();
+
+    // 1. AgentPassport (KYA) verification
+    if (passportId || agentId) {
+      const agentPassport = passportId
+        ? await prisma.agentPassport.findUnique({ where: { passportId } })
+        : await prisma.agentPassport.findFirst({
+            where: { agentId },
+            orderBy: { createdAt: 'desc' },
+          });
+
+      if (agentPassport) {
+        const revoked = Boolean(agentPassport.revokedAt);
+        const expired = Boolean(agentPassport.expiresAt && agentPassport.expiresAt.getTime() <= now.getTime());
+        const identityMatches = !agentId || agentPassport.agentId === agentId;
+        const valid = !revoked && !expired && identityMatches;
+        const status = revoked
+          ? 'REVOKED'
+          : expired
+            ? 'EXPIRED'
+            : !identityMatches
+              ? 'IDENTITY_MISMATCH'
+              : 'ACTIVE';
+
+        return res.status(valid ? 200 : 403).json({
+          success: valid,
+          valid,
+          kind: 'agent_passport',
+          status,
+          passportId: agentPassport.passportId,
+          agentId: agentPassport.agentId,
+          riskBand: agentPassport.riskBand,
+          capabilities: agentPassport.capabilities,
+          revoked,
+          expired,
+          expiresAt: agentPassport.expiresAt ? agentPassport.expiresAt.toISOString() : null,
+        });
+      }
+    }
+
+    // 2. TrustPassport (supplier / counterparty) verification
+    const lookup = handle || identifier || passportId;
+    if (lookup) {
+      const trustPassport = await prisma.trustPassport.findFirst({
+        where: {
+          OR: [{ id: lookup }, { handle: lookup }],
+        },
+      });
+      if (trustPassport) {
+        const valid = Boolean(trustPassport.verified) && !trustPassport.fraudFlag;
+        return res.status(200).json({
+          success: true,
+          valid,
+          kind: 'trust_passport',
+          status: trustPassport.fraudFlag ? 'FRAUD_FLAGGED' : valid ? 'VERIFIED' : 'UNVERIFIED',
+          passportId: trustPassport.id,
+          handle: trustPassport.handle,
+          riskBand: trustPassport.riskBand ?? null,
+          score: trustPassport.score ?? null,
+          verified: Boolean(trustPassport.verified),
+          fraudFlag: Boolean(trustPassport.fraudFlag),
+        });
+      }
+    }
+
+    return res.status(404).json({
+      success: false,
+      valid: false,
+      status: 'NOT_FOUND',
+      error: 'Passport not found. Provide passportId, agentId, or handle.',
+    });
+  } catch (error: any) {
+    logger.error(`[Trust] /verify error: ${error?.message || error}`);
+    return res.status(500).json({
+      success: false,
+      valid: false,
+      status: 'ERROR',
+      error: error?.message || 'Trust verification failed',
+    });
+  }
+});
+
 
 function publicScores(passport: any) {
   return {

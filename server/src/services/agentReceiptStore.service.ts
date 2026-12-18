@@ -15,6 +15,7 @@ import {
   type AgentReceipt,
   type MerkleProof,
   type ReceiptDecision,
+  type ReceiptPayment,
 } from './agentReceipts.service';
 import { AGENT_API_BASE } from '../mcp/agentEndpoint';
 
@@ -92,6 +93,8 @@ export interface RecordReceiptInput {
   result?: unknown;
   errorCode?: string | null;
   protocol?: 'mcp' | 'a2a' | 'http';
+  passportJti?: string | null;
+  payment?: ReceiptPayment | null;
 }
 
 /**
@@ -118,7 +121,7 @@ export async function recordToolReceipt(
         agent: {
           id: input.actor.agentId ?? 'anonymous',
           owner: input.actor.userId ?? 'anonymous',
-          passportJti: null,
+          passportJti: input.passportJti ?? null,
         },
         request: {
           protocol: input.protocol ?? 'mcp',
@@ -140,7 +143,7 @@ export async function recordToolReceipt(
           outputHash: input.errorCode ? null : hashPayload(input.result ?? null),
           errorCode: input.errorCode ?? null,
         },
-        payment: null,
+        payment: input.payment ?? null,
         attestations: [],
         prev,
       });

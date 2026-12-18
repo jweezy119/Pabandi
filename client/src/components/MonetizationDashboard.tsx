@@ -55,7 +55,7 @@ export default function MonetizationDashboard() {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400">
+      <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600">
         Revenue Dashboard
       </h3>
       <div className="grid grid-cols-2 gap-3">
@@ -66,9 +66,9 @@ export default function MonetizationDashboard() {
           >
             <div className="flex items-center gap-2 mb-2">
               <stat.icon size={16} style={{ color: stat.color }} />
-              <span className="text-xs text-slate-400">{stat.label}</span>
+              <span className="text-xs text-slate-600">{stat.label}</span>
             </div>
-            <div className="text-lg font-bold" style={{ color: stat.color }}>{stat.value}</div>
+            <div className="text-lg font-bold" style={{ color: tokens.color.text }}>{stat.value}</div>
           </div>
         ))}
       </div>

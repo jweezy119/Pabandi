@@ -656,7 +656,7 @@ export default function AuthPage() {
                     <div>
                       <label htmlFor="googlePlaceId" className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-[var(--warm-ink)]/70">
                         Google Place ID
-                        <span className="ml-1 normal-case font-medium text-[var(--warm-ink)]/50">(optional)</span>
+                        <span className="ml-1 normal-case font-medium text-[var(--warm-ink)]/70">(optional)</span>
                       </label>
                       <input id="googlePlaceId" name="googlePlaceId" type="text" value={formData.googlePlaceId} onChange={handleChange}
                         className="w-full rounded-lg border border-[rgba(191,179,163,0.3)] bg-[var(--warm-sand)] px-4 py-3 font-body text-sm text-[var(--warm-ink)] outline-none focus:border-[var(--clay)] sm:px-3 sm:py-2"
@@ -674,7 +674,7 @@ export default function AuthPage() {
                 <div>
                   <label htmlFor="phone" className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-[var(--warm-ink)]/70">
                     Phone
-                    <span className="ml-1 normal-case font-medium text-[var(--warm-ink)]/50">(optional)</span>
+                    <span className="ml-1 normal-case font-medium text-[var(--warm-ink)]/70">(optional)</span>
                   </label>
                   <input id="phone" name="phone" type="tel" value={formData.phone} onChange={handleChange}
                     className={`w-full rounded-lg border bg-[var(--warm-sand)] px-4 py-3 font-body text-sm text-[var(--warm-ink)] outline-none focus:border-[var(--clay)] sm:px-3 sm:py-2 touch-target ${fieldErrors.phone ? 'border-[var(--terracotta)]/60 ring-1 ring-red-500' : 'border-[rgba(191,179,163,0.3)]'}`}

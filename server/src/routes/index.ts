@@ -176,6 +176,9 @@ const domainRoutes: [string, string][] = [
   // 11. Agentic Auto Repair vertical (NHTSA VIN decoder + RepairOrders + Trust Guardrails)
   ['/vehicles', './vehicles.routes'],
   ['/auto-repair', './autoRepair.routes'],
+
+  // 12. Headless Verified Supply Registry (x402 metered external agent API)
+  ['/supply', './supply.routes'],
 ];
 
 for (const [subPath, target] of domainRoutes) {

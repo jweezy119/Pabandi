@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { optionalAgentAuth } from '../middleware/agentAuth.middleware';
 import { verifyAgentHmac } from '../middleware/agentHmac.middleware';
+import { enforceMcpX402 } from '../middleware/x402Supply.middleware';
 import { AGENT_MCP_ORIGIN } from '../mcp/agentEndpoint';
 import { handleRpc } from '../mcp/pabandiMcpServer';
 
@@ -63,8 +64,38 @@ const enforceMcpHmac = (req: AuthRequest, res: Response, next: NextFunction) => 
   return next();
 };
 
-router.post('/', mcpRateLimiter, optionalAgentAuth, enforceMcpHmac, async (req: AuthRequest, res: Response) => {
-  const result = await handleRpc(req.body, req.user);
+function extractKyaErrorPayload(rpcResponse: any): { code: 'KYA_REQUIRED'; verify_url: string; [k: string]: unknown } | null {
+  try {
+    const text = rpcResponse?.result?.content?.[0]?.text;
+    if (typeof text !== 'string') return null;
+    const parsed = JSON.parse(text);
+    if (parsed && parsed.code === 'KYA_REQUIRED') {
+      return parsed;
+    }
+  } catch {
+    // Not a KYA JSON payload
+  }
+  return null;
+}
+
+function attachX402Context(req: AuthRequest, user?: AuthRequest['user']): any {
+  const x402Payment = (req as any).x402Payment;
+  if (!x402Payment) return user;
+  if (user) {
+    return { ...user, x402Payment };
+  }
+  return {
+    id: 'x402_external_agent',
+    email: 'x402-agent@pabandi.local',
+    role: 'USER',
+    agentId: x402Payment.payer || 'x402_external_agent',
+    x402Payment,
+  };
+}
+
+router.post('/', mcpRateLimiter, optionalAgentAuth, enforceMcpX402, enforceMcpHmac, async (req: AuthRequest, res: Response) => {
+  const effectiveUser = attachX402Context(req, req.user);
+  const result = await handleRpc(req.body, effectiveUser);
   if (result === null) {
     res.status(202).end();
     return;
@@ -73,6 +104,14 @@ router.post('/', mcpRateLimiter, optionalAgentAuth, enforceMcpHmac, async (req: 
   // Surface RFC 9728 OAuth discovery metadata when an unauthenticated client hits an auth-gated call
   if (!req.user) {
     res.setHeader('WWW-Authenticate', wwwAuthenticateHeader(req));
+  }
+  const kyaErr = extractKyaErrorPayload(result);
+  if (kyaErr) {
+    return res.status(403).json({
+      ...result,
+      code: kyaErr.code,
+      verify_url: kyaErr.verify_url,
+    });
   }
   res.json(result);
 });
@@ -150,10 +189,10 @@ router.get('/sse', mcpRateLimiter, optionalAgentAuth, (req: AuthRequest, res: Re
   });
 });
 
-router.post('/messages', mcpRateLimiter, optionalAgentAuth, enforceMcpHmac, async (req: AuthRequest, res: Response) => {
+router.post('/messages', mcpRateLimiter, optionalAgentAuth, enforceMcpX402, enforceMcpHmac, async (req: AuthRequest, res: Response) => {
   const sessionId = String(req.query.sessionId || '');
   const session = sessionId ? sseSessions.get(sessionId) : undefined;
-  const effectiveUser = req.user || session?.user;
+  const effectiveUser = attachX402Context(req, req.user || session?.user);
 
   const result = await handleRpc(req.body, effectiveUser);
   if (session) {

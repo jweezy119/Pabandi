@@ -43,7 +43,7 @@ export const ZkTrustBadge: React.FC<ZkTrustBadgeProps> = ({
           type="button"
           onClick={handleClick}
           title="Click to verify BBS+ Zero-Knowledge Trust Passport"
-          aria-label={`Verify ZK Trust Passport: Trust Score ${score}, Dispute Rate ${formattedDispute}`}
+          aria-label={`ZK Verified · Trust >${Math.min(score, 800)} · <${formattedDispute} Dispute — verify ZK Trust Passport`}
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-medium border border-emerald-500/30 bg-emerald-950/40 text-emerald-400 hover:border-emerald-400 hover:bg-emerald-950/70 transition-all cursor-pointer shadow-sm ${className}`}
         >
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -60,7 +60,7 @@ export const ZkTrustBadge: React.FC<ZkTrustBadgeProps> = ({
           type="button"
           onClick={handleClick}
           title="Click to verify BBS+ ZK Proof"
-          aria-label={`Trust Score ${score} ZK Verified`}
+          aria-label={`${score}ZK — ${subjectName} — click to verify BBS+ ZK proof`}
           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono border border-emerald-500/30 bg-emerald-950/40 text-emerald-400 hover:border-emerald-400 transition-colors cursor-pointer ${className}`}
         >
           <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />

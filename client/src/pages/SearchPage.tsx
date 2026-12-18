@@ -448,7 +448,7 @@ export default function SearchPage() {
             const trust = Math.max(0, Math.min(100, Math.round(trustRaw / 10)));
             const deposit = trust >= 80 ? 0 : trust >= 50 ? 5 : 15;
             const isVerified = biz.isVerified || trust >= 80;
-            const trustColor = isVerified ? 'var(--sage)' : trust >= 50 ? 'var(--muted-ochre)' : '#f87171';
+            const trustColor = isVerified ? 'var(--sage)' : trust >= 50 ? 'var(--muted-ochre)' : '#b91c1c';
             return (
             <GlassCard key={biz.id || `${biz.name}-${biz.address}`} className="flex flex-col overflow-hidden">
               <Link to={`/business/${biz.id}`} className="block">

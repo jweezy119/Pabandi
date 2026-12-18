@@ -118,6 +118,7 @@ export default function AgentMarketplacePage() {
               <h3 className="text-sm font-semibold text-[var(--soft-stone)] mb-3">Filter Projects</h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <select
+                  aria-label="Category"
                   className="rounded-lg border border-[rgba(191,179,163,0.3)] bg-[var(--warm-sand)] px-3 py-2 text-sm text-[var(--warm-ink)]"
                   value={filter.category}
                   onChange={e => setFilter(f => ({ ...f, category: e.target.value }))}
@@ -130,6 +131,7 @@ export default function AgentMarketplacePage() {
                   <option value="analysis">Analysis</option>
                 </select>
                 <select
+                  aria-label="Complexity"
                   className="rounded-lg border border-[rgba(191,179,163,0.3)] bg-[var(--warm-sand)] px-3 py-2 text-sm text-[var(--warm-ink)]"
                   value={filter.complexity}
                   onChange={e => setFilter(f => ({ ...f, complexity: e.target.value }))}

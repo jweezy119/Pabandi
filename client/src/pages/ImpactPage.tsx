@@ -42,7 +42,7 @@ export default function ImpactPage() {
             <Link 
               to="/" 
               className="inline-flex items-center gap-2 text-xs font-mono text-[#8a9aa8] hover:text-[#4fd1c5] transition-colors focus-visible:ring-2 focus-visible:ring-[#4fd1c5] focus-visible:outline-none rounded px-2 py-1"
-              aria-label="Back to home"
+              aria-label="Pabandi Core — back to home"
             >
               <ArrowLeft size={14} className={isRTL ? 'rotate-180' : ''} />
               <span>{t('Pabandi Core', 'پابندی کور')}</span>

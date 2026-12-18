@@ -259,7 +259,7 @@ curl -X POST https://api.pabandi.com/api/v1/oauth/introspect \\
               </span>
               <span
                 className="px-2.5 py-0.5 rounded-full text-xs font-semibold"
-                style={{ background: 'var(--sage)', color: 'white' }}
+                style={{ background: '#93a890', color: '#1b241b' }}
               >
                 OIDC + DPoP + SIWS
               </span>
@@ -561,6 +561,7 @@ curl -X POST https://api.pabandi.com/api/v1/oauth/introspect \\
                     Lease Duration (Strict &lt;= 15 min)
                   </label>
                   <select
+                    aria-label="Lease Duration (Strict <= 15 min)"
                     value={leaseDuration}
                     onChange={(e) => setLeaseDuration(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none"

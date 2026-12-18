@@ -381,7 +381,7 @@ export const DeveloperDashboardPage: React.FC = () => {
             <div className="flex items-center gap-3 text-xs tracking-wider uppercase font-mono text-cyan-400 mb-2">
               <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
               <span>Pabandi Multi-Tenant Infrastructure</span>
-              <span className="text-slate-600">/</span>
+              <span className="text-slate-400">/</span>
               <span className="text-slate-400">Developer Console</span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white font-['Space_Grotesk',sans-serif]">
@@ -662,7 +662,7 @@ export const DeveloperDashboardPage: React.FC = () => {
                   <tbody className="divide-y divide-white/5 font-mono text-xs">
                     {filteredKeys.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                        <td colSpan={6} className="px-6 py-8 text-center text-slate-400">
                           No API keys found for this filter. Click &ldquo;Create New Key&rdquo; to generate one.
                         </td>
                       </tr>
@@ -673,7 +673,7 @@ export const DeveloperDashboardPage: React.FC = () => {
                             <div className="font-semibold text-white font-['Space_Grotesk',sans-serif] text-sm">
                               {k.name}
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">{k.id}</div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">{k.id}</div>
                             {!k.isActive && (
                               <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] rounded bg-red-950 text-red-400 border border-red-500/30">
                                 REVOKED
@@ -724,7 +724,7 @@ export const DeveloperDashboardPage: React.FC = () => {
 
                           <td className="px-6 py-4 text-slate-400">
                             <div>{new Date(k.createdAt).toLocaleDateString()}</div>
-                            <div className="text-[10px] text-slate-500 mt-0.5">
+                            <div className="text-[10px] text-slate-400 mt-0.5">
                               {k.lastUsedAt ? `Used ${new Date(k.lastUsedAt).toLocaleTimeString()}` : 'Never used'}
                             </div>
                           </td>
@@ -740,7 +740,7 @@ export const DeveloperDashboardPage: React.FC = () => {
                                 <span>Revoke</span>
                               </button>
                             ) : (
-                              <span className="text-slate-600 text-xs">Inactive</span>
+                              <span className="text-slate-400 text-xs">Inactive</span>
                             )}
                           </td>
                         </tr>
@@ -887,7 +887,7 @@ export const DeveloperDashboardPage: React.FC = () => {
                     placeholder="PK92HABB0001234567890101 or 03001234567"
                     className="w-full px-3.5 py-2.5 rounded-lg bg-slate-900 border border-white/15 text-white text-sm focus:outline-none focus:border-cyan-400 font-mono"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-slate-400 mt-1">
                     Universal Raast account for instant clearing from Habib Bank, Meezan Bank, Alfalah, Standard Chartered, etc.
                   </p>
                 </div>
@@ -910,7 +910,7 @@ export const DeveloperDashboardPage: React.FC = () => {
                     placeholder="e.g. 7vfCXTUXx5WJV5JADk17DUJ4ksau7..."
                     className="w-full px-3.5 py-2.5 rounded-lg bg-slate-900 border border-white/15 text-white text-sm focus:outline-none focus:border-cyan-400 font-mono"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-slate-400 mt-1">
                     Receives USDC payouts upon buyer check-in or delivery verification without intermediary delays.
                   </p>
                 </div>
@@ -1146,7 +1146,7 @@ export const DeveloperDashboardPage: React.FC = () => {
 
               <div className="divide-y divide-white/5 font-mono text-xs">
                 {webhookLogs.length === 0 ? (
-                  <div className="p-6 text-center text-slate-500">
+                  <div className="p-6 text-center text-slate-400">
                     No webhook deliveries yet. Click &ldquo;Send Test Webhook&rdquo; above.
                   </div>
                 ) : (
@@ -1160,13 +1160,13 @@ export const DeveloperDashboardPage: React.FC = () => {
                         </span>
                         <div>
                           <div className="font-semibold text-white">{log.event}</div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">{log.targetUrl}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">{log.targetUrl}</div>
                         </div>
                       </div>
 
                       <div className="text-right text-slate-400 text-[11px]">
                         <div>{log.latencyMs}ms</div>
-                        <div className="text-[10px] text-slate-500">{new Date(log.timestamp).toLocaleTimeString()}</div>
+                        <div className="text-[10px] text-slate-400">{new Date(log.timestamp).toLocaleTimeString()}</div>
                       </div>
                     </div>
                   ))
@@ -1209,7 +1209,7 @@ export const DeveloperDashboardPage: React.FC = () => {
                 <div className="mt-2 text-2xl font-bold font-mono text-white">
                   {ledgerTxs.length}
                 </div>
-                <div className="mt-1 text-xs text-slate-500 font-mono">
+                <div className="mt-1 text-xs text-slate-400 font-mono">
                   Audit trail cryptographically verified
                 </div>
               </div>
@@ -1266,7 +1266,7 @@ export const DeveloperDashboardPage: React.FC = () => {
                           <div className="font-semibold text-white font-['Space_Grotesk',sans-serif]">
                             {tx.reference}
                           </div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">{tx.id}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">{tx.id}</div>
                           <div className="text-[10px] text-slate-400 mt-1">
                             {new Date(tx.createdAt).toLocaleString()}
                           </div>
