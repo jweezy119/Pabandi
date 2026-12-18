@@ -1479,10 +1479,10 @@ router.post('/import/deals', async (req: AuthRequest, res: Response, next: NextF
           if (nameMatches.length === 1) {
             clientId = nameMatches[0];
           } else if (nameMatches.length > 1) {
-            errors.push(`Row ${rowNumber}: multiple clients match "${clientRaw}" — use email to disambiguate`);
+            errors.push(`Row ${rowNumber}: more than one client matches "${clientRaw}" — use email to disambiguate`);
             continue;
           } else {
-            errors.push(`Row ${rowNumber}: client "${clientRaw}" not found`);
+            errors.push(`Row ${rowNumber}: client "${clientRaw}" not found in this business`);
             continue;
           }
         }

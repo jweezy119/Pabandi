@@ -73,7 +73,7 @@ export default function ContactOSPage() {
   // /business/stats returns today's invoice revenue, pending escrow count+value,
   // SaaS credit and today's scheduled jobs (with CRM client names). Polled every
   // 30s and invalidated after a check-in so trust movement shows immediately.
-  const { data: stats, isLoading: statsLoading } = useQuery<BusinessStats>(
+  const { data: stats, isLoading: statsLoading, error: statsError } = useQuery<BusinessStats>(
     'businessDashboardStats',
     statsService.business,
     { refetchInterval: 30_000, refetchIntervalInBackground: false, retry: 1 },
@@ -109,13 +109,31 @@ export default function ContactOSPage() {
   // firing two redundant uncached raw fetch() calls (/businesses/:id + /crm/clients).
   useEffect(() => {
     if (statsLoading) return;
+
+    const status = (statsError as any)?.response?.status ?? (statsError as any)?.status;
+
+    // A 401/403 from the stats endpoint means the account is not enrolled (or the
+    // session lapsed); the wizard is the only path forward. A 5xx or network failure
+    // is left alone so a bad API minute cannot bounce a working account into setup.
+    if (statsError && (status === 401 || status === 403)) {
+      setEnrolled(false);
+      setLoading(false);
+      return;
+    }
+
     if (stats?.businessName) {
       setBusinessName(stats.businessName);
       setEnrolled(true);
       setLoading(false);
       return;
     }
+
     if (stats && !stats.businessId) {
+      if (statsError) {
+        // Server error with no usable data: keep the workspace rather than guessing.
+        setLoading(false);
+        return;
+      }
       const local = useBusinessSettings.getState().settings;
       const looksSetUp = local.hasCompletedSetup || Boolean(local.vertical);
       if (looksSetUp) {
@@ -130,7 +148,7 @@ export default function ContactOSPage() {
       return;
     }
     setLoading(false);
-  }, [stats, statsLoading]);
+  }, [stats, statsLoading, statsError]);
 
   useEffect(() => {
     if (enrolled === false) {

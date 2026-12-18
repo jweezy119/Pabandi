@@ -182,9 +182,9 @@ export function watchForStaleBuild(): void {
   if (typeof window === 'undefined') return;
 
   // Defer initial check so it never competes with first paint or lazy route chunks.
-  setTimeout(() => run(true), Math.max(FIRST_CHECK_DELAY_MS, 10_000));
+  setTimeout(() => run(true), FIRST_CHECK_DELAY_MS);
   window.addEventListener('focus', () => run());
-  window.addEventListener('pageshow', () => run());
+  window.addEventListener('pageshow', () => run(true));
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') run();

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
@@ -52,6 +52,15 @@ function mockFetch(status: number, body: unknown = { data: [] }) {
 /** Imported inside the test body so the store starts clean each time. */
 async function renderContactOS(status: number) {
   mockFetch(status);
+  // The page reads /business/stats through the API client, not the raw fetch stubbed
+  // below, so drive that call directly: a 403 must reach the component as a 403.
+  const { statsService } = await import('../../services/statsService');
+  const originalBusiness = statsService.business;
+  vi.spyOn(statsService, 'business').mockImplementation(() => {
+    if (status === 403) return Promise.reject({ response: { status: 403 } });
+    if (status === 500) return Promise.reject({ response: { status: 500 } });
+    return originalBusiness();
+  });
   const ContactOSPage = (await import('./ContactOSPage')).default;
   // LanguageProvider because the page renders HalalBanner, which throws through
   // useLanguage without it. That throw was not a test failure anyone looked at: it
@@ -77,6 +86,10 @@ async function renderContactOS(status: number) {
     </QueryClientProvider>,
   );
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 beforeEach(async () => {
   localStorage.clear();
