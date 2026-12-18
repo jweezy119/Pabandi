@@ -285,6 +285,115 @@
 .pg-dashboard .border-gray-200,
 .pg-dashboard .border-gray-100 { border-color: rgba(255, 255, 255, 0.09) !important; }
 
+/* ── BookingOS light variant ─────────────────────────────────────────────
+   The marketplace is a warm, light surface. The default .pg-dashboard is a
+   dark glass shell; BookingOS opts into this variant so the sidebar, cards,
+   filters and body text all use the same warm palette. */
+.pg-dashboard.pg-dashboard-light {
+  --warm-ink: #2A2520;
+  --soft-stone: #5A5348;
+  --cream: #F5EFE6;
+  --warm-sand: #E8D9C5;
+  --clay: #C97B5A;
+  --terracotta: #A85A3C;
+  --pg-ink: #2A2520;
+  --pg-muted: #5A5348;
+  --pab-text: #2A2520;
+  --pab-muted: #5A5348;
+  --pab-bg: #F5EFE6;
+  --pab-surface: #FFFFFF;
+  --atmosphere:
+    radial-gradient(1100px 560px at 88% -8%, rgba(201, 123, 90, 0.10), transparent 60%),
+    radial-gradient(820px 460px at 6% 12%, rgba(138, 154, 123, 0.10), transparent 60%),
+    linear-gradient(180deg, #FBF7F1 0%, #F5EFE6 55%, #F1E7D9 100%);
+  color: #2A2520;
+}
+.pg-dashboard.pg-dashboard-light .bg-white,
+.pg-dashboard.pg-dashboard-light .bg-white\/60,
+.pg-dashboard.pg-dashboard-light .bg-white\/70,
+.pg-dashboard.pg-dashboard-light .bg-white\/80,
+.pg-dashboard.pg-dashboard-light .bg-white\/90,
+.pg-dashboard.pg-dashboard-light .bg-white\/95 {
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  color: #2A2520 !important;
+  border-color: rgba(191, 179, 163, 0.35) !important;
+}
+.pg-dashboard.pg-dashboard-light .clay-card {
+  background: #FFFFFF !important;
+  color: #2A2520 !important;
+  border-color: rgba(191, 179, 163, 0.35) !important;
+}
+.pg-dashboard.pg-dashboard-light .text-gray-900,
+.pg-dashboard.pg-dashboard-light .text-slate-900,
+.pg-dashboard.pg-dashboard-light .text-gray-800 { color: #2A2520 !important; }
+.pg-dashboard.pg-dashboard-light .text-gray-700,
+.pg-dashboard.pg-dashboard-light .text-gray-600,
+.pg-dashboard.pg-dashboard-light .text-gray-500,
+.pg-dashboard.pg-dashboard-light .text-gray-400,
+.pg-dashboard.pg-dashboard-light .text-slate-400,
+.pg-dashboard.pg-dashboard-light .text-slate-600,
+.pg-dashboard.pg-dashboard-light .text-slate-500 { color: #5A5348 !important; }
+.pg-dashboard.pg-dashboard-light .bg-gray-50,
+.pg-dashboard.pg-dashboard-light .bg-gray-100,
+.pg-dashboard.pg-dashboard-light .bg-slate-50 { background-color: #FFFFFF !important; }
+.pg-dashboard.pg-dashboard-light .border-gray-200,
+.pg-dashboard.pg-dashboard-light .border-gray-100 { border-color: rgba(191, 179, 163, 0.35) !important; }
+
+/* ── Marketplace pointer motion ──────────────────────────────────────────
+   Buttons get a small see-saw tilt and a cursor-following glare; the page
+   also renders a compact guide pill next to the pointer. Reduced motion
+   removes the movement but keeps the hover states. */
+.tilt-live {
+  position: relative;
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-2px);
+  transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+.tilt-live::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(240px circle at var(--glare-x, 50%) var(--glare-y, 50%), rgba(255, 255, 255, 0.42), transparent 64%);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.tilt-live::after { opacity: 1; }
+
+.guide-orb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translate(-50%, -50%);
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(201, 123, 90, 0.45);
+  box-shadow: 0 10px 30px rgba(42, 37, 32, 0.14), 0 0 0 4px rgba(201, 123, 90, 0.08);
+  color: #2A2520;
+  font: 600 11px/1 var(--font-label);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  backdrop-filter: blur(12px);
+}
+.guide-orb__ring {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--clay), var(--terracotta));
+  box-shadow: 0 0 0 4px rgba(201, 123, 90, 0.14);
+  animation: guide-pulse 2s ease-in-out infinite;
+}
+@keyframes guide-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(201, 123, 90, 0.14); }
+  50% { box-shadow: 0 0 0 7px rgba(201, 123, 90, 0.04); }
+}
+
 @media (max-width: 860px) {
   .pg-nav-links { display: none; }
   .pg-menu-btn { display: inline-flex; }

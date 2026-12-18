@@ -30,6 +30,7 @@ export interface DashboardLayoutProps {
   navItems?: NavItem[];
   navGroups?: NavGroup[];
   children: React.ReactNode;
+  theme?: 'dark' | 'light';
 }
 
 const colorMap: Record<string, { icon: string; active: string; activeBg: string; text: string; indicator: string }> = {
@@ -194,7 +195,9 @@ function DashboardLayoutShell({
   navItems: defaultNavItems,
   navGroups = [],
   children,
+  theme = 'dark',
 }: DashboardLayoutProps) {
+  const isLight = theme === 'light' || osName === 'BookingOS';
   const { settings } = useBusinessSettings();
   // Owner-built objects become first-class CRM navigation items, just like
   // clients or deals. The More drawer and mobile bar pick them up automatically.
@@ -261,7 +264,7 @@ function DashboardLayoutShell({
   // Nav items render immediately without remount flash.
 
   return (
-    <div className="pg-dashboard h-dashboard-shell flex overflow-hidden relative" style={{ background: 'var(--atmosphere)' }}>
+    <div className={`pg-dashboard h-dashboard-shell flex overflow-hidden relative ${isLight ? 'pg-dashboard-light' : ''}`} style={{ background: 'var(--atmosphere)' }}>
       <div className="pg-grid-bg" style={{ opacity: 0.45 }} aria-hidden="true" />
       {!isOnline && (
         <div className="fixed top-0 inset-x-0 z-[60] bg-amber-500 text-[var(--warm-ink)] text-center text-xs font-bold py-1.5 px-4">
@@ -289,15 +292,27 @@ function DashboardLayoutShell({
         className={`fixed inset-y-0 left-0 lg:static z-50 w-[82vw] max-w-[300px] lg:w-64 h-full flex flex-col safe-area-top safe-area-bottom transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
-        style={{
-          background: 'rgba(10, 14, 28, 0.88)',
-          backdropFilter: 'blur(22px) saturate(150%)',
-          WebkitBackdropFilter: 'blur(22px) saturate(150%)',
-          borderRight: '1px solid rgba(255, 255, 255, 0.08)',
-        }}
+        style={
+          isLight
+            ? {
+                background: 'linear-gradient(180deg, #FBF7F1 0%, #F1E7D9 100%)',
+                backdropFilter: 'none',
+                WebkitBackdropFilter: 'none',
+                borderRight: '1px solid rgba(191, 179, 163, 0.38)',
+              }
+            : {
+                background: 'rgba(10, 14, 28, 0.88)',
+                backdropFilter: 'blur(22px) saturate(150%)',
+                WebkitBackdropFilter: 'blur(22px) saturate(150%)',
+                borderRight: '1px solid rgba(255, 255, 255, 0.08)',
+              }
+        }
       >
         {/* Brand */}
-        <div className="flex items-center justify-between p-5" style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
+        <div
+            className="flex items-center justify-between p-5"
+            style={{ borderBottom: isLight ? '1px solid rgba(191, 179, 163, 0.35)' : '1px solid rgba(255, 255, 255, 0.08)' }}
+          >
           <Link to={osRoot} className="flex items-center gap-3">
             <div
               className={`w-10 h-10 rounded-xl ${colors.icon} flex items-center justify-center text-[var(--warm-ink)] font-bold text-lg`}
@@ -496,10 +511,11 @@ function DashboardLayoutShell({
           </div>
           <div
             className="rounded-2xl p-4"
-            style={{
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-            }}
+            style={
+              isLight
+                ? { background: 'rgba(255, 255, 255, 0.72)', border: '1px solid rgba(191, 179, 163, 0.35)' }
+                : { background: 'rgba(255, 255, 255, 0.04)', border: '1px solid rgba(255, 255, 255, 0.08)' }
+            }
           >
             <div style={{ fontSize: '11px', color: 'var(--soft-stone)', fontFamily: 'var(--font-label)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Need help?
@@ -519,12 +535,21 @@ function DashboardLayoutShell({
         {/* Mobile header */}
         <div
           className="pab-fixed-chrome lg:hidden flex-none sticky top-0 z-30 safe-area-top flex items-center justify-between px-4 py-3"
-          style={{
-            background: 'rgba(10, 14, 28, 0.86)',
-            backdropFilter: 'blur(18px)',
-            WebkitBackdropFilter: 'blur(18px)',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-          }}
+          style={
+            isLight
+              ? {
+                  background: 'rgba(251, 247, 241, 0.94)',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                  borderBottom: '1px solid rgba(191, 179, 163, 0.35)',
+                }
+              : {
+                  background: 'rgba(10, 14, 28, 0.86)',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                  borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                }
+          }
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className={`w-8 h-8 rounded-lg ${colors.icon} flex items-center justify-center text-[#1a0f0a] font-bold text-sm shrink-0`}>
@@ -563,13 +588,23 @@ function DashboardLayoutShell({
         {/* Mobile bottom tab bar */}
         <nav
           className="pab-fixed-chrome lg:hidden fixed bottom-0 inset-x-0 z-40 safe-area-bottom"
-          style={{
-            height: 'var(--pab-mobile-nav-height)',
-            background: 'rgba(10, 14, 28, 0.92)',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-          }}
+          style={
+            isLight
+              ? {
+                  height: 'var(--pab-mobile-nav-height)',
+                  background: 'rgba(251, 247, 241, 0.96)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                  borderTop: '1px solid rgba(191, 179, 163, 0.35)',
+                }
+              : {
+                  height: 'var(--pab-mobile-nav-height)',
+                  background: 'rgba(10, 14, 28, 0.92)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                  borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                }
+          }
         >
           <div className="flex h-full items-center overflow-x-auto no-scrollbar px-1">
             {mobileNav.map((item) => {
