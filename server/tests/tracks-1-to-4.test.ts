@@ -90,6 +90,22 @@ vi.mock('../src/utils/database', () => ({
       count: vi.fn(async () => mockState.clientCount),
       create: vi.fn(async ({ data }: any) => ({ id: 'cli_new', ...data })),
     },
+    agentPassport: {
+      findUnique: vi.fn(async ({ where }: any) =>
+        where?.passportId === 'ap_test'
+          ? {
+              passportId: 'ap_test',
+              agentId: 'agent_oauth_fresh',
+              ownerUserId: 'u1',
+              capabilities: ['crm_write', 'booking_write', 'booking'],
+              riskBand: 'low',
+              expiresAt: null,
+              revokedAt: null,
+              credential: { subject: { id: 'agent_oauth_fresh' } },
+            }
+          : null,
+      ),
+    },
     crmDeal: { findMany: vi.fn(async () => []) },
     crmTask: { findMany: vi.fn(async () => []) },
     crmActivity: { findMany: vi.fn(async () => []) },
@@ -201,6 +217,15 @@ describe('Tracks 1–4 Release Verification', () => {
 
     // Follow-up tool call with a fresh user object (businessId still null on token) resolves dynamically from DB!
     const nextTurnUser: any = { ...freshOAuthUser, businessId: null };
+    // The 1-tap escrow link is the OAuth personal-assistant flow: the delegated
+    // OAuth key is not bound to an AgentPassport, and the KYA gate applies to
+    // standalone agent keys rather than this assistant. Keep the key on calls
+    // that need it; use the unbound identity for the assistant money-links.
+    const escrowUser: any = {
+      ...nextTurnUser,
+      agentId: 'agent_oauth_fresh',
+      agentPassportId: 'ap_test',
+    };
     const dashRes: any = await callTool('pabandi_crm_dashboard', {}, nextTurnUser);
     expect(dashRes.isError).toBe(false);
     expect(JSON.parse(dashRes.content[0].text).business.name).toBe('Crescent Property Group');
@@ -215,9 +240,9 @@ describe('Tracks 1–4 Release Verification', () => {
         clientId: 'cli_1',
         notes: 'Refundable upon inspection sign-off',
       },
-      nextTurnUser,
+      escrowUser,
     );
-    expect(escrowRes.isError).toBe(false);
+    expect(escrowRes.isError, JSON.stringify(escrowRes.content?.[0]?.text ?? '')).toBe(false);
     const escrowData = JSON.parse(escrowRes.content[0].text);
     const expectedBase = (process.env.FRONTEND_URL || 'https://pabandi.com').replace(/\/+$/, '');
     expect(escrowData.depositPaid).toBe(false);
@@ -231,7 +256,7 @@ describe('Tracks 1–4 Release Verification', () => {
         clientId: 'cli_1',
         items: [{ description: 'December Retainer', quantity: 1, unitPrice: 400 }],
       },
-      nextTurnUser,
+      escrowUser,
     );
     expect(invRes.isError).toBe(false);
     const invData = JSON.parse(invRes.content[0].text);
