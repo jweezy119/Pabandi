@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Card } from './primitives/Card';
 import { Button } from './primitives/Button';
 
-const RAW_API_BASE = import.meta.env.VITE_API_URL || 'https://pabandi.fly.dev';
+const RAW_API_BASE = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
 const API_BASE = RAW_API_BASE.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '');
 const MCP_URL = import.meta.env.VITE_MCP_URL || `${API_BASE}/mcp`;
 const MCP_SSE_URL = `${MCP_URL.replace(/\/mcp\/?$/, '')}/mcp/sse`;

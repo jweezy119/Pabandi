@@ -132,16 +132,16 @@
   </div>
 
   <div class="foot">
-    Open board: <a href="https://pabandi.onrender.com/sdk/board.html" target="_blank">pabandi.onrender.com/sdk/board.html</a> ·
-    Live programs: <a href="https://pabandi.onrender.com/sdk/programs.html" target="_blank">/sdk/programs.html</a> ·
-    How it works: <a href="https://pabandi.onrender.com/sdk/how.html" target="_blank">/sdk/how.html</a> ·
+    Open board: <a href="https://api.pabandi.com/sdk/board.html" target="_blank">api.pabandi.com/sdk/board.html</a> ·
+    Live programs: <a href="https://api.pabandi.com/sdk/programs.html" target="_blank">/sdk/programs.html</a> ·
+    How it works: <a href="https://api.pabandi.com/sdk/how.html" target="_blank">/sdk/how.html</a> ·
     Built on Solana · Escrowed · AI-matched<br>
-    <span style="color:#9a96b3">Keep it alive 24/7 (free, 30s):</span> <a href="https://pabandi.onrender.com/sdk/how.html#keepalive" target="_blank">add a free UptimeRobot ping →</a> · <a href="https://pabandi.onrender.com/sdk/dashboard.html" target="_blank">Business dashboard</a>
+    <span style="color:#9a96b3">Keep it alive 24/7 (free, 30s):</span> <a href="https://api.pabandi.com/sdk/how.html#keepalive" target="_blank">add a free UptimeRobot ping →</a> · <a href="https://api.pabandi.com/sdk/dashboard.html" target="_blank">Business dashboard</a>
   </div>
 </div>
 
 <script>
-const API='https://pabandi.onrender.com/api/v1';
+const API='https://api.pabandi.com/api/v1';
 const $=id=>document.getElementById(id);
 async function refresh(){
   try{
@@ -186,7 +186,7 @@ $('lpPost').onclick=async()=>{
     pabDash(); refresh();
   }catch(e){ $('lpOut').style.color='var(--warn)'; $('lpOut').textContent='Error: '+e.message; }
 };
-$('genRef').onclick=()=>{ const c=$('helperCode').value.trim()||'PABANDI'; $('refOut').innerHTML='Your link: <a href="https://pabandi.onrender.com/sdk/board.html?ref='+encodeURIComponent(c)+'" target="_blank">pabandi.onrender.com/sdk/board.html?ref='+c+'</a>'; };
+$('genRef').onclick=()=>{ const c=$('helperCode').value.trim()||'PABANDI'; $('refOut').innerHTML='Your link: <a href="https://api.pabandi.com/sdk/board.html?ref='+encodeURIComponent(c)+'" target="_blank">api.pabandi.com/sdk/board.html?ref='+c+'</a>'; };
 refresh(); pabDash(); setInterval(refresh, 8000); setInterval(pabDash, 12000);
 // Wake the autonomous loops on visit (so the board/feed is never empty). Fire-and-forget.
 fetch(API+'/loops/wake',{method:'POST'}).catch(()=>{});

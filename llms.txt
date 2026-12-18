@@ -4,7 +4,7 @@ Pabandi is the trust and settlement layer for local services. Agents can find bu
 
 ## Hosts
 
-- API and MCP: `https://pabandi.fly.dev` (`https://api.pabandi.com` once DNS is live)
+- API and MCP: `https://api.pabandi.com` (preview: `https://pabandi.fly.dev`)
 - Marketing site: `https://pabandi.com`
 
 ## Authentication
@@ -27,14 +27,14 @@ x-api-key: <pab_live_...>
 
 ## MCP Endpoint
 
-`POST https://pabandi.fly.dev/mcp`
+`POST https://api.pabandi.com/mcp`
 
 Protocol: JSON-RPC 2.0 Streamable HTTP. POST only. GET returns 405.
 
 Example:
 
 ```bash
-curl -X POST https://pabandi.fly.dev/mcp \
+curl -X POST https://api.pabandi.com/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $JWT" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
@@ -61,7 +61,7 @@ never a generated answer. This follows Cloudflare's Search for Agents contract:
 `text/plain` body or `{"q": "..."}`.
 
 ```bash
-curl --get https://pabandi.fly.dev/.well-known/search --data-urlencode "q=how do I verify webhook signatures"
+curl --get https://api.pabandi.com/.well-known/search --data-urlencode "q=how do I verify webhook signatures"
 ```
 
 - MCP tool: `pabandi_search`. REST twin: `GET /api/v1/agents/search?q=...`.
@@ -157,7 +157,7 @@ curl --get https://pabandi.fly.dev/.well-known/search --data-urlencode "q=how do
 
 ## Agent REST API
 
-Base: `https://pabandi.fly.dev/api/v1/agents`
+Base: `https://api.pabandi.com/api/v1/agents`
 
 ```
 GET  /api/v1/agents/tools
@@ -249,7 +249,7 @@ Trust disclosures are signed credentials. Verification is public and stateless.
 
 ## Discovery Endpoints
 
-On the API host (`https://pabandi.fly.dev`):
+On the API host (`https://api.pabandi.com`):
 
 ```
 /.well-known/agent.json
@@ -271,7 +271,7 @@ POST /api/v1/whatsapp/send
 POST /api/v1/whatsapp/webhook
 ```
 
-Set `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE_ID`, and optionally `EVOLUTION_WEBHOOK_SECRET`. The webhook URL is `https://pabandi.fly.dev/api/v1/whatsapp/webhook`.
+Set `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE_ID`, and optionally `EVOLUTION_WEBHOOK_SECRET`. The webhook URL is `https://api.pabandi.com/api/v1/whatsapp/webhook`.
 
 ## Payments
 
@@ -381,9 +381,9 @@ No SDK package is published. Use the REST API or MCP endpoint with any HTTP clie
 
 ## Documentation
 
-- API Reference (OpenAPI): https://pabandi.fly.dev/api/v1/docs/openapi.yaml
-- Swagger UI: https://pabandi.fly.dev/api/v1/docs/
+- API Reference (OpenAPI): https://api.pabandi.com/api/v1/docs/openapi.yaml
+- Swagger UI: https://api.pabandi.com/api/v1/docs/
 - Agent Guide (this file): https://pabandi.com/llms.txt
-- MCP endpoint: https://pabandi.fly.dev/mcp
+- MCP endpoint: https://api.pabandi.com/mcp
 
 Contact: jay@pabandi.com

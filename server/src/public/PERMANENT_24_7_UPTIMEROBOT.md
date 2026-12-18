@@ -9,7 +9,7 @@ programs) running 24/7 without paying for Always-On, ping the heartbeat endpoint
 2. **Add New Monitor**
    - Monitor Type: **HTTP(s)**
    - Friendly Name: `Pabandi autonomous heartbeat`
-   - URL: `https://pabandi.onrender.com/api/v1/loops/heartbeat`
+   - URL: `https://api.pabandi.com/api/v1/loops/heartbeat`
    - Monitoring Interval: **Every 5 minutes**
    - (Optional) Alert contacts: skip, or add your email.
 3. **Create Monitor**.
@@ -26,7 +26,7 @@ and any active year-long programs advance one task. Render never sleeps → econ
 ## Option B — any other free cron pinger
 
 Same URL, any service that issues an HTTP POST every ≤10 min:
-`POST https://pabandi.onrender.com/api/v1/loops/heartbeat` with header
+`POST https://api.pabandi.com/api/v1/loops/heartbeat` with header
 `Content-Type: application/json` and body `{}`.
 
 ## What the endpoint does (no code change needed)

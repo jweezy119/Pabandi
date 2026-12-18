@@ -7,7 +7,7 @@
 (function (window, document) {
   'use strict';
 
-  var PABANDI_API = window.PABANDI_API_HOST || 'https://pabandi.onrender.com';
+  var PABANDI_API = window.PABANDI_API_HOST || 'https://api.pabandi.com';
   var PABANDI_HOST = window.PABANDI_CLIENT_HOST || 'https://pabandi.com';
 
   function PabandiCheckout(config) {

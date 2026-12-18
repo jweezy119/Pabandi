@@ -81,6 +81,9 @@ app.use(
           'https://*.openstreetmap.org',
           'https://cdnjs.cloudflare.com',
           'https://api.pabandi.com',
+          'https://pabandi.pages.dev',
+          'https://*.pabandi.pages.dev',
+          'https://pabandi.fly.dev',
           'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
           'https://auth.privy.io',
           'https://*.privy.io',
@@ -95,6 +98,9 @@ app.use(
           'https://pabandi.com',
           'https://www.pabandi.com',
           'https://api.pabandi.com',
+          'https://pabandi.pages.dev',
+          'https://*.pabandi.pages.dev',
+          'https://pabandi.fly.dev',
           'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
           'http://localhost:5000',
           'http://127.0.0.1:5000',
@@ -118,6 +124,9 @@ app.use(
           'https://www.google.com',
           'https://storage.googleapis.com',
           'https://api.pabandi.com',
+          'https://pabandi.pages.dev',
+          'https://*.pabandi.pages.dev',
+          'https://pabandi.fly.dev',
           'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
           'https://auth.privy.io',
           'https://verify.walletconnect.com',
@@ -153,6 +162,8 @@ const corsOrigins = [
   'https://pabandi.com',
   'https://www.pabandi.com',
   'https://api.pabandi.com',
+  'https://pabandi.pages.dev',
+  'https://pabandi.fly.dev',
   'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
 ];
 
@@ -163,12 +174,28 @@ const productionOrigins = [
   'https://pabandi.com',
   'https://www.pabandi.com',
   'https://api.pabandi.com',
+  'https://pabandi.pages.dev',
+  'https://pabandi.fly.dev',
   'https://pabandi.onrender.com', // Temporary 48h cutover overlap — remove after DNS migration
 ];
 
 const allowedOrigins = isProductionEnv
   ? productionOrigins.filter((v, i, a) => v && a.indexOf(v) === i)
   : corsOrigins.filter((v, i, a) => v && a.indexOf(v) === i);
+
+/**
+ * Cloudflare Pages preview URLs are per-commit subdomains, so the strict CORS
+ * callback must match the wildcard rather than an exact origin. The custom
+ * domain and the fly.dev fallback are exact origins.
+ */
+const isPagesPreview = (origin: string) =>
+  origin === 'https://pabandi.pages.dev' ||
+  /^https:\/\/[a-z0-9-]+\.pabandi\.pages\.dev$/.test(origin);
+
+const isAllowedOrigin = (origin: string) =>
+  allowedOrigins.indexOf(origin) !== -1 ||
+  isPagesPreview(origin) ||
+  origin === 'https://pabandi.fly.dev';
 
 // Public stateless CORS for MCP Streamable HTTP & OAuth 2.1 protocol endpoints
 // (allows browser-based assistants like Meta Muse Web, Claude Web, and MCP Inspector
@@ -220,7 +247,7 @@ const publicMcpCors = cors({
 
 const strictAppCors = cors({
   origin: function (origin, callback) {
-    if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+    if (!origin || isAllowedOrigin(origin)) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));

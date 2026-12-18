@@ -1,0 +1,1 @@
+import{r}from"./react-CYcAy0-I.js";import{d2 as n}from"./useWallets-CZJaF_gn-RAJjK8iM.js";function d(){let a=[],t=!1;try{const e=n();a=(e==null?void 0:e.wallets)??[],t=(e==null?void 0:e.ready)??!1}catch{a=[],t=!1}return{wallet:r.useMemo(()=>!t||!a.length?null:a.find(e=>{var l;return((l=e.standardWallet)==null?void 0:l.name)==="Privy"})??a[0],[a,t]),ready:t}}export{d as u};

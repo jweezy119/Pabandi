@@ -28,7 +28,7 @@
     "sharia": {
       "is_compliant": true,
       "standard": "AAOIFI Sharia Standards",
-      "endpoint": "https://pabandi.onrender.com/api/v1/sharia-compliance",
+      "endpoint": "https://api.pabandi.com/api/v1/sharia-compliance",
       "tool": "pabandi_check_sharia_compliance",
       "url": "https://pabandi.com/sharia-compliance",
       "features": {

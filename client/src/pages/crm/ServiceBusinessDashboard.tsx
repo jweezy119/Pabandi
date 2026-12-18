@@ -22,7 +22,7 @@ const STATUS_COLORS: Record<string, string> = {
 // problem, because the throw happened before the fetch.
 //
 // Declared relative, matching the sibling CRM pages, so it follows whatever host the app
-// is served from instead of hard-coding pabandi.onrender.com.
+// is served from instead of hard-coding api.pabandi.com.
 /**
  * Pull a useful message out of whatever was thrown.
  *

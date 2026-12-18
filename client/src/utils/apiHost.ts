@@ -4,13 +4,14 @@
  * WHY THIS EXISTS
  * 38 call sites across 18 files fetched a *relative* `/api/v1/...` URL. That
  * only resolves in local dev, where vite.config.ts proxies /api to
- * localhost:5000. In production the SPA is served by Firebase Hosting, whose
- * only rewrite is `** -> /index.html`, so `/api/v1/...` returns the SPA's HTML
+ * In production the SPA is served by Cloudflare Pages, whose rewrite is
+ * `/* /index.html 200`, so a relative `/api/v1/...` would return the SPA's HTML
  * with a 200. Every response.json() then throws and the caller shows an error
  * or an empty state.
  *
- * Firebase Hosting cannot proxy to pabandi.onrender.com — rewrites serve
- * static content from the same project — so an absolute URL is the only fix.
+ * Cloudflare Pages can proxy /api, but the app still needs an absolute base for
+ * direct MCP/agent integrations and preview URLs; api.pabandi.com is the
+ * canonical API host (pabandi.fly.dev is the temporary fallback).
  * Most of the app already built one from VITE_API_URL inline; this centralises
  * it so the next person does not reach for a relative path by default.
  *

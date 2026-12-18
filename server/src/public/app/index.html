@@ -7,19 +7,46 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0, user-scalable=yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Pabandi" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="Pabandi" />
-    <meta name="theme-color" content="#020617" />
+    <meta name="theme-color" content="#070912" />
     <meta name="color-scheme" content="dark light" />
+    <!-- Cloudflare "Search for Agents" discovery contract.
+         The endpoint is served by the API host (not this static site); if
+         Cloudflare Search for Agents is enabled on pabandi.com, point these at
+         https://pabandi.com/.well-known/search?q={query} instead. -->
+    <meta name="agent:instructions" content="Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown." />
+    <meta name="agent:endpoint" content="https://api.pabandi.com/.well-known/search?q={query}" />
+    <meta name="agent:method" content="GET" />
+    <meta name="agent:documentation" content="https://developers.cloudflare.com/ai-search/how-to/search-for-agents/" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('pabandi-theme');
+          if (t !== 'dark' && t !== 'light') {
+            t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.setAttribute('data-theme', t);
+          document.documentElement.style.colorScheme = t;
+          document.documentElement.classList.toggle('dark', t === 'dark');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', t === 'dark' ? '#0a1118' : '#F5EFE6');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Pabandi | Commitment, Secured.</title>
     <meta name="description" content="Pabandi is the trust-and-commitment layer for the informal economy: local discovery, escrow-backed bookings, $PAB rewards, and portable Passport reputation for sellers, gig providers, live sellers, and hosts." />
-    <meta name="keywords" content="trust and commitment platform, informal economy, local business bookings, escrow deposits, no-show protection, live selling, hospitality booking, freelance booking, gig work, trust score, loyalty rewards, seller reputation, Pabandi Passport, pabandi.com" />
+    <meta name="keywords" content="trust and commitment platform, informal economy, local business bookings, escrow deposits, no-show protection, live selling, hospitality booking, freelance booking, gig work, trust score, loyalty rewards, seller reputation, Pabandi Passport, pabandi.com, CRM reports, business analytics" />
     <meta name="author" content="Pabandi" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <link rel="canonical" href="https://pabandi.com/" />
-    
+    <!-- ARD: the machine-readable manifest AI agents use to discover Pabandi. -->
+    <link rel="ard" href="/.well-known/ard.json" />
+    <!-- Telegram WebApp SDK for Mini Apps inside Telegram -->
+    <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://pabandi.com/" />
@@ -36,7 +63,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
     <link rel="preconnect" href="https://images.unsplash.com" />
     <link rel="preconnect" href="https://pabandi.com" />
@@ -83,10 +110,14 @@
       }
     }
     </script>
-    <script type="module" crossorigin src="/assets/index-B4J4lVYy.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-D_lR5u9C.css">
-  <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script></head>
+    <script type="module" crossorigin src="/assets/index-Cgj8ax36.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/react-CYcAy0-I.js">
+    <link rel="modulepreload" crossorigin href="/assets/router-Ba7Up_Kh.js">
+    <link rel="modulepreload" crossorigin href="/assets/http-dRDNrHTx.js">
+    <link rel="modulepreload" crossorigin href="/assets/motion-YL6sJwt_.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DsarPNmh.css">
+  <link rel="manifest" href="/manifest.webmanifest"></head>
   <body>
-    <div id="root"></div>
+    <div id="root"></div>
   </body>
 </html>

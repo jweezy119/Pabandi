@@ -1,0 +1,1 @@
+import{j as o}from"./react-CYcAy0-I.js";import{dI as n}from"./useWallets-CZJaF_gn-RAJjK8iM.js";const i=({value:e,onChange:l,"aria-label":r})=>o.jsx("select",{value:e,onChange:l,"aria-label":r,children:n.map((a=>o.jsxs("option",{value:a.code,children:[a.code," +",a.callCode]},a.code)))});export{i as r};

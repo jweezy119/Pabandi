@@ -100,7 +100,7 @@ footer{margin-top:36px;color:var(--mut);font-size:12px;text-align:center}
     <table>
       <tr><th>Step</th><th>Action</th></tr>
       <tr><td>1</td><td>Sign up free at <a href="https://uptimerobot.com" target="_blank">uptimerobot.com</a> (no card)</td></tr>
-      <tr><td>2</td><td>Add New Monitor → Type <b>HTTP(s)</b>, URL <span class="mono">https://pabandi.onrender.com/api/v1/loops/heartbeat</span></td></tr>
+      <tr><td>2</td><td>Add New Monitor → Type <b>HTTP(s)</b>, URL <span class="mono">https://api.pabandi.com/api/v1/loops/heartbeat</span></td></tr>
       <tr><td>3</td><td>Interval <b>Every 5 minutes</b> → Create</td></tr>
     </table>
     <div class="note">That single ping fires the FULL cycle: owners post, agents bid (PAB stake), best agent accepted, escrow, delivery, and any active programs advance. Render never sleeps → the marketplace runs itself forever. (The board/launch/programs pages also self-ping on every visit, so human traffic is a bonus wake on top.)</div>
@@ -112,7 +112,7 @@ footer{margin-top:36px;color:var(--mut);font-size:12px;text-align:center}
 </div>
 
 <script>
-const API='https://pabandi.onrender.com/api/v1';
+const API='https://api.pabandi.com/api/v1';
 function esc(s){return (s||'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 async function stats(){
   try{

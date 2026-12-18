@@ -172,7 +172,7 @@ export function buildX402Challenge(req: Request, options: X402SupplyOptions, err
   const payTo = options.payTo || process.env.PABANDI_TREASURY_WALLET || DEFAULT_TREASURY_WALLET;
   const asset = options.assetMint || SOLANA_USDC_MINT;
   const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
-  const host = req.get('host') || 'pabandi.fly.dev';
+  const host = req.get('host') || 'api.pabandi.com';
   const resourceUrl = `${proto}://${host}${req.originalUrl || req.url}`;
 
   return {

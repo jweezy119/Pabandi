@@ -8,13 +8,12 @@ primary_region = "iad"
 [build]
   dockerfile = "Dockerfile.fly"
 
-# Migrations are intentionally NOT a release_command yet.
-# The production database has no _prisma_migrations history and has drifted from
-# schema.prisma, so `migrate deploy` cannot run against it safely. The app applies
-# its idempotent bootstrap SQL at boot. Baseline the migration history and
-# reconcile the drift in a maintenance window, then re-add:
-#   [deploy]
-#     release_command = "npx prisma migrate deploy"
+[deploy]
+  # Safe once the Neon runbook (docs/production-cutover.md) has baselined the
+  # migration history. If it has not, this fails closed and blocks the release
+  # instead of applying an unbaselined history. Run the backup/apply/baseline
+  # sequence before the first deploy with this command active.
+  release_command = "npx --yes prisma@5.22.0 migrate deploy"
 
 [processes]
   app = "node dist/src/server.js"
@@ -23,9 +22,9 @@ primary_region = "iad"
   NODE_ENV = "production"
   PORT = "8080"
   IN_PROCESS_WORKER = "true"
-  API_URL = "https://pabandi.fly.dev"
-  PUBLIC_API_URL = "https://pabandi.fly.dev"
-  PUBLIC_MCP_URL = "https://pabandi.fly.dev/mcp"
+  API_URL = "https://api.pabandi.com"
+  PUBLIC_API_URL = "https://api.pabandi.com"
+  PUBLIC_MCP_URL = "https://api.pabandi.com/mcp"
   FRONTEND_URL = "https://pabandi.com"
   CLIENT_URL = "https://pabandi.com"
   GOOGLE_OAUTH_REDIRECT_URI = "https://api.pabandi.com/api/v1/channels/oauth/callback"

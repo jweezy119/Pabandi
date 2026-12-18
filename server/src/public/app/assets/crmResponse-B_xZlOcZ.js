@@ -1,0 +1,1 @@
+function e(r){if(Array.isArray(r))return r;if(r&&typeof r=="object"){const t=r;if(Array.isArray(t.data))return t.data}return[]}async function i(r){if(!r.ok)return{items:[],ok:!1};try{return{items:e(await r.json()),ok:!0}}catch{return{items:[],ok:!1}}}export{i as r};

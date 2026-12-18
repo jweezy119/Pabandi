@@ -3,7 +3,7 @@
  *
  * Drop-in JS client for consuming Pabandi from any web app:
  *
- *   <script src="https://pabandi.onrender.com/sdk/pabandi-sdk.js"></script>
+ *   <script src="https://api.pabandi.com/sdk/pabandi-sdk.js"></script>
  *   <script>
  *     const pabandi = new PabandiSDK({ appId: 'your-app-id' });
  *     pabandi.search('salon').then(console.log);
@@ -22,7 +22,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const DEFAULT_BASE = 'https://pabandi.onrender.com';
+  const DEFAULT_BASE = 'https://api.pabandi.com';
 
   class PabandiSDK {
     constructor(opts = {}) {

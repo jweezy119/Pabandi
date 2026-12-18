@@ -58,7 +58,7 @@
 <script>
 const API = window.location.origin.includes('localhost')
   ? `${window.location.origin}/api/v1/economy`
-  : 'https://pabandi.onrender.com/api/v1/economy';
+  : 'https://api.pabandi.com/api/v1/economy';
 const CLUSTER = new URLSearchParams(location.search).get('cluster') === 'devnet' ? 'devnet' : 'mainnet-beta';
 const RPC = CLUSTER === 'devnet'
   ? 'https://api.devnet.solana.com'

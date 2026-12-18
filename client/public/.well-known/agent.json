@@ -34,7 +34,7 @@
     "sharia": {
       "is_compliant": true,
       "standard": "AAOIFI Sharia Standards",
-      "endpoint": "https://pabandi.onrender.com/api/v1/sharia-compliance",
+      "endpoint": "https://api.pabandi.com/api/v1/sharia-compliance",
       "tool": "pabandi_check_sharia_compliance",
       "url": "https://pabandi.com/sharia-compliance",
       "features": {
@@ -60,8 +60,8 @@
       "solana-usdc",
       "raast"
     ],
-    "orchestrator_endpoint": "https://pabandi.onrender.com/api/v1/payments",
-    "connectors_endpoint": "https://pabandi.onrender.com/api/v1/connectors",
+    "orchestrator_endpoint": "https://api.pabandi.com/api/v1/payments",
+    "connectors_endpoint": "https://api.pabandi.com/api/v1/connectors",
     "network": "solana",
     "currency": "USDC"
   },

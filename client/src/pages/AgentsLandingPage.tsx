@@ -15,7 +15,7 @@ const CODE_TABS = [
   "mcpServers": {
     "pabandi": {
       "type": "streamable-http",
-      "url": "https://pabandi.fly.dev/mcp"
+      "url": "https://api.pabandi.com/mcp"
     }
   }
 }`,
@@ -25,7 +25,7 @@ const CODE_TABS = [
     label: 'python_crm_agent.py',
     code: `import requests
 
-API = "https://pabandi.fly.dev/api/v1/agents/invoke"
+API = "https://api.pabandi.com/api/v1/agents/invoke"
 HEADERS = {"Authorization": "Bearer pab_live_..."}  # or OAuth 2.1 pab_oauth_...
 
 # 1. Read live Contact OS CRM & Trust OS workspace snapshot
@@ -51,7 +51,7 @@ print("Shareable Quote URL:", quote["data"]["publicUrl"])`,
     id: 'curl',
     label: 'mcp_rpc.sh',
     code: `# Streamable HTTP MCP JSON-RPC (70 Tools · 6 Resources · 6 Prompts)
-curl -X POST https://pabandi.fly.dev/mcp \\
+curl -X POST https://api.pabandi.com/mcp \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer pab_live_..." \\
   -d '{

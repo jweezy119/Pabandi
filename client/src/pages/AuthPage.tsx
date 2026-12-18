@@ -362,7 +362,7 @@ export default function AuthPage() {
     // Send the origin this tab is actually on. The OAuth callback used to
     // redirect to the API's CLIENT_URL, which serves the built SPA as well, so
     // the session landed in the API origin's localStorage — signed in on
-    // pabandi.onrender.com, still signed out on pabandi.com, and back to the
+    // api.pabandi.com, still signed out on pabandi.com, and back to the
     // login page on the next click. That loop is what this parameter ends.
     const redirectTarget =
       safeInternalPath((location.state as { from?: string } | null)?.from) ||

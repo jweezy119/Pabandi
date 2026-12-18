@@ -23,7 +23,7 @@ function receiptIssuerDid(): string {
   try {
     return `did:web:${new URL(AGENT_API_BASE).host}`;
   } catch {
-    return 'did:web:pabandi.fly.dev';
+    return 'did:web:api.pabandi.com';
   }
 }
 
