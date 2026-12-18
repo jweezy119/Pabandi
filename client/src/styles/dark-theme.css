@@ -200,3 +200,38 @@ html[data-theme="dark"] {
 [data-theme="dark"] .text-\[\#6B5E52\] {
   color: #8a9aa8 !important;
 }
+
+/* ── Landing page keeps its warm clay/cream identity in Obsidian dark ──
+   The auth/dashboard shells use teal as the Obsidian accent; the public
+   landing page must stay warm so the hero, widget and CTA colors match
+   the light theme and the brand. */
+html[data-theme="dark"] .pg-root {
+  --pab-accent: #D08A6A;
+  --pab-accent-hover: #B86A4A;
+  --pab-on-accent: #241A14;
+  --clay: #D08A6A;
+  --terracotta: #B86A4A;
+  --pg-clay: #D08A6A;
+  --pg-teal: #D08A6A;
+  --pg-green: #D9A85A;
+  --pbn-accent: #D08A6A;
+  --pbn-accent-hover: #B86A4A;
+}
+
+/* The teal aurora blob is the last large teal shape on the landing page;
+   swap it for the warm clay so the dark hero stays on-brand. */
+html[data-theme="dark"] .pg-aurora.a3 {
+  background: rgba(208, 138, 106, 0.20);
+}
+
+html[data-theme="dark"] .live-escrow-preview-widget {
+  --cream: #F5EFE6;
+  --warm-sand: #E8D9C5;
+  --warm-ink: #2A2520;
+  --soft-stone: #5A5348;
+  --clay: #C97B5A;
+  --terracotta: #A85A3C;
+  --pab-accent: #C97B5A;
+  --pab-accent-hover: #A85A3C;
+  --pab-on-accent: #241A14;
+}
