@@ -76,6 +76,25 @@ jobs:
           echo "present: $(wc -c < "$referenced") bytes"
           echo "index-*.js chunks: $(ls assets/index-*.js | wc -l) (lazily loaded, expected)"
 
+      - name: Assert every asset referenced by the shell exists
+        working-directory: client
+        run: |
+          set -euo pipefail
+          cd dist
+          assets=$(grep -oE 'assets/[^"]+\.(js|css)' index.html | sort -u)
+          count=$(printf '%s\n' "$assets" | wc -l)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::index.html references no assets"
+            exit 1
+          fi
+          for asset in $assets; do
+            if [ ! -f "$asset" ]; then
+              echo "::error::Missing asset referenced by index.html: $asset"
+              exit 1
+            fi
+          done
+          echo "All $count referenced assets present."
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
