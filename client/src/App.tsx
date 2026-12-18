@@ -378,9 +378,9 @@ function AnimatedAppRoutes() {
           {/* Contact OS - CRM & Sales (persistent DashboardLayout across navigations) */}
           <Route element={<ContactOSLayoutRoute />}>
             <Route path="outreach" element={<OutreachPage />} />
-            <Route path="contact" element={<ContactOSPage />} />
+            <Route path="contact" element={<BusinessGuard><ContactOSPage /></BusinessGuard>} />
             <Route path="contact/bookings" element={<ContactBookingsPage />} />
-            <Route path="contact/clients" element={<FeatureGate feature="clients"><ContactClientsPage /></FeatureGate>} />
+            <Route path="contact/clients" element={<BusinessGuard><FeatureGate feature="clients"><ContactClientsPage /></FeatureGate></BusinessGuard>} />
             <Route path="contact/companies" element={<FeatureGate feature="clients"><CompaniesPage /></FeatureGate>} />
             <Route path="contact/builder" element={<FeatureGate feature="clients"><CrmBuilderPage /></FeatureGate>} />
             <Route path="contact/objects/:objectId" element={<FeatureGate feature="clients"><CustomObjectPage /></FeatureGate>} />

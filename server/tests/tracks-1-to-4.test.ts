@@ -162,7 +162,11 @@ describe('Tracks 1–4 Release Verification', () => {
   });
 
   it('Track 1: bootstraps Business + TrustPassport + CRM templates mid-chat and creates 1-tap escrow links & /pay/:id invoices', async () => {
-    expect(TOOLS.length).toBe(73);
+    // Two supply/mandate tools were added with the verified-supply release.
+  expect(TOOLS.length).toBe(75);
+  expect(TOOLS.map((t) => t.name)).toEqual(
+    expect.arrayContaining(['pabandi_search_verified_supply', 'pabandi_get_supply_terms']),
+  );
 
     const freshOAuthUser: any = {
       id: 'usr_fresh_1',
