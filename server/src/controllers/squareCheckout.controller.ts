@@ -1,50 +1,151 @@
 import { Request, Response, NextFunction } from 'express';
-import type { Prisma } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 import { squareService } from '../services/squareCheckout.service';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { reconcileIncomingPayment } from '../services/auto-reconciliation.service';
-import { advanceBookingEscrow } from '../services/booking-escrow.service';
-const settleStatementFromSquareInvoice = async (_args: any): Promise<{ settled: boolean; reason?: string }> => ({ settled: false, reason: 'Statement settlement not configured' });
-import { assessFeeSafe } from '../services/fee-assessment.service';
 import { universalEscrowService } from '../services/universal-escrow.service';
 import { sendLivePayoutRequestToOperator } from '../services/telegram-bot.service';
-import { parseInvoiceNote } from '../services/square-connection.service';
+import {
+  parseInvoiceNote,
+  parseBookingNote,
+  parseAgentEscrowNote,
+  parseUniversalEscrowNote,
+  invoiceNote,
+  bookingNote,
+  agentEscrowNote,
+  universalEscrowNote,
+} from '../services/square-connection.service';
+import { settleSquareInvoice, settleSquareBooking } from '../services/squareSettlement';
+
+// Merchant fee statements are a separate money direction (the freelancer pays
+// the platform), not a customer payment. This statement settlement is not
+// implemented yet; the branch acks without settling so a fee can never be
+// mistaken for a deposit. See the audit finding.
+const settleStatementFromSquareInvoice = async (_args: any): Promise<{ settled: boolean; reason?: string }> => ({
+  settled: false,
+  reason: 'Statement settlement not configured',
+});
+
+type SquareCheckoutTarget = {
+  kind: 'invoice' | 'booking' | 'agentEscrow' | 'universalEscrow';
+  referenceId: string;
+  amountCents: number;
+  currency: string;
+  note: string;
+  hasPayoutMethod: boolean;
+};
+
+/**
+ * Resolve the money target from the checkout request. The amount and currency
+ * are read from the Pabandi record; a client-supplied amount can never retarget
+ * a link to a different charge. The canonical note is used so the webhook can
+ * re-identify the target even if the client mutates its copy of the note.
+ */
+async function resolveSquareCheckoutTarget(args: {
+  invoiceId?: string;
+  referenceId?: string;
+  note?: string;
+}): Promise<SquareCheckoutTarget | null> {
+  const invoiceRef =
+    parseInvoiceNote(args.note) || parseInvoiceNote(args.referenceId) ||
+    (args.invoiceId ? parseInvoiceNote(args.invoiceId) : null);
+  if (invoiceRef) {
+    const invoice = await prisma.invoice.findUnique({
+      where: { id: invoiceRef.invoiceId },
+      include: { business: { include: { owner: true } } },
+    });
+    if (!invoice) return null;
+    const biz = invoice.business as any;
+    const hasPayoutMethod = Boolean(biz?.raastId || biz?.iban || biz?.owner?.phone);
+    return {
+      kind: 'invoice',
+      referenceId: invoice.id,
+      amountCents: Math.round(Number(invoice.subtotal) * 100),
+      currency: invoice.currency || 'USD',
+      note: invoiceNote(invoice.id, invoice.number),
+      hasPayoutMethod,
+    };
+  }
+
+  const bookingRef = parseBookingNote(args.note) || parseBookingNote(args.referenceId);
+  if (bookingRef) {
+    const booking = await prisma.booking.findUnique({ where: { id: bookingRef.bookingId } });
+    if (!booking) return null;
+    if (['cancelled', 'refunded', 'no_show'].includes(booking.status)) return null;
+    if (booking.depositStatus === 'funded' || booking.depositStatus === 'refunded') return null;
+    return {
+      kind: 'booking',
+      referenceId: booking.id,
+      amountCents: Math.round(((booking.depositAmount || 0) + (booking.travelFee || 0)) * 100),
+      currency: 'USD',
+      note: bookingNote(booking.id),
+      hasPayoutMethod: true,
+    };
+  }
+
+  const agentEscrowRef = parseAgentEscrowNote(args.note) || parseAgentEscrowNote(args.referenceId);
+  if (agentEscrowRef) {
+    const escrow = await prisma.escrow.findUnique({ where: { id: agentEscrowRef.escrowId } });
+    if (!escrow || escrow.status !== 'PENDING') return null;
+    return {
+      kind: 'agentEscrow',
+      referenceId: escrow.id,
+      amountCents: Math.round(Number(escrow.amount) * 100),
+      currency: 'USD',
+      note: agentEscrowNote(escrow.id),
+      hasPayoutMethod: true,
+    };
+  }
+
+  const universalRef = parseUniversalEscrowNote(args.note) || parseUniversalEscrowNote(args.referenceId);
+  if (universalRef) {
+    const universal = await prisma.universalEscrow.findUnique({ where: { referenceId: universalRef.referenceId } });
+    if (!universal || universal.status !== 'draft') return null;
+    return {
+      kind: 'universalEscrow',
+      referenceId: universal.referenceId,
+      amountCents: Math.round(Number(universal.amount) * 100),
+      currency: universal.currency || 'USD',
+      note: universalEscrowNote(universal.referenceId),
+      hasPayoutMethod: true,
+    };
+  }
+
+  return null;
+}
 
 export const createSquareCheckout = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { referenceId, amount, currency, redirectUrl, cancelUrl, note, label, customerEmail, invoiceId } = req.body;
+    const { referenceId, redirectUrl, cancelUrl, note, label, customerEmail, invoiceId } = req.body;
 
-    // Validate that freelancer has a verified payout method linked
-    const targetInvoiceId = invoiceId || (note && parseInvoiceNote(note)?.invoiceId) || (referenceId && parseInvoiceNote(referenceId)?.invoiceId);
-    if (targetInvoiceId) {
-      const invoice = await prisma.invoice.findUnique({
-        where: { id: targetInvoiceId },
-        include: { business: { include: { owner: true } } },
+    const target = await resolveSquareCheckoutTarget({ invoiceId, referenceId, note });
+    if (!target) {
+      return res.status(400).json({
+        success: false,
+        error: 'Provide a valid, open invoice, booking, agent escrow, or universal escrow reference.',
       });
-      if (invoice) {
-        const biz = invoice.business;
-        const hasPayoutMethod = Boolean(
-          (biz as any)?.raastId || (biz as any)?.iban || biz?.owner?.phone
-        );
-        if (!hasPayoutMethod) {
-          return res.status(400).json({ success: false, error: 'No payout method found.' });
-        }
-      }
     }
-    
+    if (target.kind === 'invoice' && !target.hasPayoutMethod) {
+      return res.status(400).json({ success: false, error: 'No payout method found.' });
+    }
+
     const checkout = await squareService.createCheckout({
-      referenceId,
-      amount: Math.round(amount * 100), // convert dollars to cents
-      currency: currency || 'USD',
+      referenceId: target.referenceId,
+      amount: target.amountCents,
+      currency: target.currency,
       redirectUrl,
       cancelUrl,
-      note,
+      note: target.note,
       label,
       customerEmail,
     });
 
-    res.json({ success: true, checkout });
+    res.json({
+      success: true,
+      checkout,
+      target: { kind: target.kind, referenceId: target.referenceId, amountCents: target.amountCents, currency: target.currency },
+    });
   } catch (err) {
     next(err);
   }
@@ -53,14 +154,88 @@ export const createSquareCheckout = async (req: Request, res: Response, next: Ne
 export const getSquarePayment = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { paymentId } = req.params;
-    const payment = await squareService.getPayment(paymentId);
-    res.json({ success: true, payment });
+    const payment = await prisma.payment.findUnique({
+      where: { transactionId: paymentId },
+      include: { business: { include: { owner: true } } },
+    });
+    if (!payment) {
+      return res.status(404).json({ success: false, error: 'Payment not found' });
+    }
+    const user = (req as any).user;
+    const isOwner =
+      payment.userId === user?.id ||
+      (payment.businessId && payment.business?.ownerId === user?.id);
+    if (user?.role !== UserRole.ADMIN && !isOwner) {
+      return res.status(403).json({ success: false, error: 'Not authorized' });
+    }
+    // Return the local record, not Square's raw object: the webhook payload
+    // and Square can carry extra fields (and the local record is the reconciled
+    // source of truth for refunds/entitlements).
+    res.json({
+      success: true,
+      payment: {
+        id: payment.id,
+        transactionId: payment.transactionId,
+        status: payment.status,
+        amount: payment.amount,
+        currency: payment.currency,
+        paymentMethod: payment.paymentMethod,
+        refunded: payment.refunded,
+        refundAmount: payment.refundAmount,
+        createdAt: payment.createdAt,
+      },
+    });
   } catch (err) {
     next(err);
   }
 };
 
-export const handleSquareWebhook = async (req: Request, res: Response, next: NextFunction) => {
+const finalizePayment = async (result: any, res: Response) => {
+    const payment = await prisma.payment.findUnique({
+      where: { transactionId: result.paymentId },
+    });
+    if (payment) {
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: 'COMPLETED' },
+      });
+    }
+
+    // A checkout-linked Payment is already bound to its reservation, but
+    // money that arrives outside the checkout flow has no such link. Feed
+    // every completed Square payment through reconciliation, which matches
+    // on { amount, clientId, within 7 days }. This is idempotent on the
+    // Square payment id, so redelivery is a no-op and an already-bound
+    // payment just records a 'queued' row a reviewer can dismiss.
+    if (process.env.RECONCILIATION_AUTO_MATCH !== 'false') {
+      try {
+        const amountMajor = result.amountCents != null ? result.amountCents / 100 : null;
+        if (amountMajor != null) {
+          const outcome = await reconcileIncomingPayment({
+            paymentRef: `square:${result.paymentId}`,
+            rail: 'square',
+            amount: amountMajor,
+            paidAt: new Date(),
+            clientId: result.clientId ?? undefined,
+            // The invoice this checkout was created for, read from the note
+            // we wrote at checkout time. Exact, where the amount scan is a
+            // guess that can tie with another invoice of the same value.
+            invoiceId: result.invoiceId ?? undefined,
+            businessId: payment?.businessId ?? undefined,
+            currency: result.currency ?? 'USD',
+          });
+          result.reconciliation = { status: outcome.status, duplicate: outcome.duplicate, reasoning: outcome.reasoning };
+        }
+      } catch (reconErr) {
+        // Reconciliation failure must not fail the webhook: Square retries
+        // non-2xx for days, and a retry cannot help if the cause is ours.
+        logger.error(`[SquareWebhook] reconciliation failed for ${result.paymentId}: ${reconErr}`);
+      }
+    }
+    return res.json({ received: true, result });
+  };
+
+  export const handleSquareWebhook = async (req: Request, res: Response, next: NextFunction) => {
   try {
     /**
      * Square signs the RAW request bytes and sends the digest in
@@ -150,131 +325,42 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
       // ── Cross-Border Invoice Payment via Square -> LP Off-Ramp Flow ──
       if (result.invoiceId) {
         try {
-          const invoice = await prisma.invoice.findUnique({
-            where: { id: result.invoiceId },
-            include: { client: true },
+          const outcome = await settleSquareInvoice({
+            invoiceId: result.invoiceId,
+            paymentId: result.paymentId,
+            amountCents: result.amountCents ?? null,
+            currency: result.currency ?? null,
+            clientId: result.clientId ?? null,
+            source: 'square-webhook',
           });
 
-          if (invoice && invoice.status.toLowerCase() !== 'paid') {
-            const expectedCents = Math.round(Number(invoice.subtotal) * 100);
-            if (result.amountCents == null || result.amountCents !== expectedCents) {
-              logger.error(
-                `[SquareWebhook] Invoice ${invoice.id} amount mismatch: got ${result.amountCents} cents, expected ${expectedCents} cents. Ignoring.`
-              );
-              return res.json({ received: true, ignored: 'amount_mismatch' });
-            }
-            const grossUsd = result.amountCents / 100;
-            const platformFeeUsd = +(grossUsd * 0.03).toFixed(2);
-            const netUsdc = +(grossUsd - platformFeeUsd).toFixed(2);
-            const guaranteedRate = Number(process.env.PLATFORM_FX_RATE_USD_PKR) || 280.00;
-            const pkrAmount = Math.round(netUsdc * guaranteedRate);
-
-            let metadata: Record<string, any> = {};
-            try {
-              metadata = JSON.parse(invoice.notes || '{}');
-            } catch {
-              metadata = { text: invoice.notes };
-            }
-
-            const updatedMetadata = {
-              ...metadata,
-              paidVia: 'SQUARE_CARD',
-              squarePaymentId: result.paymentId,
-              grossUsd,
-              platformFeeUsd,
-              netUsdc,
-              rate: guaranteedRate,
-              pkrAmount,
-              lpDispatched: true,
-              dispatchedAt: new Date().toISOString(),
-            };
-
-            const claimed = await prisma.invoice.updateMany({
-              where: { id: invoice.id, status: { notIn: ['PAID', 'paid'] } },
-              data: {
-                status: 'PAID',
-                paidAt: new Date(),
-                notes: JSON.stringify(updatedMetadata),
-              },
+          if (outcome.status === 'settled') {
+            const offramp = await prisma.offrampIntent.findUnique({
+              where: { id: outcome.offrampIntentId },
             });
-            if (claimed.count === 0) {
-              return res.json({ received: true, duplicate: true });
-            }
-
-            // Look up payee / business destination
-            let destinationAccount: string | null = null;
-            let bankName = 'Raast';
-            let freelancerName = 'Pabandi Freelancer';
-
-            if (invoice.businessId) {
-              const biz = await prisma.business.findUnique({
-                where: { id: invoice.businessId },
-                include: { owner: true },
+            if (offramp) {
+              await sendLivePayoutRequestToOperator({
+                amountPkr: outcome.pkrAmount,
+                destination: offramp.destinationRef,
+                claimId: offramp.id,
+                amountUsdc: outcome.netUsdc,
+                freelancerName: (offramp.metadata as any)?.freelancerName || 'Pabandi Freelancer',
               });
-              if (biz) {
-                freelancerName = biz.name || `${biz.owner?.firstName || ''} ${biz.owner?.lastName || ''}`.trim() || 'Pabandi Freelancer';
-                if ((biz as any).raastId) {
-                  destinationAccount = (biz as any).raastId;
-                  bankName = 'Raast ID';
-                } else if ((biz as any).iban) {
-                  destinationAccount = (biz as any).iban;
-                  bankName = 'Bank IBAN';
-                } else if (biz.owner?.phone) {
-                  destinationAccount = biz.owner.phone;
-                  bankName = 'Raast (Mobile)';
-                }
-              }
             }
-
-            if (!destinationAccount) {
-              logger.error(`[SquareWebhook] No payout method found for invoice ${invoice.id} (businessId: ${invoice.businessId})`);
-              throw new Error('No payout method found.');
-            }
-
-            const offrampIntent = await prisma.offrampIntent.create({
-              data: {
-                customerWallet: result.clientId || 'square_international_payer',
-                businessId: invoice.businessId || undefined,
-                amountUsdc: netUsdc,
-                minRatePkr: guaranteedRate,
-                quotePkr: pkrAmount,
-                destinationType: destinationAccount.length === 11 ? 'Raast' : 'bank',
-                destinationRef: `${bankName} / ${destinationAccount}`,
-                lockedTxHash: `square_${result.paymentId}`,
-                status: 'PENDING_OFFRAMP',
-                metadata: {
-                  invoiceId: invoice.id,
-                  freelancerName,
-                  grossUsd,
-                  platformFeeUsd,
-                  paidVia: 'SQUARE_CARD',
-                },
-              },
-            });
-
             logger.info(
-              `[SquareWebhook] Cross-border invoice ${invoice.id} settled. LP Off-Ramp created: ${offrampIntent.id} (Rs. ${pkrAmount})`
+              `[SquareWebhook] Cross-border invoice ${outcome.invoiceId} settled. LP Off-Ramp created: ${outcome.offrampIntentId} (Rs. ${outcome.pkrAmount})`,
             );
-
-            // Send interactive dispatch alert to Operator with inline [Mark as Sent] button
-            await sendLivePayoutRequestToOperator({
-              amountPkr: pkrAmount,
-              destination: `${bankName} / ${destinationAccount}`,
-              claimId: offrampIntent.id,
-              amountUsdc: netUsdc,
-              freelancerName,
-            });
-
-            return res.json({
-              received: true,
-              invoiceSettled: true,
-              invoiceId: invoice.id,
-              offrampIntentId: offrampIntent.id,
-              pkrAmount,
-            });
+          } else if (outcome.status === 'duplicate') {
+            logger.info(`[SquareWebhook] Invoice ${outcome.invoiceId} already settled; duplicate ack.`);
+          } else {
+            logger.warn(`[SquareWebhook] Invoice ${outcome.invoiceId} not settled: ${outcome.reason}.`);
           }
+          return await finalizePayment(result, res);
         } catch (invoiceErr: any) {
           logger.error(`[SquareWebhook] Cross-border invoice settlement failed for ${result.invoiceId}: ${invoiceErr.message}`);
+          // A 5xx makes Square retry. The helper is idempotent on the invoice
+          // and the offramp idempotency key, so the retry cannot double-payout.
+          return res.status(500).json({ received: false, error: 'Invoice settlement failed; Square will retry' });
         }
       }
 
@@ -292,24 +378,24 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
           });
           if (!escrow || escrow.status !== 'PENDING') {
             logger.info(`[SquareWebhook] escrow ${result.escrowId} not awaiting funding (${escrow?.status ?? 'missing'}); acking.`);
-            return res.json({ received: true, funded: false, reason: 'not awaiting payment' });
+            return await finalizePayment(result, res);
           }
           const expectedCents = Math.round(escrow.amount * 100);
           if (result.amountCents != null && result.amountCents !== expectedCents) {
             logger.warn(
               `[SquareWebhook] Escrow ${escrow.id} collected $${(result.amountCents / 100).toFixed(2)} but $${(expectedCents / 100).toFixed(2)} was due. Leaving unfunded.`,
             );
-            return res.json({ received: true, funded: false, reason: 'amount mismatch' });
+            return await finalizePayment(result, res);
           }
           await prisma.escrow.update({
             where: { id: escrow.id },
             data: { status: 'HELD', lockedAt: new Date() },
           });
           logger.info(`[SquareWebhook] Escrow ${escrow.id} funded via Square.`);
-          return res.json({ received: true, funded: true });
+          return await finalizePayment(result, res);
         } catch (escrowErr) {
           logger.error(`[SquareWebhook] escrow funding update failed for ${result.escrowId}: ${escrowErr}`);
-          return res.json({ received: true, funded: false });
+          return res.status(500).json({ received: false, error: 'Escrow funding failed; Square will retry' });
         }
       }
 
@@ -320,21 +406,22 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
           });
           if (!uEscrow) {
             logger.info(`[SquareWebhook] UniversalEscrow ${result.universalEscrowRef} not found; acking.`);
-            return res.json({ received: true, funded: false, reason: 'not found' });
+            return await finalizePayment(result, res);
           }
           if (uEscrow.status === 'funded') {
-            return res.json({ received: true, funded: true, duplicate: true });
+            logger.info(`[SquareWebhook] UniversalEscrow ${uEscrow.referenceId} already funded; duplicate ack.`);
+            return await finalizePayment(result, res);
           }
           if (uEscrow.status !== 'draft') {
             logger.info(`[SquareWebhook] UniversalEscrow ${uEscrow.referenceId} in state ${uEscrow.status}; acking.`);
-            return res.json({ received: true, funded: false, reason: 'not awaiting payment' });
+            return await finalizePayment(result, res);
           }
           const expectedCents = Math.round(uEscrow.amount * 100);
           if (result.amountCents != null && result.amountCents !== expectedCents) {
             logger.warn(
               `[SquareWebhook] UniversalEscrow ${uEscrow.referenceId} collected $${(result.amountCents / 100).toFixed(2)} but $${(expectedCents / 100).toFixed(2)} was due. Leaving unfunded.`,
             );
-            return res.json({ received: true, funded: false, reason: 'amount mismatch' });
+            return await finalizePayment(result, res);
           }
 
           await universalEscrowService.updateStatus(uEscrow.referenceId, 'funded');
@@ -355,78 +442,33 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
           });
 
           logger.info(`[SquareWebhook] UniversalEscrow ${uEscrow.referenceId} funded via Square.`);
-          return res.json({ received: true, funded: true, referenceId: uEscrow.referenceId });
+          return await finalizePayment(result, res);
         } catch (uEscrowErr) {
           logger.error(`[SquareWebhook] UniversalEscrow funding update failed for ${result.universalEscrowRef}: ${uEscrowErr}`);
-          return res.json({ received: true, funded: false });
+          return res.status(500).json({ received: false, error: 'Universal escrow funding failed; Square will retry' });
         }
       }
 
       if (result.bookingId) {
         try {
-          const booking = await prisma.booking.findUnique({
-            where: { id: result.bookingId },
+          const outcome = await settleSquareBooking({
+            bookingId: result.bookingId,
+            paymentId: result.paymentId,
+            amountCents: result.amountCents ?? null,
+            currency: result.currency ?? null,
+            source: 'square-webhook',
           });
-          if (booking) {
-            const expectedCents = Math.round(
-              ((booking.depositAmount || 0) + (booking.travelFee || 0)) * 100,
-            );
-            const paidCents = result.amountCents;
-
-            if (paidCents != null && paidCents !== expectedCents) {
-              // Underpayment is a real dispute, not something to paper over by
-              // marking the deposit funded. Record it and let a human decide.
-              logger.warn(
-                `[SquareWebhook] Booking deposit for ${booking.id} collected $${(paidCents / 100).toFixed(2)} but $${(expectedCents / 100).toFixed(2)} was due. Leaving deposit unfunded.`,
-              );
-              await prisma.booking.update({
-                where: { id: booking.id },
-                data: { paidVia: 'square' },
-              });
-            } else {
-              await prisma.booking.update({
-                where: { id: booking.id },
-                data: {
-                  depositStatus: 'funded',
-                  paidVia: 'square',
-                  ...(booking.status === 'pending' ? { status: 'confirmed' } : {}),
-                },
-              });
-              // The escrow record is what a dispute is later read from, so it
-              // has to advance with the payment rather than waiting on the
-              // booking status column to be reconciled by hand.
-              await advanceBookingEscrow(booking.id, 'funded', {
-                source: 'square-webhook',
-                facts: { amountCents: result.amountCents, currency: result.currency },
-              });
-              // Assess the platform fee on the deposit now that it is actually
-              // funded. This is the money path that had none: assessFeeSafe was
-              // called from the booking flow when the LINK was created and from
-              // invoice.service, but not when a Square deposit was PAID. Revenue
-              // collected through a direct Square checkout was never billed.
-              //
-              // An accrual, not a deduction — the deposit settles into the
-              // merchant's own Square account, so there is no percentage to take
-              // from it. Idempotent on (sourceType, sourceId), so a redelivered
-              // Square webhook reuses the existing row rather than double-billing.
-              const assessment = await assessFeeSafe({
-                businessId: booking.businessId,
-                sourceType: 'booking_deposit',
-                sourceId: booking.id,
-                chargeCents: expectedCents,
-              });
-              if (assessment) {
-                logger.info(
-                  `[SquareWebhook] Deposit fee assessed for ${booking.id}: ` +
-                    `${assessment.feeCents}c (${assessment.quote.tier})`,
-                );
-              }
-
-              logger.info(`[SquareWebhook] Booking deposit funded for ${booking.id}.`);
-            }
+          if (outcome.status === 'settled') {
+            logger.info(`[SquareWebhook] Booking deposit funded for ${outcome.bookingId}.`);
+          } else if (outcome.status === 'duplicate') {
+            logger.info(`[SquareWebhook] Booking ${outcome.bookingId} already funded; duplicate ack.`);
+          } else {
+            logger.warn(`[SquareWebhook] Booking ${outcome.bookingId} not funded: ${outcome.reason}.`);
           }
-        } catch (bookingErr) {
+          return await finalizePayment(result, res);
+        } catch (bookingErr: any) {
           logger.error(`[SquareWebhook] booking deposit update failed for ${result.bookingId}: ${bookingErr}`);
+          return res.status(500).json({ received: false, error: 'Booking settlement failed; Square will retry' });
         }
       }
       // Find payment by Square payment ID and update status
@@ -481,8 +523,55 @@ export const handleSquareWebhook = async (req: Request, res: Response, next: Nex
 
 export const createSquareRefund = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { paymentId, amount, reason } = req.body;
-    const refund = await squareService.createRefund(paymentId, Math.round(amount * 100), reason);
+    const { paymentId, amount, reason, idempotencyKey } = req.body;
+    const user = (req as any).user;
+
+    const payment = await prisma.payment.findUnique({
+      where: { transactionId: paymentId },
+      include: { business: { include: { owner: true } } },
+    });
+    if (!payment) {
+      return res.status(404).json({ success: false, error: 'Payment not found' });
+    }
+    // Only the business that received the money (or an admin) can refund it.
+    // The payer is allowed to read their own payment, not reverse it.
+    if (user?.role !== UserRole.ADMIN && (!payment.businessId || payment.business?.ownerId !== user?.id)) {
+      return res.status(403).json({ success: false, error: 'Not authorized to refund this payment' });
+    }
+
+    const amountCents = Math.round(Number(amount) * 100);
+    if (!Number.isFinite(amountCents) || amountCents <= 0) {
+      return res.status(400).json({ success: false, error: 'Refund amount must be greater than zero' });
+    }
+    const key = idempotencyKey || req.header('idempotency-key');
+    if (!key) {
+      return res.status(400).json({ success: false, error: 'idempotencyKey (or Idempotency-Key header) is required' });
+    }
+
+    const squarePayment = await squareService.getPayment(paymentId);
+    const squareAmountCents = Number(squarePayment.amountMoney?.amount ?? 0);
+    const alreadyRefundedCents = payment.refunded
+      ? squareAmountCents
+      : Math.round((payment.refundAmount ?? 0) * 100);
+    const remainingCents = squareAmountCents - alreadyRefundedCents;
+    if (amountCents > remainingCents) {
+      return res.status(400).json({
+        success: false,
+        error: `Refund exceeds remaining amount (remaining: ${(remainingCents / 100).toFixed(2)})`,
+      });
+    }
+
+    const refund = await squareService.createRefund(paymentId, amountCents, reason, key);
+    const now = new Date();
+    const fullyRefunded = amountCents >= remainingCents;
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        refunded: fullyRefunded,
+        refundAmount: (payment.refundAmount ?? 0) + amountCents / 100,
+        refundedAt: fullyRefunded ? now : payment.refundedAt,
+      },
+    });
     res.json({ success: true, refund });
   } catch (err) {
     next(err);
@@ -491,154 +580,109 @@ export const createSquareRefund = async (req: Request, res: Response, next: Next
 
 export const processSquarePayment = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { sourceId, amount, currency = 'USD', referenceId, note, customerEmail } = req.body;
+    const { sourceId, amount, currency = 'USD', referenceId, note, customerEmail, idempotencyKey } = req.body;
     if (!sourceId) {
       return res.status(400).json({ success: false, error: 'Payment source token (sourceId) is required' });
     }
 
+    // The token endpoint settles invoices. Booking/escrow/universal targets go
+    // through the hosted checkout so the target is resolved and the payment
+    // note is canonical before Square is called.
     const ours = parseInvoiceNote(note || referenceId);
-    let amountCents = Math.round((Number(amount) || 0) * 100);
-    if (ours?.invoiceId) {
-      const targetInvoice = await prisma.invoice.findUnique({
-        where: { id: ours.invoiceId },
-        select: { id: true, subtotal: true, status: true },
+    if (!ours?.invoiceId) {
+      return res.status(400).json({
+        success: false,
+        error: 'An invoice reference is required for card payments. Use the hosted checkout for booking/escrow targets.',
       });
-      if (!targetInvoice) {
-        return res.status(404).json({ success: false, error: 'Referenced invoice not found' });
-      }
-      if (targetInvoice.status.toLowerCase() === 'paid') {
-        return res.status(409).json({ success: false, error: 'Invoice is already paid' });
-      }
-      const expectedCents = Math.round(Number(targetInvoice.subtotal) * 100);
-      if (amountCents !== expectedCents) {
-        return res.status(400).json({
-          success: false,
-          error: `Payment amount (${amountCents} cents) does not match invoice subtotal (${expectedCents} cents)`,
-        });
-      }
-      amountCents = expectedCents;
-    }
-    if (amountCents <= 0) {
-      return res.status(400).json({ success: false, error: 'Invalid payment amount' });
     }
 
-    const payment = await squareService.processPaymentToken({
+    const invoice = await prisma.invoice.findUnique({
+      where: { id: ours.invoiceId },
+      include: { business: { include: { owner: true } } },
+    });
+    if (!invoice) return res.status(404).json({ success: false, error: 'Referenced invoice not found' });
+    if (['PAID', 'paid', 'REFUNDED', 'refunded'].includes(invoice.status)) {
+      return res.status(409).json({ success: false, error: 'Invoice is already paid or refunded' });
+    }
+    if ((invoice.currency || 'USD').toUpperCase() !== 'USD') {
+      return res.status(400).json({ success: false, error: 'Only USD invoices can be paid with this card endpoint.' });
+    }
+    const expectedCents = Math.round(Number(invoice.subtotal) * 100);
+    const amountCents = Math.round((Number(amount) || 0) * 100);
+    if (amountCents !== expectedCents) {
+      return res.status(400).json({
+        success: false,
+        error: `Payment amount (${amountCents} cents) does not match invoice subtotal (${expectedCents} cents)`,
+      });
+    }
+    const biz = invoice.business as any;
+    if (!biz?.raastId && !biz?.iban && !biz?.owner?.phone) {
+      return res.status(400).json({ success: false, error: 'No payout method found.' });
+    }
+
+    const key =
+      idempotencyKey ||
+      req.header('idempotency-key') ||
+      `pbn_invoice_${ours.invoiceId}_${expectedCents}_${String(sourceId).slice(0, 12)}`;
+
+    const payment: any = await squareService.processPaymentToken({
       sourceId,
       amountCents,
-      currency,
+      currency: 'USD',
       referenceId,
       note,
       customerEmail,
+      idempotencyKey: key,
     });
 
-    // Check if this payment settled a cross-border invoice
-    if (ours?.invoiceId) {
-      try {
-        const invoice = await prisma.invoice.findUnique({
-          where: { id: ours.invoiceId },
-          include: { client: true },
-        });
-
-        if (invoice && invoice.status.toLowerCase() !== 'paid') {
-          const grossUsd = amountCents / 100;
-          const platformFeeUsd = +(grossUsd * 0.03).toFixed(2);
-          const netUsdc = +(grossUsd - platformFeeUsd).toFixed(2);
-          const guaranteedRate = Number(process.env.PLATFORM_FX_RATE_USD_PKR) || 280.00;
-          const pkrAmount = Math.round(netUsdc * guaranteedRate);
-
-          let metadata: Record<string, any> = {};
-          try {
-            metadata = JSON.parse(invoice.notes || '{}');
-          } catch {
-            metadata = { text: invoice.notes };
-          }
-
-          const updatedMetadata = {
-            ...metadata,
-            paidVia: 'SQUARE_CARD',
-            squarePaymentId: payment.id,
-            grossUsd,
-            platformFeeUsd,
-            netUsdc,
-            rate: guaranteedRate,
-            pkrAmount,
-            lpDispatched: true,
-            dispatchedAt: new Date().toISOString(),
-          };
-
-          await prisma.invoice.update({
-            where: { id: invoice.id },
-            data: {
-              status: 'PAID',
-              paidAt: new Date(),
-              notes: JSON.stringify(updatedMetadata),
-            },
-          });
-
-          let destinationAccount: string | null = null;
-          let bankName = 'Raast';
-          let freelancerName = 'Pabandi Freelancer';
-
-          if (invoice.businessId) {
-            const biz = await prisma.business.findUnique({
-              where: { id: invoice.businessId },
-              include: { owner: true },
-            });
-            if (biz) {
-              freelancerName = biz.name || `${biz.owner?.firstName || ''} ${biz.owner?.lastName || ''}`.trim() || 'Pabandi Freelancer';
-              if ((biz as any).raastId) {
-                destinationAccount = (biz as any).raastId;
-                bankName = 'Raast ID';
-              } else if ((biz as any).iban) {
-                destinationAccount = (biz as any).iban;
-                bankName = 'Bank IBAN';
-              } else if (biz.owner?.phone) {
-                destinationAccount = biz.owner.phone;
-                bankName = 'Raast (Mobile)';
-              }
-            }
-          }
-
-          if (!destinationAccount) {
-            logger.error(`[SquareCapture] No payout method found for invoice ${invoice.id}`);
-            throw new Error('No payout method found.');
-          }
-
-          const offrampIntent = await prisma.offrampIntent.create({
-            data: {
-              customerWallet: customerEmail || 'square_international_payer',
-              businessId: invoice.businessId || undefined,
-              amountUsdc: netUsdc,
-              minRatePkr: guaranteedRate,
-              quotePkr: pkrAmount,
-              destinationType: destinationAccount.length === 11 ? 'Raast' : 'bank',
-              destinationRef: `${bankName} / ${destinationAccount}`,
-              lockedTxHash: `square_${payment.id}`,
-              status: 'PENDING_OFFRAMP',
-              metadata: {
-                invoiceId: invoice.id,
-                freelancerName,
-                grossUsd,
-                platformFeeUsd,
-                paidVia: 'SQUARE_CARD',
-              },
-            },
-          });
-
-          await sendLivePayoutRequestToOperator({
-            amountPkr: pkrAmount,
-            destination: `${bankName} / ${destinationAccount}`,
-            claimId: offrampIntent.id,
-            amountUsdc: netUsdc,
-            freelancerName,
-          });
-        }
-      } catch (err: any) {
-        logger.error(`[SquareProcess] Cross-border payout dispatch error: ${err.message}`);
-      }
+    const paidCents = Number(payment.amount_money?.amount ?? 0);
+    const paidCurrency = payment.amount_money?.currency || 'USD';
+    if (payment.status !== 'COMPLETED') {
+      return res.status(202).json({
+        success: true,
+        status: 'pending',
+        payment,
+        note: 'The Square webhook will settle this payment.',
+      });
+    }
+    if (paidCents !== expectedCents || paidCurrency.toUpperCase() !== 'USD') {
+      return res.status(402).json({
+        success: false,
+        error: 'Payment amount/currency did not match the invoice',
+        payment,
+      });
     }
 
-    return res.json({ success: true, payment });
+    const outcome = await settleSquareInvoice({
+      invoiceId: ours.invoiceId,
+      paymentId: payment.id,
+      amountCents: paidCents,
+      currency: paidCurrency,
+      clientId: payment.reference_id ?? null,
+      source: 'square-token',
+    });
+
+    if (outcome.status === 'settled') {
+      const offramp = await prisma.offrampIntent.findUnique({ where: { id: outcome.offrampIntentId } });
+      if (offramp) {
+        await sendLivePayoutRequestToOperator({
+          amountPkr: outcome.pkrAmount,
+          destination: offramp.destinationRef,
+          claimId: offramp.id,
+          amountUsdc: outcome.netUsdc,
+          freelancerName: (offramp.metadata as any)?.freelancerName || 'Pabandi Freelancer',
+        });
+      }
+      return res.json({ success: true, payment, settlement: outcome });
+    }
+    if (outcome.status === 'duplicate') {
+      return res.json({ success: true, duplicate: true, payment });
+    }
+    return res.status(409).json({
+      success: false,
+      error: `Payment received but invoice not settled: ${outcome.reason}`,
+      payment,
+    });
   } catch (err: any) {
     logger.error(`[SquareProcess] Token processing error: ${err.message}`);
     return res.status(500).json({ success: false, error: err.message || 'Payment processing failed' });

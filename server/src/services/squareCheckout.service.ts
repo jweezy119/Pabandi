@@ -263,9 +263,14 @@ export class SquareService {
   /**
    * Create a refund for a payment
    */
-  async createRefund(paymentId: string, amountCents: number, reason: string) {
+  async createRefund(
+    paymentId: string,
+    amountCents: number,
+    reason: string,
+    idempotencyKey?: string,
+  ) {
     const response = await squareClient.refunds.refundPayment({
-      idempotencyKey: 'refund-' + paymentId + '-' + Date.now(),
+      idempotencyKey: idempotencyKey || 'refund-' + paymentId + '-' + Date.now(),
       paymentId,
       amountMoney: {
         amount: BigInt(amountCents),
@@ -286,6 +291,7 @@ export class SquareService {
     referenceId?: string;
     note?: string;
     customerEmail?: string;
+    idempotencyKey?: string;
   }) {
     const cents = Math.round(params.amountCents);
     let locationId = SQUARE_LOCATION_ID || process.env.SQUARE_LOCATION_ID || '';
@@ -294,7 +300,8 @@ export class SquareService {
       locationId = loc || 'main';
     }
 
-    const idempotencyKey = `pbn_${params.referenceId || 'tok'}_${Date.now()}`;
+    const idempotencyKey =
+      params.idempotencyKey || `pbn_${params.referenceId || 'tok'}_${Date.now()}`;
     const resp = await fetch(`${SQUARE_BASE}/v2/payments`, {
       method: 'POST',
       headers: authHeaders(),

@@ -268,7 +268,12 @@ describe('Tracks 1–4 Release Verification', () => {
       resolve(__dirname, '../src/controllers/squareCheckout.controller.ts'),
       'utf8',
     );
-    expect(squareSrc).toContain("import { assessFeeSafe } from '../services/fee-assessment.service';");
+    const helperSrc = readFileSync(
+      resolve(__dirname, '../src/services/squareSettlement.ts'),
+      'utf8',
+    );
+    expect(squareSrc).toContain("from '../services/squareSettlement'");
+    expect(helperSrc).toContain("import { assessFeeSafe } from './fee-assessment.service';");
     expect(squareSrc).not.toContain('feeCents: 0, quote:');
 
     mockState.clientCount = FREE_TIER_LIMITS.clients;

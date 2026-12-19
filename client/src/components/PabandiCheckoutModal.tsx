@@ -108,6 +108,10 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
 
   const modalRef = useRef<HTMLDivElement>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
+  // Stable across retries of the same in-modal card attempt, so a network
+  // timeout cannot create a second Square payment. Reset only after a
+  // definitive 4xx (bad request/decline) or success; a 5xx/timeout keeps it.
+  const squarePaymentKeyRef = useRef<string | null>(null);
 
   const { wallet } = useEmbeddedSolanaWallet();
   const solanaWallet = wallet as SignableSolanaWallet | null;
@@ -346,6 +350,13 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
         throw new Error(tokenResult.errors?.[0]?.message || 'Card verification failed');
       }
 
+      if (!squarePaymentKeyRef.current) {
+        squarePaymentKeyRef.current =
+          typeof crypto !== 'undefined' && 'randomUUID' in crypto
+            ? crypto.randomUUID()
+            : `pbn_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      }
+
       const res = await fetch(`${API_HOST}/api/v1/square-checkout/process-payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -356,14 +367,20 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
           referenceId,
           note: squareNote,
           customerEmail,
+          idempotencyKey: squarePaymentKeyRef.current,
         }),
       });
 
       const json = await res.json();
       if (!res.ok || !json.success) {
+        // A definitive 4xx means this attempt did not create a usable charge;
+        // allow a new key for a retry. A 5xx/network failure keeps the key so
+        // a retry cannot double-charge.
+        if (res.status >= 400 && res.status < 500) squarePaymentKeyRef.current = null;
         throw new Error(json.error || 'Payment failed');
       }
 
+      squarePaymentKeyRef.current = null;
       setClaimSent(true);
       triggerHaptic('success');
       onSuccess?.('square', tokenResult.token);
