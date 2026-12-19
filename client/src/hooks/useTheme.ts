@@ -9,7 +9,10 @@ function getInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'light';
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored === 'dark' || stored === 'light') return stored;
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  // The dashboard shell and personal hub are light by default. Public
+  // marketing keeps its own static dark surface; the Appearance toggle still
+  // offers dark for users who prefer it.
+  return 'light';
 }
 
 export function applyTheme(theme: ThemeMode) {

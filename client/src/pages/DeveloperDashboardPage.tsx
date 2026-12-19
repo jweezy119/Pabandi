@@ -368,7 +368,7 @@ export const DeveloperDashboardPage: React.FC = () => {
   const filteredKeys = keys.filter(k => (envFilter === 'all' ? true : k.environment === envFilter));
 
   return (
-    <div className="min-h-screen bg-[#060b14] text-slate-100 pbn-theme-dark selection:bg-cyan-500/30 selection:text-cyan-200">
+    <div className="developer-console min-h-screen selection:bg-cyan-500/30 selection:text-cyan-200">
       {/* Background radial glow */}
       <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_60%_at_50%_-20%,rgba(0,240,255,0.08),rgba(255,255,255,0))]" />
 

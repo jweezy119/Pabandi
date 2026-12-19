@@ -152,11 +152,11 @@ export default function TrustOSPage() {
 
   return (
     <DashboardLayout osName="Trust OS" osIcon="T" osColor="emerald">
-      <div className="min-h-screen text-[var(--pbn-text,#f1f5f9)]" style={{ backgroundColor: 'var(--pbn-bg, #0a0e17)' }}>
+      <div className="trust-os-surface min-h-screen text-[var(--pbn-text,#f1f5f9)]" style={{ backgroundColor: 'var(--pbn-bg, #0a0e17)' }}>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
           
           {/* Header Banner */}
-          <div className="rounded-3xl p-6 sm:p-8 border border-[var(--pbn-border,#334155)] bg-gradient-to-br from-[#0f172a] via-[#131d31] to-[#0a0e17] relative overflow-hidden shadow-xl">
+          <div className="trust-hero rounded-3xl p-6 sm:p-8 border border-[var(--pbn-border,#334155)] bg-gradient-to-br from-[#0f172a] via-[#131d31] to-[#0a0e17] relative overflow-hidden shadow-xl">
             <div className="absolute top-0 right-0 w-96 h-96 bg-[var(--pbn-accent,#4fd1c5)]/5 rounded-full blur-3xl pointer-events-none" />
 
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">

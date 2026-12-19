@@ -534,3 +534,116 @@
 @media (prefers-reduced-motion: reduce) {
   .pg-aurora { animation: none; }
 }
+
+/* ── Trust OS light surface ───────────────────────────────────────────────
+   TrustOS keeps a dark "security console" by default. Inside the light
+   dashboard shell, remap its final tokens and override the hardcoded dark
+   panels/rows so the whole surface is readable cream/white with dark ink. */
+.pg-dashboard-light .trust-os-surface {
+  --pbn-bg: #F5EFE6;
+  --pbn-surface: #FFFFFF;
+  --pbn-border: rgba(191, 179, 163, 0.38);
+  --pbn-text: #2A2520;
+  --pbn-text-muted: #5A5348;
+  --pbn-accent: #5EEAD4;
+  color: #2A2520;
+}
+.pg-dashboard-light .trust-os-surface .trust-hero {
+  background: linear-gradient(135deg, #FFFFFF 0%, #F5EFE6 55%, #F1E7D9 100%) !important;
+  border-color: rgba(191, 179, 163, 0.38) !important;
+}
+.pg-dashboard-light .trust-os-surface .text-white,
+.pg-dashboard-light .trust-os-surface .text-slate-100,
+.pg-dashboard-light .trust-os-surface .text-slate-200,
+.pg-dashboard-light .trust-os-surface .text-slate-300 { color: #2A2520 !important; }
+.pg-dashboard-light .trust-os-surface .text-slate-400,
+.pg-dashboard-light .trust-os-surface .text-slate-500 { color: #5A5348 !important; }
+.pg-dashboard-light .trust-os-surface .text-emerald-300,
+.pg-dashboard-light .trust-os-surface .text-emerald-400 { color: #047857 !important; }
+.pg-dashboard-light .trust-os-surface .text-cyan-300,
+.pg-dashboard-light .trust-os-surface .text-cyan-400 { color: #0E7490 !important; }
+.pg-dashboard-light .trust-os-surface .text-amber-300,
+.pg-dashboard-light .trust-os-surface .text-amber-400 { color: #B45309 !important; }
+.pg-dashboard-light .trust-os-surface .text-violet-300,
+.pg-dashboard-light .trust-os-surface .text-violet-400 { color: #6D28D9 !important; }
+.pg-dashboard-light .trust-os-surface .text-rose-300,
+.pg-dashboard-light .trust-os-surface .text-rose-400 { color: #B91C1C !important; }
+.pg-dashboard-light .trust-os-surface .bg-emerald-500\/10,
+.pg-dashboard-light .trust-os-surface .bg-emerald-500\/20 {
+  background-color: rgba(16, 185, 129, 0.10) !important;
+}
+.pg-dashboard-light .trust-os-surface .bg-slate-900\/60 {
+  background-color: #F1E7D9 !important;
+}
+.pg-dashboard-light .trust-os-surface .bg-slate-900,
+.pg-dashboard-light .trust-os-surface .bg-slate-950 {
+  background-color: #FFFFFF !important;
+}
+.pg-dashboard-light .trust-os-surface input,
+.pg-dashboard-light .trust-os-surface textarea {
+  background-color: #FFFFFF !important;
+  color: #2A2520 !important;
+  border-color: rgba(191, 179, 163, 0.45) !important;
+}
+.pg-dashboard-light .trust-os-surface [class*="text-[var(--pbn-accent]"] {
+  color: #0F766E !important;
+}
+
+/* ── Developer console light surface ──────────────────────────────────────
+   The public developer dashboard is a hard-coded dark console. This keeps
+   the layout/forms/tables light and darkens the accent text for contrast,
+   while leaving the cyan/emerald action buttons intact. */
+.developer-console {
+  background: #F5EFE6 !important;
+  color: #2A2520 !important;
+}
+.developer-console [class*="bg-[#060b14]"],
+.developer-console [class*="bg-slate-900"],
+.developer-console [class*="bg-slate-950"],
+.developer-console [class*="bg-slate-800"] {
+  background-color: #FFFFFF !important;
+}
+.developer-console [class*="border-white/"],
+.developer-console [class*="divide-white/"] {
+  border-color: rgba(191, 179, 163, 0.38) !important;
+}
+.developer-console .text-slate-100,
+.developer-console .text-slate-200,
+.developer-console .text-slate-300,
+.developer-console .text-white {
+  color: #2A2520 !important;
+}
+.developer-console .text-slate-400,
+.developer-console .text-slate-500 {
+  color: #5A5348 !important;
+}
+.developer-console .text-emerald-300,
+.developer-console .text-emerald-400 { color: #047857 !important; }
+.developer-console .text-cyan-300,
+.developer-console .text-cyan-400 { color: #0E7490 !important; }
+.developer-console .text-amber-300,
+.developer-console .text-amber-400 { color: #B45309 !important; }
+.developer-console .text-violet-300,
+.developer-console .text-violet-400 { color: #6D28D9 !important; }
+.developer-console .text-rose-300,
+.developer-console .text-rose-400 { color: #B91C1C !important; }
+.developer-console [class*="bg-emerald-950"],
+.developer-console [class*="bg-cyan-950"],
+.developer-console [class*="bg-amber-950"],
+.developer-console [class*="bg-violet-950"],
+.developer-console [class*="bg-rose-950"],
+.developer-console [class*="bg-cyan-500/20"] {
+  background-color: rgba(15, 23, 42, 0.06) !important;
+}
+.developer-console input,
+.developer-console textarea,
+.developer-console select {
+  background-color: #FFFFFF !important;
+  color: #2A2520 !important;
+  border-color: rgba(191, 179, 163, 0.45) !important;
+}
+.developer-console .placeholder-slate-500 { color: #8A8072 !important; }
+.developer-console::selection {
+  background: rgba(14, 116, 144, 0.2);
+  color: #2A2520;
+}
