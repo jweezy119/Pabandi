@@ -28,6 +28,8 @@ export type SquarePayoutAlertResult =
   | { status: 'dispatched'; offrampId: string }
   | { status: 'already_dispatched'; offrampId: string }
   | { status: 'not_found'; reason: 'offramp_not_found' }
+  | { status: 'held'; offrampId: string; reason: 'fee_settlement_hold' }
+  | { status: 'blocked'; offrampId: string; reason: 'fee_settlement_block' }
   | { status: 'failed'; error: string };
 
 function parseMetadata(raw: string | null | undefined): Record<string, unknown> {
@@ -60,6 +62,17 @@ export async function ensureSquarePayoutDispatched(args: {
 
   const metadata = parseMetadata(offramp.metadata as any);
   if (isDispatched(metadata)) return { status: 'already_dispatched', offrampId: offramp.id };
+
+  // A fee-settlement policy can hold or block the payout even though the
+  // customer's invoice is paid. Do not ask the LP to move money that the
+  // platform is still holding; return the hold/block status so the controller
+  // can ack without dispatching and an operator alert/anomaly is already open.
+  if (metadata.feeSettlementAction === 'HOLD') {
+    return { status: 'held', offrampId: offramp.id, reason: 'fee_settlement_hold' };
+  }
+  if (metadata.feeSettlementAction === 'BLOCK') {
+    return { status: 'blocked', offrampId: offramp.id, reason: 'fee_settlement_block' };
+  }
 
   try {
     await sendLivePayoutRequestToOperator({

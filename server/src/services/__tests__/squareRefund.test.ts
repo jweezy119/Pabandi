@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockPrisma, mockTx, mockSquare } = vi.hoisted(() => {
   const mockTx: any = {
+    $queryRaw: vi.fn().mockResolvedValue([{ id: 'p1', transactionId: 'sp1' }]),
     squareRefund: {
       findUnique: vi.fn(),
       findMany: vi.fn(),

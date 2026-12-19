@@ -30,6 +30,7 @@ const SQL_FILES = [
   'agent-tables.sql',
   'reconciliation-tables.sql',
   'fee-tables.sql',
+  'payment-anomaly-fee-statements.sql',
   'sms-provider-tables.sql',
   'crm-deal-tenant.sql',
   'availability-tables.sql',

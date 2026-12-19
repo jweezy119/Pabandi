@@ -63,6 +63,7 @@ export interface AssessmentResult {
   feeCents: number;
   marginCents: number;
   quote: FeeQuote;
+  feeRateSource: string;
   /** True when an equivalent assessment already existed and was reused. */
   reused: boolean;
 }
@@ -111,6 +112,7 @@ export async function assessFee(input: AssessmentInput): Promise<AssessmentResul
         applied: (existing.breakdown as string[] | null) ?? [],
         currency: existing.currency,
       },
+      feeRateSource: existing.feeRateSource,
       reused: true,
     };
   }
@@ -148,6 +150,7 @@ export async function assessFee(input: AssessmentInput): Promise<AssessmentResul
         currency: quote.currency,
         status: 'accrued',
         breakdown: quote.applied,
+        feeRateSource: 'ASSESSED',
         idempotencyKey,
       },
     });
@@ -162,6 +165,7 @@ export async function assessFee(input: AssessmentInput): Promise<AssessmentResul
       feeCents: quote.feeCents,
       marginCents: quote.marginCents,
       quote,
+      feeRateSource: 'ASSESSED',
       reused: false,
     };
   } catch (err: any) {
@@ -183,6 +187,7 @@ export async function assessFee(input: AssessmentInput): Promise<AssessmentResul
             applied: (raced.breakdown as string[] | null) ?? [],
             currency: raced.currency,
           },
+          feeRateSource: raced.feeRateSource,
           reused: true,
         };
       }
@@ -210,6 +215,133 @@ export async function assessFeeSafe(input: AssessmentInput): Promise<AssessmentR
     );
     return null;
   }
+}
+
+/**
+ * Record a documented 3% fallback assessment when the normal engine could not
+ * run. The fallback is a real ledger row (not just a number in the response) so
+ * the statement can carry it, the feeRateSource is auditable, and a later real
+ * assessment can true it up. Failures are logged and return null: the charge
+ * already happened, and the PaymentAnomaly is the record of the gap.
+ */
+export async function createFallbackFeeAssessment(input: {
+  businessId: string;
+  sourceType: string;
+  sourceId: string;
+  chargeCents: number;
+  currency?: string;
+}): Promise<string | null> {
+  try {
+    const existing = await prisma.feeAssessment.findUnique({
+      where: {
+        idempotencyKey: `fallback:${input.sourceType}:${input.sourceId}`,
+      },
+    });
+    if (existing) return existing.id;
+
+    const business = await prisma.business.findUnique({
+      where: { id: input.businessId },
+      select: { category: true, currency: true },
+    });
+    const feeCents = Math.round((input.chargeCents / 100) * 0.03 * 100);
+    const processing = processingCostCents(input.chargeCents);
+    const row = await prisma.feeAssessment.create({
+      data: {
+        businessId: input.businessId,
+        sourceType: `${input.sourceType}_fallback`,
+        sourceId: input.sourceId,
+        chargeCents: input.chargeCents,
+        feeCents,
+        processingCents: processing,
+        marginCents: feeCents - processing,
+        rateBps: 300,
+        tier: 'standard',
+        category: business?.category ?? 'OTHER',
+        currency: input.currency ?? business?.currency ?? 'USD',
+        status: 'fallback',
+        breakdown: ['fallback:3%'],
+        feeRateSource: 'FALLBACK_3PCT',
+        idempotencyKey: `fallback:${input.sourceType}:${input.sourceId}`,
+      },
+    });
+    logger.warn(
+      `[Fees] Used 3% fallback for ${input.sourceType} ${input.sourceId}: ${feeCents}c ` +
+        `(normal assessment failed; a true-up is required when the real rate is available).`,
+    );
+    return row.id;
+  } catch (err) {
+    logger.error(
+      `[Fees] Could not write a 3% fallback row for ${input.sourceType} ${input.sourceId}: ` +
+        `${err instanceof Error ? err.message : err}. The charge is unassessed; reconcile it.`,
+    );
+    return null;
+  }
+}
+
+/**
+ * True up fallback assessments once a real assessment for the same charge
+ * exists. The fallback row is voided and a negative adjustment is posted, so a
+ * statement generated afterwards contains the real fee and the correction, not
+ * both charges.
+ */
+export async function trueUpFallbackFees(businessId: string): Promise<number> {
+  const fallbacks = await prisma.feeAssessment.findMany({
+    where: { businessId, status: 'fallback' },
+    select: { id: true, sourceType: true, sourceId: true, feeCents: true, category: true, currency: true },
+  });
+
+  let trueUps = 0;
+  for (const fallback of fallbacks) {
+    const realSourceType = fallback.sourceType.replace(/_fallback$/, '');
+    const real = await prisma.feeAssessment.findFirst({
+      where: {
+        businessId,
+        sourceType: realSourceType,
+        sourceId: fallback.sourceId,
+        status: { notIn: ['fallback', 'voided'] },
+      },
+      select: { id: true },
+    });
+    if (!real) continue;
+
+    const key = `trueup:fallback:${fallback.id}`;
+    const existing = await prisma.feeAssessment.findUnique({ where: { idempotencyKey: key } });
+    if (existing) {
+      await prisma.feeAssessment.update({ where: { id: fallback.id }, data: { status: 'voided' } });
+      trueUps++;
+      continue;
+    }
+
+    try {
+      await prisma.feeAssessment.create({
+        data: {
+          businessId,
+          sourceType: 'adjustment',
+          sourceId: fallback.id,
+          chargeCents: 0,
+          feeCents: -fallback.feeCents,
+          processingCents: 0,
+          marginCents: -fallback.feeCents,
+          rateBps: 0,
+          tier: 'adjustment',
+          category: fallback.category,
+          currency: fallback.currency,
+          status: 'adjusted',
+          breakdown: ['true_up:fallback'],
+          feeRateSource: 'TRUE_UP',
+          idempotencyKey: key,
+        },
+      });
+      await prisma.feeAssessment.update({ where: { id: fallback.id }, data: { status: 'voided' } });
+      trueUps++;
+    } catch (err) {
+      // A lost race on the true-up key is fine; the other writer posted it.
+      if ((err as { code?: string })?.code !== 'P2002') {
+        logger.error(`[Fees] True-up failed for fallback ${fallback.id}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+  }
+  return trueUps;
 }
 
 /** Total unbilled fees for a business, in cents. */

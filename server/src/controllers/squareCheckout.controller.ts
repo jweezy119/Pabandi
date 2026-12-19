@@ -15,20 +15,18 @@ import {
   agentEscrowNote,
   universalEscrowNote,
 } from '../services/square-connection.service';
-import { settleSquareInvoice, settleSquareBooking, getInvoiceAmountDueCents } from '../services/squareSettlement';
+import { settleSquareInvoice, settleSquareBooking, getInvoiceTotals } from '../services/squareSettlement';
 import { processSquareRefund } from '../services/squareRefund.service';
 import { ensureSquarePayoutDispatched } from '../services/square-payout-alert.service';
+import { handleFeeInvoiceEvent } from '../services/fee-statement.service';
+import { processSquareDispute } from '../services/square-dispute.service';
+import { recordSquareAnomaly } from '../services/square-anomaly.service';
 
 // Merchant fee statements are a separate money direction (the freelancer pays
-// the platform), not a customer payment. This statement settlement is not
-// implemented yet. The old stub acked `settled:false`, which told Square the
-// event was handled while the fee invoice/statement stayed unpaid. Fail closed
-// instead: return 500 so Square retries and the gap is visible, and never ack
-// a settlement that did not happen. When the statement engine lands, replace
-// this with the real conditional update.
-const settleStatementFromSquareInvoice = async (_args: any): Promise<{ settled: boolean; reason?: string }> => {
-  throw new Error('Merchant fee statement settlement is not configured');
-};
+// the platform), not a customer payment. The statement engine in
+// fee-statement.service handles invoice.payment_made/failed/updated/canceled and
+// writes the anomaly/outbox rows; this controller only dispatches the webhook.
+
 
 type SquareCheckoutTarget = {
   kind: 'invoice' | 'booking' | 'agentEscrow' | 'universalEscrow';
@@ -37,6 +35,8 @@ type SquareCheckoutTarget = {
   currency: string;
   note: string;
   hasPayoutMethod: boolean;
+  /** Set for persistent business-state rejections (e.g. legacy taxed invoice). */
+  error?: string;
 };
 
 function businessHasPayoutMethod(business: any): boolean {
@@ -75,10 +75,22 @@ async function resolveSquareCheckoutTarget(args: {
     if (!invoice) return null;
     const biz = invoice.business as any;
     const hasPayoutMethod = businessHasPayoutMethod(biz);
+    const totals = getInvoiceTotals(invoice);
+    if (totals.status === 'legacy_taxed_no_grand_total') {
+      return {
+        kind: 'invoice',
+        referenceId: invoice.id,
+        amountCents: 0,
+        currency: invoice.currency || 'USD',
+        note: invoiceNote(invoice.id, invoice.number),
+        hasPayoutMethod,
+        error: 'LEGACY_TAXED_INVOICE_NO_GRAND_TOTAL',
+      };
+    }
     return {
       kind: 'invoice',
       referenceId: invoice.id,
-      amountCents: getInvoiceAmountDueCents(invoice),
+      amountCents: totals.amountCents,
       currency: invoice.currency || 'USD',
       note: invoiceNote(invoice.id, invoice.number),
       hasPayoutMethod,
@@ -157,10 +169,18 @@ export const createSquareCheckout = async (req: Request, res: Response, next: Ne
         error: 'Provide a valid, open invoice, booking, agent escrow, or universal escrow reference.',
       });
     }
-    if (!target.hasPayoutMethod) {
-      return res.status(400).json({
+    if (target.error) {
+      return res.status(409).json({
         success: false,
-        error: 'No verified payout method found for this recipient.',
+        code: target.error,
+        error: 'This invoice has tax/deposit but no grand total; manual review is required before a checkout link can be created.',
+      });
+    }
+    if (!target.hasPayoutMethod) {
+      return res.status(409).json({
+        success: false,
+        code: 'PAYOUT_METHOD_NOT_READY',
+        error: 'No verified payout method found for this recipient; re-verify the payout method before creating a link.',
       });
     }
 
@@ -363,32 +383,49 @@ const finalizePayment = async (result: any, res: Response) => {
     // through to the customer-payment branch below — a fee invoice and a customer
     // deposit of the same amount are different money in opposite directions, and
     // reconciling one as the other would mark a deposit paid because a fee was.
-    if (result.type === 'INVOICE_PAYMENT_MADE') {
-      // No id means we cannot identify which statement this settles. Acking
-      // without guessing is the only safe option: matching on the amount would
-      // risk settling one merchant's fee with another's.
+    // Merchant fee invoices are settled by the statement engine, not by the
+    // customer-payment branch. Valid signature + unpaid/overdue/mismatch ->
+    // anomaly + 200; only a transient failure is retried by Square with 5xx.
+    if (
+      result.type === 'INVOICE_PAYMENT_MADE' ||
+      result.type === 'INVOICE_PAYMENT_FAILED' ||
+      result.type === 'INVOICE_UPDATED' ||
+      result.type === 'INVOICE_CANCELED'
+    ) {
       if (!result.invoiceId) {
-        logger.warn('[SquareWebhook] invoice.payment_made carried no invoice id; ignoring.');
+        logger.warn('[SquareWebhook] invoice event carried no invoice id; ignoring.');
         return res.json({ received: true, settled: false, reason: 'missing invoice id' });
       }
+      const event =
+        result.type === 'INVOICE_PAYMENT_FAILED'
+          ? 'failed'
+          : result.type === 'INVOICE_CANCELED'
+            ? 'canceled'
+            : result.type === 'INVOICE_UPDATED'
+              ? 'updated'
+              : 'paid';
       try {
-        const outcome = await settleStatementFromSquareInvoice(result.invoiceId);
-        if (!outcome.settled) {
-          logger.warn(
-            `[SquareWebhook] Invoice payment for ${result.invoiceId} did not settle a statement: ${outcome.reason}.`,
-          );
-          return res.status(500).json({ received: false, error: outcome.reason ?? 'Statement settlement not configured' });
-        }
-        return res.json({ received: true, settled: outcome.settled });
+        const outcome = await handleFeeInvoiceEvent({
+          squareInvoice: result.squareInvoice,
+          event: event as 'paid' | 'failed' | 'canceled' | 'updated' | 'refunded',
+        });
+        return res.json({ received: true, statement: outcome });
       } catch (invoiceErr) {
-        // Square retries non-2xx for days. A retry cannot help if the cause is
-        // ours (the statement engine is not implemented), but acking would hide
-        // an unpaid fee invoice; 500 keeps the failure visible and retryable.
-        logger.error(`[SquareWebhook] invoice settlement failed for ${result.invoiceId}: ${invoiceErr}`);
+        logger.error(`[SquareWebhook] fee statement event for ${result.invoiceId} failed: ${invoiceErr}`);
         return res.status(500).json({
           received: false,
-          error: 'Merchant fee statement settlement is not configured; Square will retry',
+          error: 'Merchant fee statement processing failed; Square will retry',
         });
+      }
+    }
+
+    if (result.type === 'DISPUTE_UPDATED') {
+      try {
+        const outcome = await processSquareDispute(result);
+        return res.json({ received: true, dispute: outcome });
+      } catch (disputeErr) {
+        logger.error(`[SquareWebhook] dispute processing failed: ${disputeErr}`);
+        return res.status(500).json({ received: false, error: 'Dispute processing failed; Square will retry' });
       }
     }
 
@@ -737,11 +774,28 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
     if ((invoice.currency || 'USD').toUpperCase() !== 'USD') {
       return res.status(400).json({ success: false, error: 'Only USD invoices can be paid with this card endpoint.' });
     }
-    const expectedCents = getInvoiceAmountDueCents(invoice);
+    const totals = getInvoiceTotals(invoice);
+    if (totals.status === 'legacy_taxed_no_grand_total') {
+      await recordSquareAnomaly({
+        type: 'LEGACY_TAXED_INVOICE_NO_GRAND_TOTAL',
+        externalId: ours.invoiceId,
+        localEntityId: ours.invoiceId,
+        severity: 'HIGH',
+        payload: { invoiceId: ours.invoiceId, subtotal: invoice.subtotal },
+        metadata: { source: 'square-token', reason: 'legacy_taxed_no_grand_total' },
+      }).catch(() => undefined);
+      return res.status(409).json({
+        success: false,
+        code: 'LEGACY_TAXED_INVOICE_NO_GRAND_TOTAL',
+        error: 'This taxed invoice has no grand total; manual review is required before payment.',
+      });
+    }
+    const expectedCents = totals.amountCents;
     const amountCents = Math.round((Number(amount) || 0) * 100);
     if (amountCents !== expectedCents) {
       return res.status(400).json({
         success: false,
+        code: 'AMOUNT_MISMATCH',
         error: `Payment amount (${amountCents} cents) does not match invoice total (${expectedCents} cents)`,
       });
     }

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { createHmac } from 'crypto';
+import { invoiceNote } from '../src/services/square-connection.service';
 
 /**
  * The money paths, end to end, over real HTTP.
@@ -408,5 +410,230 @@ describe('money: invoicing and payment', () => {
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(401);
+  });
+
+  it('rejects a webhook with an invalid signature before touching state', async () => {
+    const { prisma } = await import('../src/utils/database');
+    const res = await fetch(`${baseUrl}/api/v1/square-checkout/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-square-hmacsha256-signature': 'not-the-signature',
+      },
+      body: JSON.stringify({
+        type: 'invoice.payment_made',
+        data: { object: { id: 'sq_invalid_sig', status: 'PAID', amount_money: { amount: 1, currency: 'USD' } } },
+      }),
+    });
+    expect(res.status).toBe(401);
+    expect(await prisma.paymentAnomaly.count({ where: { externalId: 'sq_invalid_sig' } })).toBe(0);
+  });
+
+  // ── Merchant fee statements + Square disputes ─────────────────────────────────
+  // These are the money-inversion paths: a fee invoice is money the freelancer
+  // pays the platform, and a dispute is a hold/reversal on the platform's money.
+  // Both must ack persistent business problems (200 + anomaly/outbox) while
+  // still returning 5xx when the database itself is unavailable.
+
+  const WEBHOOK_SECRET = 'test-square-webhook-secret';
+  process.env.SQUARE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+
+  function signSquare(raw: string, url: string): string {
+    return createHmac('sha256', WEBHOOK_SECRET).update(url + raw).digest('base64');
+  }
+
+  async function postSquareWebhook(payload: unknown) {
+    const raw = JSON.stringify(payload);
+    const url = `${baseUrl}/api/v1/square-checkout/webhook`;
+    const signature = signSquare(raw, url);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-square-hmacsha256-signature': signature },
+      body: raw,
+    });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* keep raw */ }
+    return { status: res.status, json, text };
+  }
+
+  async function createFeeStatement(
+    businessId: string,
+    squareInvoiceId: string,
+    totalCents: number,
+    opts: { status?: string; dueAt?: Date | null } = {},
+  ) {
+    const { prisma } = await import('../src/utils/database');
+    return prisma.merchantFeeStatement.create({
+      data: {
+        businessId,
+        number: `FS-${crypto.randomUUID()}`,
+        periodStart: new Date('2026-12-01T00:00:00Z'),
+        periodEnd: new Date('2026-12-31T23:59:59Z'),
+        currency: 'USD',
+        totalCents,
+        status: opts.status ?? 'draft',
+        squareInvoiceId,
+        dueAt: opts.dueAt ?? null,
+      },
+    });
+  }
+
+  it('settles a matching fee invoice payment and ignores a redelivery', async () => {
+    const { prisma } = await import('../src/utils/database');
+    const { businessId } = await seedBusiness('fee');
+    const sqId = `sq_fee_${crypto.randomUUID()}`;
+    const statement = await createFeeStatement(businessId, sqId, 2500);
+
+    const event = {
+      type: 'invoice.payment_made',
+      data: {
+        object: {
+          id: sqId,
+          status: 'PAID',
+          amount_money: { amount: 2500, currency: 'USD' },
+        },
+      },
+    };
+
+    const first = await postSquareWebhook(event);
+    expect(first.status, first.text).toBe(200);
+    expect(first.json.statement).toMatchObject({ handled: true, changed: true });
+    const stored = await prisma.merchantFeeStatement.findUnique({ where: { id: statement.id } });
+    expect(stored?.status).toBe('paid');
+    expect(stored?.paidAt).not.toBeNull();
+
+    const duplicate = await postSquareWebhook(event);
+    expect(duplicate.status).toBe(200);
+    expect(duplicate.json.statement).toMatchObject({ handled: true, changed: false, reason: 'already_paid' });
+    expect(await prisma.paymentAnomaly.count({ where: { localEntityId: sqId } })).toBe(0);
+  });
+
+  it('acks an invoice payment with no local statement and writes an anomaly + outbox', async () => {
+    const { prisma } = await import('../src/utils/database');
+    const sqId = `sq_missing_${crypto.randomUUID()}`;
+    const res = await postSquareWebhook({
+      type: 'invoice.payment_made',
+      data: { object: { id: sqId, status: 'PAID', amount_money: { amount: 1000, currency: 'USD' } } },
+    });
+    expect(res.status, res.text).toBe(200);
+    expect(res.json.statement).toMatchObject({ handled: false, reason: 'no_statement' });
+    const anomaly = await prisma.paymentAnomaly.findFirst({
+      where: { type: 'FEE_INVOICE_NO_STATEMENT', externalId: sqId },
+    });
+    expect(anomaly?.severity).toBe('HIGH');
+    expect(
+      await prisma.webhookOutboxEvent.count({
+        where: { dedupeKey: `anomaly:FEE_INVOICE_NO_STATEMENT:${sqId}:${sqId}` },
+      }),
+    ).toBe(1);
+  });
+
+  it('keeps a fee invoice unpaid/overdue on a failed payment and acks', async () => {
+    const { prisma } = await import('../src/utils/database');
+    const { businessId } = await seedBusiness('fee_failed');
+    const sqId = `sq_failed_${crypto.randomUUID()}`;
+    const statement = await createFeeStatement(businessId, sqId, 1500, {
+      dueAt: new Date('2020-01-01T00:00:00Z'),
+    });
+
+    const res = await postSquareWebhook({
+      type: 'invoice.payment_failed',
+      data: {
+        object: {
+          id: sqId,
+          status: 'UNPAID',
+          amount_money: { amount: 1500, currency: 'USD' },
+          due_at: '2020-01-01T00:00:00Z',
+        },
+      },
+    });
+    expect(res.status, res.text).toBe(200);
+    expect(res.json.statement).toMatchObject({ handled: true, changed: true });
+    const stored = await prisma.merchantFeeStatement.findUnique({ where: { id: statement.id } });
+    expect(['unpaid', 'overdue']).toContain(stored?.status);
+  });
+
+  it('does not mark a statement paid on an amount mismatch; raises a high anomaly', async () => {
+    const { prisma } = await import('../src/utils/database');
+    const { businessId } = await seedBusiness('fee_mismatch');
+    const sqId = `sq_mismatch_${crypto.randomUUID()}`;
+    const statement = await createFeeStatement(businessId, sqId, 2500);
+
+    const res = await postSquareWebhook({
+      type: 'invoice.payment_made',
+      data: { object: { id: sqId, status: 'PAID', amount_money: { amount: 2000, currency: 'USD' } } },
+    });
+    expect(res.status, res.text).toBe(200);
+    expect(res.json.statement).toMatchObject({ handled: true, reason: 'amount_mismatch' });
+    const stored = await prisma.merchantFeeStatement.findUnique({ where: { id: statement.id } });
+    expect(stored?.status).toBe('draft');
+    const anomaly = await prisma.paymentAnomaly.findFirst({
+      where: { type: 'FEE_INVOICE_AMOUNT_MISMATCH', externalId: sqId },
+    });
+    expect(anomaly?.severity).toBe('HIGH');
+  });
+
+  it('holds an invoice entitlement on a dispute, dedupes it, then reverses on chargeback', async () => {
+    const { prisma } = await import('../src/utils/database');
+    const { token, clientId } = await seedBusiness('dispute');
+    const created = await createInvoice(token, clientId, 1000);
+    const invoiceId = created.json.data.id as string;
+    const invoiceNumber = created.json.data.number as string;
+    const note = invoiceNote(invoiceId, invoiceNumber);
+    await prisma.invoice.update({
+      where: { id: invoiceId },
+      data: { status: 'paid', paidAt: new Date(), notes: note },
+      select: { id: true },
+    });
+
+    const paymentId = `pay_${crypto.randomUUID()}`;
+    const disputeId = `disp_${crypto.randomUUID()}`;
+    const disputeEvent = {
+      type: 'dispute.updated',
+      data: {
+        object: {
+          id: disputeId,
+          payment_id: paymentId,
+          status: 'OPEN',
+          amount: { amount: '1000', currency: 'USD' },
+          note,
+        },
+      },
+    };
+
+    const held = await postSquareWebhook(disputeEvent);
+    expect(held.status, held.text).toBe(200);
+    expect(held.json.dispute).toMatchObject({ handled: true, status: 'OPEN' });
+    const heldInvoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+    expect(heldInvoice?.status).toBe('DISPUTED');
+    expect(
+      await prisma.paymentAnomaly.count({ where: { type: 'DISPUTE_HOLD', externalId: disputeId } }),
+    ).toBe(1);
+
+    const duplicate = await postSquareWebhook(disputeEvent);
+    expect(duplicate.status, duplicate.text).toBe(200);
+    expect(
+      await prisma.paymentAnomaly.count({ where: { type: 'DISPUTE_HOLD', externalId: disputeId } }),
+    ).toBe(1);
+
+    const chargeback = await postSquareWebhook({
+      type: 'dispute.updated',
+      data: {
+        object: {
+          id: disputeId,
+          payment_id: paymentId,
+          status: 'CHARGED_BACK',
+          amount: { amount: '1000', currency: 'USD' },
+          note,
+        },
+      },
+    });
+    expect(chargeback.status, chargeback.text).toBe(200);
+    const refunded = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+    expect(refunded?.status).toBe('REFUNDED');
+    expect(
+      await prisma.paymentAnomaly.count({ where: { type: 'DISPUTE_CHARGED_BACK', externalId: disputeId } }),
+    ).toBe(1);
   });
 });

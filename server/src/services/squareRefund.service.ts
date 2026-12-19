@@ -1,5 +1,6 @@
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
+import { logAnomaly, recordSquareAnomaly, recordSquareAnomalyInTx } from './square-anomaly.service';
 import { squareService } from './squareCheckout.service';
 import {
   parseInvoiceNote,
@@ -85,6 +86,11 @@ interface RefundedTarget {
 }
 
 const COUNTED_STATUSES = new Set(['COMPLETED', 'PARTIAL', 'MANUAL_REVIEW']);
+// Money reserved for a refund: completed/partial, plus anything still pending
+// or in manual review. The ceiling must include pending requests, or two
+// concurrent refunds can each pass an individual check and together exceed
+// Square's payment total.
+const RESERVED_STATUSES = new Set(['REQUESTED', 'PARTIAL', 'COMPLETED', 'MANUAL_REVIEW']);
 const REFUNDABLE_OFFRAMP_STATUSES = new Set([
   'PENDING_ESCROW_LOCK',
   'PENDING_LP',
@@ -507,6 +513,14 @@ export async function processSquareRefund(
     where: { transactionId: input.paymentId },
   });
   if (!payment) {
+    await recordSquareAnomaly({
+      type: 'REFUND_PAYMENT_NOT_FOUND',
+      externalId: input.squareRefundId ?? input.idempotencyKey ?? input.paymentId,
+      localEntityId: input.paymentId,
+      severity: 'HIGH',
+      payload: { paymentId: input.paymentId, amountCents, squareRefundId: input.squareRefundId ?? null },
+      metadata: { reason: 'payment_row_missing' },
+    }).catch((err: unknown) => logger.error(`[SquareRefund] Could not record missing-payment anomaly: ${err instanceof Error ? err.message : err}`));
     return {
       status: 'failed',
       recordId: '',
@@ -526,6 +540,14 @@ export async function processSquareRefund(
   const paymentCents = squarePaymentCents ?? Math.round(Number(payment.amount) * 100);
   const paymentCurrency = (payment.currency ?? 'USD').toUpperCase();
   if (paymentCurrency !== 'USD') {
+    await recordSquareAnomaly({
+      type: 'REFUND_CURRENCY_NOT_SUPPORTED',
+      externalId: input.squareRefundId ?? input.idempotencyKey ?? input.paymentId,
+      localEntityId: input.paymentId,
+      severity: 'HIGH',
+      payload: { paymentId: input.paymentId, amountCents, currency: paymentCurrency },
+      metadata: { reason: 'payment_currency_not_supported' },
+    }).catch((err: unknown) => logger.error(`[SquareRefund] Could not record currency anomaly: ${err instanceof Error ? err.message : err}`));
     return {
       status: 'failed',
       recordId: '',
@@ -552,6 +574,35 @@ export async function processSquareRefund(
 
   try {
     return await prisma.$transaction(async (tx) => {
+      // Serialize all refund decisions for this payment. The row lock is held
+      // until the transaction commits, so a concurrent refund waits and then
+      // sees this row's REQUESTED/COMPLETED amount in the reserved total.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Payment" WHERE "transactionId" = ${input.paymentId} FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        const anomaly = await recordSquareAnomalyInTx(tx, {
+          type: 'REFUND_PAYMENT_NOT_FOUND',
+          externalId: input.squareRefundId ?? input.idempotencyKey ?? input.paymentId,
+          localEntityId: input.paymentId,
+          severity: 'HIGH',
+          payload: { paymentId: input.paymentId, amountCents, squareRefundId: input.squareRefundId ?? null },
+          metadata: { reason: 'payment_row_missing' },
+        });
+        logAnomaly('refund_payment_missing', anomaly.anomaly, { amountCents });
+        return {
+          status: 'manual_review',
+          recordId: '',
+          squareRefundId: input.squareRefundId ?? null,
+          amountCents,
+          cumulativeCents: 0,
+          paymentId: input.paymentId,
+          entitlementReversed: false,
+          manualReview: true,
+          reason: 'payment_not_found',
+        };
+      }
+
       const existing = input.squareRefundId
         ? await tx.squareRefund.findUnique({ where: { squareRefundId: input.squareRefundId } })
         : input.idempotencyKey
@@ -565,8 +616,15 @@ export async function processSquareRefund(
       );
       const existingCounted = existing ? COUNTED_STATUSES.has(existing.status) : false;
 
+      const reservedRows = await tx.squareRefund.findMany({
+        where: { paymentId: input.paymentId, status: { in: [...RESERVED_STATUSES] } },
+        select: { id: true, amountCents: true, status: true },
+      });
+      const priorReservedCents = reservedRows
+        .filter((row) => !(sameRefund && existing && row.id === existing.id))
+        .reduce((sum, row) => sum + row.amountCents, 0);
       const completedRows = await tx.squareRefund.findMany({
-        where: { paymentId: input.paymentId, status: { in: ['COMPLETED', 'PARTIAL', 'MANUAL_REVIEW'] } },
+        where: { paymentId: input.paymentId, status: { in: ['COMPLETED', 'PARTIAL'] } },
         select: { id: true, amountCents: true },
       });
       const priorCompletedCents = completedRows
@@ -604,6 +662,76 @@ export async function processSquareRefund(
         updatedAt: new Date(),
       };
       const newRefundId = () => `sqrf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      const reservedCents = priorReservedCents + amountCents;
+      if (reservedCents > paymentCents) {
+        // Do not create a completed/full refund or touch entitlements: Square
+        // would not honor the full amount, and a partial entitlement reversal
+        // would be wrong. Record the request for manual review and alert.
+        const externalId =
+          input.squareRefundId ??
+          input.idempotencyKey ??
+          `${input.paymentId}:${amountCents}:${reservedCents}`;
+        const anomaly = await recordSquareAnomalyInTx(tx, {
+          type: 'REFUND_OVER_CEILING',
+          externalId,
+          localEntityId: input.paymentId,
+          severity: 'HIGH',
+          payload: {
+            paymentId: input.paymentId,
+            amountCents,
+            reservedCents,
+            paymentCents,
+            squareRefundId: input.squareRefundId ?? null,
+            idempotencyKey: input.idempotencyKey ?? null,
+          },
+          metadata: { reason: 'refund_ceiling_exceeded' },
+        });
+        logAnomaly('refund_over_ceiling', anomaly.anomaly, { reservedCents, paymentCents });
+
+        const record = existing && sameRefund
+          ? await tx.squareRefund.update({
+              where: { id: existing.id },
+              data: {
+                ...baseRecord,
+                status: 'MANUAL_REVIEW',
+                manualReview: true,
+                note: 'over_refund_ceiling',
+                updatedAt: new Date(),
+              },
+            })
+          : await tx.squareRefund.create({
+              data: {
+                id: `sqrf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                paymentId: input.paymentId,
+                ...recordTargets,
+                squareRefundId: input.squareRefundId ?? null,
+                idempotencyKey: input.idempotencyKey ?? null,
+                amountCents,
+                currency,
+                reason: input.reason ?? null,
+                status: 'MANUAL_REVIEW',
+                squareStatus: squareStatus || 'PENDING',
+                manualReview: true,
+                note: 'over_refund_ceiling',
+                updatedAt: new Date(),
+              },
+            });
+        return {
+          status: 'manual_review',
+          recordId: record.id,
+          squareRefundId: record.squareRefundId,
+          amountCents: record.amountCents,
+          cumulativeCents: priorCompletedCents,
+          paymentId: input.paymentId,
+          entitlementReversed: false,
+          manualReview: true,
+          invoiceId: record.invoiceId ?? null,
+          bookingId: record.bookingId ?? null,
+          offrampIntentId: record.offrampIntentId ?? null,
+          reason: 'over_refund_ceiling',
+        };
+      }
 
       if (isFailed) {
         if (existing && sameRefund) {
@@ -686,6 +814,28 @@ export async function processSquareRefund(
           offrampIntentId: record.offrampIntentId ?? null,
           reason: null,
         };
+      }
+
+      if (isSettled && !target) {
+        const externalId =
+          input.squareRefundId ??
+          input.idempotencyKey ??
+          `${input.paymentId}:${amountCents}:no_target`;
+        const anomaly = await recordSquareAnomalyInTx(tx, {
+          type: 'REFUND_NO_ENTITLEMENT_TARGET',
+          externalId,
+          localEntityId: input.paymentId,
+          severity: 'HIGH',
+          payload: {
+            paymentId: input.paymentId,
+            amountCents,
+            squareRefundId: input.squareRefundId ?? null,
+            idempotencyKey: input.idempotencyKey ?? null,
+            targetError,
+          },
+          metadata: { reason: targetError ?? 'no_entitlement_target' },
+        });
+        logAnomaly('refund_no_target', anomaly.anomaly, { amountCents });
       }
 
       const cumulativeCents = priorCompletedCents + amountCents;

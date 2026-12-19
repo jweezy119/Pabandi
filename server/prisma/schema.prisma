@@ -305,6 +305,7 @@ model Business {
   expenses             CrmExpense[]
   paymentMethods       BusinessPaymentMethod[]
   feeAssessments       FeeAssessment[]
+  feeStatements        MerchantFeeStatement[]
   vehicles             Vehicle[]
   repairOrders         RepairOrder[]
 
@@ -846,6 +847,15 @@ model Invoice {
   status           String    @default("draft")
   lineItems        Json
   subtotal         Float     @default(0)
+  // Grand total/tax/deposit live in dedicated columns now. The notes JSON
+  // envelope is kept for old readers and for rows written before this
+  // migration; new writes populate both. All columns are nullable so existing
+  // rows are not touched or lost.
+  grandTotal       Float?
+  taxAmount        Float?
+  taxPercent       Float?
+  depositAmount    Float?
+  depositPercent   Float?
   notes            String?
   sentAt           DateTime?
   paidAt           DateTime?
@@ -1542,16 +1552,129 @@ model FeeAssessment {
   currency        String    @default("USD")
   status          String    @default("accrued")
   breakdown       Json?
+  feeRateSource   String    @default("ASSESSED")
   idempotencyKey  String    @unique
   billedAt        DateTime?
   statementId     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   Business        Business  @relation(fields: [businessId], references: [id])
+  MerchantFeeLineItem MerchantFeeLineItem?
+  statement       MerchantFeeStatement? @relation("StatementFees", fields: [statementId], references: [id], onDelete: SetNull)
 
   @@index([businessId, status])
   @@index([sourceType, sourceId])
   @@index([createdAt])
+}
+
+model MerchantFeeStatement {
+  id              String   @id @default(cuid())
+  businessId      String
+  number          String   @unique
+  periodStart     DateTime
+  periodEnd       DateTime
+  currency        String   @default("USD")
+  totalCents      Int      @default(0)
+  status          String   @default("draft")
+  dueAt           DateTime?
+  paidAt          DateTime?
+  paymentLink     String?
+  squareInvoiceId String?  @unique
+  sentAt          DateTime?
+  feeRateSource   String?
+  policySnapshot  Json?
+  metadata        Json?
+  note            String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business        Business @relation(fields: [businessId], references: [id])
+  lineItems       MerchantFeeLineItem[]
+  feeAssessments  FeeAssessment[] @relation("StatementFees")
+
+  @@unique([businessId, periodStart, periodEnd, currency])
+  @@index([businessId, status])
+  @@index([periodStart, periodEnd])
+}
+
+model MerchantFeeLineItem {
+  id                String    @id @default(cuid())
+  statementId       String
+  feeAssessmentId   String?   @unique
+  kind              String    @default("FEE") // FEE | FALLBACK | REFUND | ADJUSTMENT
+  sourceType        String
+  sourceId          String
+  description       String?
+  chargeCents       Int       @default(0)
+  feeCents          Int
+  rateBps           Int?
+  tier              String?
+  category          String?
+  feeRateSource     String?
+  feeRateSnapshot   Json?
+  createdAt         DateTime  @default(now())
+
+  statement         MerchantFeeStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  feeAssessment     FeeAssessment? @relation(fields: [feeAssessmentId], references: [id], onDelete: SetNull)
+
+  @@index([statementId])
+  @@index([sourceType, sourceId])
+}
+
+model PaymentAnomaly {
+  id              String   @id @default(cuid())
+  type            String
+  externalId      String
+  localEntityId   String
+  severity        String   @default("HIGH")
+  status          String   @default("OPEN")
+  payload         Json?
+  metadata        Json?
+  lastSeenAt      DateTime @default(now())
+  resolvedAt      DateTime?
+  resolution      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([type, externalId, localEntityId])
+  @@index([severity, status])
+  @@index([type, createdAt])
+  @@index([localEntityId])
+}
+
+model WebhookOutboxEvent {
+  id             String    @id @default(cuid())
+  dedupeKey      String    @unique
+  eventType      String
+  subjectType    String
+  subjectId      String
+  severity       String    @default("HIGH")
+  payload        Json?
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  lastError      String?
+  nextAttemptAt  DateTime?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([subjectType, subjectId])
+}
+
+model FeeSettlementPolicy {
+  id             String   @id @default(cuid())
+  businessId     String
+  currency       String   @default("USD")
+  mode           String   @default("HOLD") // HOLD | NET | BLOCK
+  thresholdCents Int      @default(0)
+  updatedBy      String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([businessId, currency])
+  @@index([businessId])
 }
 
 model ReconciliationMatch {

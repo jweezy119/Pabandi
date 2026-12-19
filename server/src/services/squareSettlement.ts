@@ -20,6 +20,9 @@
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { assessFeeSafe } from './fee-assessment.service';
+import { createFallbackFeeAssessment } from './fee-assessment.service';
+import { applyFeeSettlementPolicy } from './fee-settlement-policy.service';
+import { recordSquareAnomalyInTx } from './square-anomaly.service';
 import { bookingEscrowReference } from './booking-escrow.service';
 import { canTransition, type EscrowStatus } from './booking-escrow.rules';
 
@@ -54,20 +57,158 @@ function parseMetadata(raw: string | null | undefined): Record<string, unknown> 
 
 export function getInvoiceAmountDueCents(invoice: {
   subtotal: number;
+  grandTotal?: number | null;
+  taxAmount?: number | null;
+  taxPercent?: number | null;
+  depositAmount?: number | null;
+  depositPercent?: number | null;
   notes?: string | null;
-}): number {
-  // The invoice create path stores tax/deposit totals in the notes metadata
-  // envelope (`{ text, metadata: { grandTotal, ... } }`). Settlement must use
-  // that grand total, not the pre-tax subtotal, or a taxed invoice is
-  // undercharged and the off-ramp is short.
+}): number | null {
+  const totals = getInvoiceTotals(invoice);
+  return totals.status === 'ok' ? totals.amountCents : null;
+}
+
+export type InvoiceTotals =
+  | {
+      status: 'ok';
+      amountCents: number;
+      source: 'column' | 'notes' | 'subtotal';
+      grandTotal: number;
+      taxAmount: number;
+      taxPercent: number;
+      depositAmount: number;
+      depositPercent: number;
+    }
+  | {
+      status: 'legacy_taxed_no_grand_total';
+      subtotalCents: number;
+      taxAmount: number;
+      taxPercent: number;
+      depositAmount: number;
+      depositPercent: number;
+    };
+
+/**
+ * Resolve the amount an invoice must collect.
+ *
+ * Dedicated columns are authoritative when present. The notes envelope is the
+ * legacy representation and is read only for rows that predate the columns. A
+ * legacy invoice that has tax or deposit but no grand total returns
+ * `legacy_taxed_no_grand_total` and therefore `null`: the caller must create a
+ * manual-review anomaly and must not fall back to the pre-tax subtotal.
+ */
+export function getInvoiceTotals(invoice: {
+  subtotal: number;
+  grandTotal?: number | null;
+  taxAmount?: number | null;
+  taxPercent?: number | null;
+  depositAmount?: number | null;
+  depositPercent?: number | null;
+  notes?: string | null;
+}): InvoiceTotals {
   const parsed = parseMetadata(invoice.notes);
   const metadata =
     parsed.metadata && typeof parsed.metadata === 'object'
       ? (parsed.metadata as Record<string, unknown>)
       : (parsed as Record<string, unknown>);
-  const raw = metadata.grandTotal ?? invoice.subtotal;
-  const value = Number(raw);
-  return Number.isFinite(value) ? Math.round(value * 100) : Math.round(Number(invoice.subtotal) * 100);
+
+  const numberOrNull = (value: unknown): number | null => {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const columnGrand = numberOrNull(invoice.grandTotal);
+  const notesGrand = numberOrNull(metadata.grandTotal);
+  const grand = columnGrand ?? notesGrand;
+
+  const taxAmount = numberOrNull(invoice.taxAmount) ?? numberOrNull(metadata.taxAmount) ?? 0;
+  const taxPercent = numberOrNull(invoice.taxPercent) ?? numberOrNull(metadata.taxPercent) ?? 0;
+  const depositAmount = numberOrNull(invoice.depositAmount) ?? numberOrNull(metadata.depositAmount) ?? 0;
+  const depositPercent = numberOrNull(invoice.depositPercent) ?? numberOrNull(metadata.depositPercent) ?? 0;
+
+  const subtotalCents = Math.round(Number(invoice.subtotal) * 100);
+  const isLegacyTaxed = taxAmount > 0 || taxPercent > 0 || depositAmount > 0 || depositPercent > 0;
+
+  if (grand != null) {
+    return {
+      status: 'ok',
+      amountCents: Math.round(grand * 100),
+      source: columnGrand != null ? 'column' : 'notes',
+      grandTotal: grand,
+      taxAmount,
+      taxPercent,
+      depositAmount,
+      depositPercent,
+    };
+  }
+
+  if (isLegacyTaxed) {
+    return { status: 'legacy_taxed_no_grand_total', subtotalCents, taxAmount, taxPercent, depositAmount, depositPercent };
+  }
+
+  return {
+    status: 'ok',
+    amountCents: subtotalCents,
+    source: 'subtotal',
+    grandTotal: Number(invoice.subtotal),
+    taxAmount,
+    taxPercent,
+    depositAmount,
+    depositPercent,
+  };
+}
+
+interface SettlementFeeResolution {
+  feeCents: number;
+  feeRateSource: string;
+  assessmentId?: string;
+  fallback: boolean;
+}
+
+/**
+ * Resolve the platform fee for a settlement, with the documented 3% fallback.
+ *
+ * The normal assessment is authoritative and snapshotted. If it cannot be
+ * written, we still charge the documented 3% but persist a fallback ledger row
+ * and record a high/medium anomaly; the statement engine can true the fallback
+ * up once the real rate is available. Never silently use a bare number.
+ */
+async function resolveSettlementFee(args: {
+  businessId: string;
+  sourceType: string;
+  sourceId: string;
+  chargeCents: number;
+  currency: string;
+}): Promise<SettlementFeeResolution> {
+  const fee = await assessFeeSafe({
+    businessId: args.businessId,
+    sourceType: args.sourceType,
+    sourceId: args.sourceId,
+    chargeCents: args.chargeCents,
+  });
+  if (fee) {
+    return {
+      feeCents: fee.feeCents,
+      feeRateSource: fee.feeRateSource,
+      assessmentId: fee.assessmentId,
+      fallback: false,
+    };
+  }
+
+  const fallbackId = await createFallbackFeeAssessment({
+    businessId: args.businessId,
+    sourceType: args.sourceType,
+    sourceId: args.sourceId,
+    chargeCents: args.chargeCents,
+    currency: args.currency,
+  });
+  return {
+    feeCents: Math.round((args.chargeCents / 100) * 0.03 * 100),
+    feeRateSource: 'FALLBACK_3PCT',
+    assessmentId: fallbackId ?? undefined,
+    fallback: true,
+  };
 }
 
 function destinationForBusiness(business: {
@@ -110,7 +251,15 @@ export async function settleSquareInvoice(args: {
   if ((args.currency || 'USD').toUpperCase() !== 'USD') {
     return { status: 'ignored', invoiceId: invoice.id, reason: 'currency_not_supported' };
   }
-  const expectedCents = getInvoiceAmountDueCents(invoice);
+  const totals = getInvoiceTotals(invoice);
+  if (totals.status === 'legacy_taxed_no_grand_total') {
+    return {
+      status: 'ignored',
+      invoiceId: invoice.id,
+      reason: 'legacy_taxed_invoice_no_grand_total',
+    };
+  }
+  const expectedCents = totals.amountCents;
   if (args.amountCents == null || args.amountCents !== expectedCents) {
     return { status: 'ignored', invoiceId: invoice.id, reason: 'amount_mismatch' };
   }
@@ -125,17 +274,18 @@ export async function settleSquareInvoice(args: {
   if (!destination) throw new Error(`No payout method found for invoice ${invoice.id}`);
 
   const grossUsd = args.amountCents / 100;
-  const fee = await assessFeeSafe({
+  const feeResolution = await resolveSettlementFee({
     businessId: invoice.businessId,
     sourceType: 'invoice',
     sourceId: invoice.id,
     chargeCents: args.amountCents,
+    currency: 'USD',
   });
-  const feeCents = fee?.feeCents ?? Math.round(grossUsd * 0.03 * 100);
+  const feeCents = feeResolution.feeCents;
+  const feeRateSource = feeResolution.feeRateSource;
   const feeUsd = feeCents / 100;
   const netUsdc = +(grossUsd - feeUsd).toFixed(2);
   const rate = Number(process.env.PLATFORM_FX_RATE_USD_PKR) || 280.0;
-  const pkrAmount = Math.round(netUsdc * rate);
 
   const metadata = parseMetadata(invoice.notes);
   const updatedMetadata = {
@@ -144,9 +294,13 @@ export async function settleSquareInvoice(args: {
     squarePaymentId: args.paymentId,
     grossUsd,
     platformFeeUsd: feeUsd,
+    feeRateSource,
     netUsdc,
     rate,
-    pkrAmount,
+    pkrAmount: 0,
+    feeSettlementAction: 'PENDING',
+    outstandingFeeCents: 0,
+    feeSettlementPolicyId: null,
     // The operator alert is an external side effect after this transaction
     // commits. Keep the flag false until the caller has actually delivered it,
     // otherwise a failed send leaves the invoice marked dispatched and the
@@ -157,6 +311,66 @@ export async function settleSquareInvoice(args: {
 
   try {
     return await prisma.$transaction(async (tx) => {
+      if (feeResolution.fallback) {
+        await recordSquareAnomalyInTx(tx, {
+          type: 'FEE_RATE_FALLBACK',
+          externalId: `fee:invoice:${invoice.id}`,
+          localEntityId: invoice.id,
+          severity: 'MEDIUM',
+          payload: {
+            invoiceId: invoice.id,
+            businessId: invoice.businessId,
+            chargeCents: args.amountCents,
+            feeCents,
+            fallbackAssessmentId: feeResolution.assessmentId ?? null,
+          },
+          metadata: { feeRateSource: 'FALLBACK_3PCT', reason: 'assessment_unavailable' },
+        });
+      }
+
+      const policy = await applyFeeSettlementPolicy({
+        businessId: invoice.businessId,
+        currency: 'USD',
+        candidateAmountCents: Math.round(netUsdc * 100),
+        excludeFeeAssessmentId: feeResolution.assessmentId,
+      });
+      const payoutUsdc = policy.action === 'NET' ? +(policy.netAmountCents / 100).toFixed(2) : netUsdc;
+      const payoutStatus =
+        policy.action === 'HOLD' ? 'HELD' : policy.action === 'BLOCK' ? 'BLOCKED' : 'PENDING_OFFRAMP';
+      const pkrAmount = Math.round(payoutUsdc * rate);
+
+      if (!policy.allowed) {
+        // The invoice is still paid: the customer's money is collected. What
+        // the policy gates is the payout, so the off-ramp is created in HELD
+        // (outstanding fees will be released when the bill clears) or BLOCKED
+        // (no dispatch until an operator clears it). Never leave the invoice
+        // unpaid and the customer's money stuck without a paid invoice record.
+        await recordSquareAnomalyInTx(tx, {
+          type: policy.action === 'BLOCK' ? 'FEE_SETTLEMENT_BLOCK' : 'FEE_SETTLEMENT_HOLD',
+          externalId: `fee:${invoice.businessId}:${invoice.id}`,
+          localEntityId: invoice.id,
+          severity: 'HIGH',
+          payload: {
+            invoiceId: invoice.id,
+            businessId: invoice.businessId,
+            candidateCents: Math.round(netUsdc * 100),
+            outstandingCents: policy.outstandingCents,
+            thresholdCents: policy.thresholdCents,
+            action: policy.action,
+            policyId: policy.policyId,
+          },
+          metadata: { reason: policy.reason ?? 'fee_settlement_held', feeRateSource, payoutStatus },
+        });
+      }
+      const finalMetadata = {
+        ...updatedMetadata,
+        netUsdc: payoutUsdc,
+        pkrAmount,
+        feeSettlementAction: policy.action,
+        outstandingFeeCents: policy.outstandingCents,
+        feeSettlementPolicyId: policy.policyId,
+      };
+
       const claimed = await tx.invoice.updateMany({
         where: {
           id: invoice.id,
@@ -165,7 +379,7 @@ export async function settleSquareInvoice(args: {
         data: {
           status: 'PAID',
           paidAt: new Date(),
-          notes: JSON.stringify(updatedMetadata),
+          notes: JSON.stringify(finalMetadata),
         },
       });
       if (claimed.count !== 1) return { status: 'duplicate', invoiceId: invoice.id } as const;
@@ -174,20 +388,25 @@ export async function settleSquareInvoice(args: {
         data: {
           customerWallet: args.clientId || 'square_international_payer',
           businessId: invoice.businessId,
-          amountUsdc: netUsdc,
+          amountUsdc: payoutUsdc,
           minRatePkr: rate,
           quotePkr: pkrAmount,
           destinationType: destination.destination.length === 11 ? 'Raast' : 'bank',
           destinationRef: `${destination.bankName} / ${destination.destination}`,
           lockedTxHash: `square_${args.paymentId}`,
           idempotencyKey: `square_${args.paymentId}`,
-          status: 'PENDING_OFFRAMP',
+          status: payoutStatus,
           metadata: {
             invoiceId: invoice.id,
             freelancerName: destination.ownerName,
             grossUsd,
             platformFeeUsd: feeUsd,
-            netUsdc,
+            feeRateSource,
+            netUsdc: payoutUsdc,
+            feeSettlementAction: policy.action,
+            payoutStatus,
+            outstandingFeeCents: policy.outstandingCents,
+            feeSettlementPolicyId: policy.policyId,
             paidVia: 'SQUARE_CARD',
             source: args.source,
             lpDispatched: false,
@@ -203,8 +422,12 @@ export async function settleSquareInvoice(args: {
         amountCents: args.amountCents!,
         currency: 'USD',
         feeCents,
-        netUsdc,
+        netUsdc: payoutUsdc,
         pkrAmount,
+        feeRateSource,
+        feeSettlementAction: policy.action,
+        outstandingFeeCents: policy.outstandingCents,
+        payoutStatus,
       } as const;
     });
   } catch (err: any) {

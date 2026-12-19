@@ -44,6 +44,34 @@ vi.mock('../../services/squareSettlement', () => ({
     const metadata = parsed.metadata && typeof parsed.metadata === 'object' ? parsed.metadata : parsed;
     return Math.round(Number(metadata.grandTotal ?? invoice.subtotal) * 100);
   },
+  // Mirror the real helper: checkout must read grand total from the notes
+  // envelope and refuse a taxed invoice that only has a subtotal.
+  getInvoiceTotals: (invoice: any) => {
+    let parsed: any = {};
+    try {
+      parsed = invoice.notes ? JSON.parse(invoice.notes) : {};
+    } catch {
+      parsed = {};
+    }
+    const metadata = parsed.metadata && typeof parsed.metadata === 'object' ? parsed.metadata : parsed;
+    const grand = invoice.grandTotal ?? metadata.grandTotal;
+    const taxAmount = Number(invoice.taxAmount ?? metadata.taxAmount ?? 0);
+    const taxPercent = Number(invoice.taxPercent ?? metadata.taxPercent ?? 0);
+    const depositAmount = Number(invoice.depositAmount ?? metadata.depositAmount ?? 0);
+    const depositPercent = Number(invoice.depositPercent ?? metadata.depositPercent ?? 0);
+    const base = {
+      grandTotal: grand != null ? Number(grand) : Number(invoice.subtotal),
+      taxAmount,
+      taxPercent,
+      depositAmount,
+      depositPercent,
+    };
+    if (grand != null) return { status: 'ok', amountCents: Math.round(Number(grand) * 100), ...base };
+    if (taxAmount > 0 || taxPercent > 0 || depositAmount > 0 || depositPercent > 0) {
+      return { status: 'legacy_taxed_no_grand_total', subtotalCents: Math.round(Number(invoice.subtotal) * 100), ...base };
+    }
+    return { status: 'ok', amountCents: Math.round(Number(invoice.subtotal) * 100), ...base };
+  },
 }));
 vi.mock('../../services/auto-reconciliation.service', () => ({ reconcileIncomingPayment: mockReconcile }));
 vi.mock('../../services/telegram-bot.service', () => ({ sendLivePayoutRequestToOperator: mockSend }));
@@ -158,8 +186,9 @@ describe('Square checkout/refund authorization', () => {
     const r = res();
     await createSquareCheckout(req({ referenceId: 'b1', note: 'pabandi:booking:b1' }), r, vi.fn());
 
-    expect(r.statusCode).toBe(400);
+    expect(r.statusCode).toBe(409);
     expect(r.body.success).toBe(false);
+    expect(r.body.code).toBe('PAYOUT_METHOD_NOT_READY');
     expect(mockSquare.createCheckout).not.toHaveBeenCalled();
   });
 
@@ -174,8 +203,9 @@ describe('Square checkout/refund authorization', () => {
     const r = res();
     await createSquareCheckout(req({ note: 'pabandi:agentescrow:e1' }), r, vi.fn());
 
-    expect(r.statusCode).toBe(400);
+    expect(r.statusCode).toBe(409);
     expect(r.body.success).toBe(false);
+    expect(r.body.code).toBe('PAYOUT_METHOD_NOT_READY');
     expect(mockSquare.createCheckout).not.toHaveBeenCalled();
   });
 
@@ -196,8 +226,9 @@ describe('Square checkout/refund authorization', () => {
     const r = res();
     await createSquareCheckout(req({ note: 'pabandi:universalescrow:u1' }), r, vi.fn());
 
-    expect(r.statusCode).toBe(400);
+    expect(r.statusCode).toBe(409);
     expect(r.body.success).toBe(false);
+    expect(r.body.code).toBe('PAYOUT_METHOD_NOT_READY');
     expect(mockSquare.createCheckout).not.toHaveBeenCalled();
   });
 

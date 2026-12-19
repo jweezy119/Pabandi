@@ -11,6 +11,9 @@ const { mockPrisma, mockTx, mockAssess } = vi.hoisted(() => {
     $transaction: vi.fn(),
     invoice: { findUnique: vi.fn() },
     booking: { findUnique: vi.fn() },
+    feeSettlementPolicy: { findUnique: vi.fn().mockResolvedValue(null) },
+    merchantFeeStatement: { findMany: vi.fn().mockResolvedValue([]) },
+    feeAssessment: { findMany: vi.fn().mockResolvedValue([]), aggregate: vi.fn().mockResolvedValue({ _sum: { feeCents: 0 } }) },
   };
   return { mockPrisma, mockTx, mockAssess: vi.fn() };
 });

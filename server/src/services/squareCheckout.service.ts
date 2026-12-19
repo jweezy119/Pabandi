@@ -56,6 +56,37 @@ export type SquareWebhookResult =
       invoiceId: string | null;
       /** Informational only — never used to match a statement. */
       amountCents: number | null;
+      /** The Square invoice object, used by the statement state machine. */
+      squareInvoice: import('./fee-statement.service').SquareInvoiceLike;
+    }
+  | {
+      type: 'INVOICE_PAYMENT_FAILED';
+      invoiceId: string | null;
+      amountCents: number | null;
+      squareInvoice: import('./fee-statement.service').SquareInvoiceLike;
+    }
+  | {
+      type: 'INVOICE_UPDATED';
+      invoiceId: string | null;
+      amountCents: number | null;
+      squareInvoice: import('./fee-statement.service').SquareInvoiceLike;
+    }
+  | {
+      type: 'INVOICE_CANCELED';
+      invoiceId: string | null;
+      amountCents: number | null;
+      squareInvoice: import('./fee-statement.service').SquareInvoiceLike;
+    }
+  | {
+      type: 'DISPUTE_UPDATED';
+      disputeId: string;
+      paymentId: string;
+      status: string;
+      amountCents: number | null;
+      currency: string | null;
+      reason: string | null;
+      /** Square payment note, used to resolve the invoice/booking/escrow target. */
+      note: string | null;
     }
   | { type: 'REFUND_CREATED'; paymentId: string; refundId: string | null; refundStatus: string | null; amountCents: number | null; currency: string | null; reason: string | null }
   | { type: 'REFUND_UPDATED'; paymentId: string; refundId: string | null; refundStatus: string | null; amountCents: number | null; currency: string | null; reason: string | null }
@@ -249,6 +280,66 @@ export class SquareService {
           escrowId: agentEscrow?.escrowId ?? null,
           /** Set when the payment funded a UniversalEscrow. */
           universalEscrowRef: universalEscrow?.referenceId ?? null,
+        };
+      }
+      case 'invoice.payment_made':
+      case 'invoice.payment_failed':
+      case 'invoice.updated':
+      case 'invoice.canceled': {
+        const invoice = data?.invoice ?? data?.object ?? data;
+        const id = invoice?.id ?? invoice?.invoice_id ?? invoice?.invoiceId ?? data?.invoice_id ?? null;
+        if (!id) return { type: 'UNKNOWN', eventType };
+        const amountMoney = invoice?.amount_money ?? invoice?.amountMoney ?? data?.amount_money ?? data?.amountMoney ?? null;
+        const status = invoice?.status ?? data?.status ?? null;
+        const squareInvoice = {
+          id: String(id),
+          status: status != null ? String(status) : null,
+          amount_money: amountMoney ?? null,
+        };
+        const amountCents = amountMoney?.amount != null ? Number(amountMoney.amount) : null;
+        const type =
+          eventType === 'invoice.payment_failed'
+            ? 'INVOICE_PAYMENT_FAILED'
+            : eventType === 'invoice.canceled'
+              ? 'INVOICE_CANCELED'
+              : eventType === 'invoice.updated'
+                ? 'INVOICE_UPDATED'
+                : 'INVOICE_PAYMENT_MADE';
+        return { type, invoiceId: String(id), amountCents, squareInvoice };
+      }
+      case 'dispute.created':
+      case 'dispute.updated':
+      case 'dispute.closed':
+      case 'dispute.canceled': {
+        const dispute = data?.dispute ?? data;
+        const paymentId = dispute?.payment_id ?? dispute?.paymentId ?? null;
+        if (!dispute?.id || !paymentId) return { type: 'UNKNOWN', eventType };
+        const amount = dispute?.amount ?? dispute?.amount_money ?? dispute?.amountMoney ?? null;
+        const amountCents =
+          amount && typeof amount === 'object'
+            ? Number(amount.amount ?? amount.amount?.amount)
+            : Number(amount);
+        const currency = dispute?.currency ?? (amount && typeof amount === 'object' ? amount.currency : null) ?? null;
+        // Square dispute objects may carry the payment note; when they do, use
+        // it and avoid a round trip. The API fallback covers events that omit it.
+        let note: string | null = dispute?.note ?? null;
+        if (!note) {
+          try {
+            const squarePayment = await squareService.getPayment(String(paymentId));
+            note = squarePayment?.note ?? null;
+          } catch {
+            note = null;
+          }
+        }
+        return {
+          type: 'DISPUTE_UPDATED',
+          disputeId: String(dispute.id),
+          paymentId: String(paymentId),
+          status: dispute?.status ? String(dispute.status) : 'UNKNOWN',
+          amountCents: Number.isFinite(amountCents) && Number.isFinite(Number(amountCents)) ? Math.round(Number(amountCents)) : null,
+          currency: currency ? String(currency) : null,
+          reason: dispute?.reason ?? null,
+          note,
         };
       }
       case 'refund.created':
