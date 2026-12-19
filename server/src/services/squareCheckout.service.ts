@@ -57,7 +57,9 @@ export type SquareWebhookResult =
       /** Informational only — never used to match a statement. */
       amountCents: number | null;
     }
-  | { type: 'REFUND_CREATED'; paymentId: string; amount: unknown }
+  | { type: 'REFUND_CREATED'; paymentId: string; refundId: string | null; refundStatus: string | null; amountCents: number | null; currency: string | null; reason: string | null }
+  | { type: 'REFUND_UPDATED'; paymentId: string; refundId: string | null; refundStatus: string | null; amountCents: number | null; currency: string | null; reason: string | null }
+  | { type: 'REFUND_FAILED'; paymentId: string; refundId: string | null; refundStatus: string | null; amountCents: number | null; currency: string | null; reason: string | null }
   | { type: 'UNKNOWN'; eventType: string };
 
 const SQUARE_BASE = squareBaseUrl();
@@ -250,11 +252,25 @@ export class SquareService {
         };
       }
       case 'refund.created':
-        return {
-          type: 'REFUND_CREATED',
-          paymentId: data?.refund?.paymentId,
-          amount: data?.refund?.amountMoney,
-        };
+      case 'refund.updated':
+      case 'refund.failed':
+      case 'refund.canceled': {
+        const refund = data?.refund ?? data;
+        const paymentId = refund?.payment_id ?? refund?.paymentId ?? '';
+        const refundId = refund?.id ?? refund?.refund_id ?? null;
+        const refundStatus = refund?.status ?? refund?.refund_status ?? null;
+        const amountMoney = refund?.amount_money ?? refund?.amountMoney ?? null;
+        const amountCents = amountMoney?.amount != null ? Number(amountMoney.amount) : null;
+        const currency = amountMoney?.currency ?? null;
+        const reason = refund?.reason ?? null;
+        const type =
+          eventType === 'refund.updated'
+            ? 'REFUND_UPDATED'
+            : eventType === 'refund.failed' || eventType === 'refund.canceled'
+              ? 'REFUND_FAILED'
+              : 'REFUND_CREATED';
+        return { type, paymentId, refundId, refundStatus, amountCents, currency, reason };
+      }
       default:
         return { type: 'UNKNOWN', eventType };
     }

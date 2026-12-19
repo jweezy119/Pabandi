@@ -17,15 +17,18 @@ import {
   universalEscrowNote,
 } from '../services/square-connection.service';
 import { settleSquareInvoice, settleSquareBooking } from '../services/squareSettlement';
+import { processSquareRefund } from '../services/squareRefund.service';
 
 // Merchant fee statements are a separate money direction (the freelancer pays
 // the platform), not a customer payment. This statement settlement is not
-// implemented yet; the branch acks without settling so a fee can never be
-// mistaken for a deposit. See the audit finding.
-const settleStatementFromSquareInvoice = async (_args: any): Promise<{ settled: boolean; reason?: string }> => ({
-  settled: false,
-  reason: 'Statement settlement not configured',
-});
+// implemented yet. The old stub acked `settled:false`, which told Square the
+// event was handled while the fee invoice/statement stayed unpaid. Fail closed
+// instead: return 500 so Square retries and the gap is visible, and never ack
+// a settlement that did not happen. When the statement engine lands, replace
+// this with the real conditional update.
+const settleStatementFromSquareInvoice = async (_args: any): Promise<{ settled: boolean; reason?: string }> => {
+  throw new Error('Merchant fee statement settlement is not configured');
+};
 
 type SquareCheckoutTarget = {
   kind: 'invoice' | 'booking' | 'agentEscrow' | 'universalEscrow';
@@ -290,7 +293,40 @@ const finalizePayment = async (result: any, res: Response) => {
     }
 
     const result = await squareService.processWebhook(req.body);
-    
+
+    // Square refunds are money leaving the platform and, for an invoice,
+    // booking, escrow, or universal escrow, an entitlement decision. The old
+    // path only echoed the event; this routes it through the same ledger and
+    // reversal logic as the manual endpoint.
+    if (
+      result.type === 'REFUND_CREATED' ||
+      result.type === 'REFUND_UPDATED' ||
+      result.type === 'REFUND_FAILED'
+    ) {
+      try {
+        const outcome = await processSquareRefund({
+          paymentId: result.paymentId,
+          squareRefundId: result.refundId,
+          amountCents: result.amountCents ?? 0,
+          currency: result.currency,
+          squareStatus: result.refundStatus,
+          reason: result.reason,
+          source: 'webhook',
+        });
+        if (
+          outcome.status === 'failed' &&
+          (outcome.reason === 'payment_not_found' || outcome.reason === 'refund_processing_failed')
+        ) {
+          // Retryable on our side; Square will redeliver.
+          return res.status(500).json({ received: false, error: outcome.reason });
+        }
+        return res.json({ received: true, refund: outcome });
+      } catch (refundErr: any) {
+        logger.error(`[SquareWebhook] Refund processing failed for ${result.paymentId}: ${refundErr}`);
+        return res.status(500).json({ received: false, error: 'Refund processing failed; Square will retry' });
+      }
+    }
+
     // A merchant paying their own platform fee is an invoice.payment_made event,
     // not a payment. It settles a MerchantFeeStatement, and it must never fall
     // through to the customer-payment branch below — a fee invoice and a customer
@@ -307,16 +343,21 @@ const finalizePayment = async (result: any, res: Response) => {
       try {
         const outcome = await settleStatementFromSquareInvoice(result.invoiceId);
         if (!outcome.settled) {
-          logger.info(
+          logger.warn(
             `[SquareWebhook] Invoice payment for ${result.invoiceId} did not settle a statement: ${outcome.reason}.`,
           );
+          return res.status(500).json({ received: false, error: outcome.reason ?? 'Statement settlement not configured' });
         }
-        return res.json({ received: true, settled: outcome.settled, reason: outcome.reason });
+        return res.json({ received: true, settled: outcome.settled });
       } catch (invoiceErr) {
-        // Square retries non-2xx for days, but a retry cannot help if the cause
-        // is ours. Log it and ack.
+        // Square retries non-2xx for days. A retry cannot help if the cause is
+        // ours (the statement engine is not implemented), but acking would hide
+        // an unpaid fee invoice; 500 keeps the failure visible and retryable.
         logger.error(`[SquareWebhook] invoice settlement failed for ${result.invoiceId}: ${invoiceErr}`);
-        return res.json({ received: true, settled: false });
+        return res.status(500).json({
+          received: false,
+          error: 'Merchant fee statement settlement is not configured; Square will retry',
+        });
       }
     }
 
@@ -548,11 +589,20 @@ export const createSquareRefund = async (req: Request, res: Response, next: Next
       return res.status(400).json({ success: false, error: 'idempotencyKey (or Idempotency-Key header) is required' });
     }
 
+    // Re-read Square so the remaining amount is never based on a stale local
+    // balance. The helper's ledger is still the source of truth for the
+    // entitlement reversal; this check just prevents creating a refund Square
+    // would reject anyway.
     const squarePayment = await squareService.getPayment(paymentId);
-    const squareAmountCents = Number(squarePayment.amountMoney?.amount ?? 0);
-    const alreadyRefundedCents = payment.refunded
-      ? squareAmountCents
-      : Math.round((payment.refundAmount ?? 0) * 100);
+    const squareAmountCents = Number(
+      (squarePayment as any).amount_money?.amount ?? (squarePayment as any).amountMoney?.amount ?? 0,
+    );
+    const squareAlreadyRefunded =
+      (squarePayment as any).refunded_amount?.amount ??
+      (squarePayment as any).refundedMoney?.amount ??
+      (squarePayment as any).refundedAmount?.amount;
+    const alreadyRefundedCents =
+      squareAlreadyRefunded != null ? Math.round(Number(squareAlreadyRefunded)) : Math.round((payment.refundAmount ?? 0) * 100);
     const remainingCents = squareAmountCents - alreadyRefundedCents;
     if (amountCents > remainingCents) {
       return res.status(400).json({
@@ -561,18 +611,54 @@ export const createSquareRefund = async (req: Request, res: Response, next: Next
       });
     }
 
-    const refund = await squareService.createRefund(paymentId, amountCents, reason, key);
-    const now = new Date();
-    const fullyRefunded = amountCents >= remainingCents;
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        refunded: fullyRefunded,
-        refundAmount: (payment.refundAmount ?? 0) + amountCents / 100,
-        refundedAt: fullyRefunded ? now : payment.refundedAt,
-      },
+    // Create the Square refund first, then record it. If the process dies in
+    // between, the caller's idempotency key makes the retry return the same
+    // Square refund instead of issuing a second one; the helper then writes
+    // the ledger entry it missed.
+    const squareRefund = await squareService.createRefund(paymentId, amountCents, reason ?? 'Customer refund', key);
+    if (!squareRefund) {
+      return res.status(502).json({ success: false, error: 'Square refund creation returned no refund' });
+    }
+    // Prefer Square's own refund amount/currency over the request. The API is
+    // the authority for what was actually refunded, and the helper uses it to
+    // decide whether this refund completes the payment.
+    const squareRefundAmountCents = Number(
+      squareRefund.amountMoney?.amount ??
+        (squareRefund as any).amount_money?.amount ??
+        amountCents,
+    );
+    const outcome = await processSquareRefund({
+      paymentId,
+      squareRefundId: squareRefund.id,
+      idempotencyKey: key,
+      amountCents: squareRefundAmountCents,
+      currency:
+        squareRefund.amountMoney?.currency ??
+        (squareRefund as any).amount_money?.currency ??
+        payment.currency ??
+        'USD',
+      squareStatus: squareRefund.status ?? null,
+      reason: reason ?? null,
+      source: 'manual',
     });
-    res.json({ success: true, refund });
+
+    if (outcome.status === 'failed') {
+      // The Square refund exists; the local ledger did not commit. A retry
+      // with the same key returns the same Square refund and can complete the
+      // ledger, so surface both rather than pretending the refund failed.
+      return res.status(500).json({
+        success: false,
+        error: outcome.reason,
+        squareRefund,
+        refund: outcome,
+      });
+    }
+
+    return res.status(outcome.status === 'pending' ? 202 : 200).json({
+      success: true,
+      refund: outcome,
+      squareRefund,
+    });
   } catch (err) {
     next(err);
   }

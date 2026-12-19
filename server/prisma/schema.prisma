@@ -980,6 +980,34 @@ model LiquidityProvider {
   @@index([walletAddress])
 }
 
+model SquareRefund {
+  id                 String    @id @default(cuid())
+  paymentId          String
+  invoiceId          String?
+  bookingId          String?
+  escrowId           String?
+  universalEscrowRef String?
+  offrampIntentId    String?
+  squareRefundId     String?   @unique
+  idempotencyKey     String?   @unique
+  amountCents        Int
+  currency           String    @default("USD")
+  reason             String?
+  status             String    @default("REQUESTED")
+  squareStatus       String?
+  offrampStatus      String?
+  manualReview       Boolean   @default(false)
+  note               String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@index([bookingId])
+  @@index([offrampIntentId])
+  @@index([status])
+}
+
 model OfframpIntent {
   id              String    @id @default(cuid())
   customerWallet  String

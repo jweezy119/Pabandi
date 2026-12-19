@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockPrisma, mockSquare, mockSettleInvoice, mockSettleBooking, mockReconcile, mockSend, mockUniversal } = vi.hoisted(() => {
+const { mockPrisma, mockSquare, mockSettleInvoice, mockSettleBooking, mockReconcile, mockSend, mockUniversal, mockProcessRefund } = vi.hoisted(() => {
   const mockPrisma: any = {
     invoice: { findUnique: vi.fn() },
     booking: { findUnique: vi.fn() },
@@ -12,6 +12,8 @@ const { mockPrisma, mockSquare, mockSettleInvoice, mockSettleBooking, mockReconc
     createCheckout: vi.fn(),
     getPayment: vi.fn(),
     createRefund: vi.fn(),
+    verifyWebhook: vi.fn(),
+    processWebhook: vi.fn(),
   };
   return {
     mockPrisma,
@@ -21,6 +23,7 @@ const { mockPrisma, mockSquare, mockSettleInvoice, mockSettleBooking, mockReconc
     mockReconcile: vi.fn(),
     mockSend: vi.fn(),
     mockUniversal: { updateStatus: vi.fn() },
+    mockProcessRefund: vi.fn(),
   };
 });
 
@@ -33,8 +36,9 @@ vi.mock('../../services/squareSettlement', () => ({
 vi.mock('../../services/auto-reconciliation.service', () => ({ reconcileIncomingPayment: mockReconcile }));
 vi.mock('../../services/telegram-bot.service', () => ({ sendLivePayoutRequestToOperator: mockSend }));
 vi.mock('../../services/universal-escrow.service', () => ({ universalEscrowService: mockUniversal }));
+vi.mock('../../services/squareRefund.service', () => ({ processSquareRefund: mockProcessRefund }));
 
-import { createSquareCheckout, createSquareRefund } from '../squareCheckout.controller';
+import { createSquareCheckout, createSquareRefund, handleSquareWebhook } from '../squareCheckout.controller';
 
 function res() {
   const r: any = { statusCode: 200, body: null, status(code: number) { r.statusCode = code; return r; }, json(body: any) { r.body = body; return r; } };
@@ -51,6 +55,8 @@ describe('Square checkout/refund authorization', () => {
     mockSquare.createCheckout.mockResolvedValue({ checkout: { url: 'https://square.example/pay' } });
     mockSquare.getPayment.mockResolvedValue({ amountMoney: { amount: 1000 } });
     mockSquare.createRefund.mockResolvedValue({ id: 'refund1' });
+    mockSquare.verifyWebhook.mockResolvedValue(true);
+    mockSquare.processWebhook.mockResolvedValue({ type: 'UNKNOWN', eventType: 'test' });
     mockPrisma.payment.update.mockResolvedValue({});
   });
 
@@ -172,6 +178,21 @@ describe('Square checkout/refund authorization', () => {
     expect(noKey.statusCode).toBe(400);
     expect(mockSquare.getPayment).not.toHaveBeenCalled();
 
+    mockProcessRefund.mockResolvedValue({
+      status: 'processed',
+      recordId: 'sqrf1',
+      squareRefundId: 'refund1',
+      amountCents: 1000,
+      cumulativeCents: 1000,
+      paymentId: 'sp1',
+      entitlementReversed: true,
+      manualReview: false,
+      invoiceId: null,
+      bookingId: null,
+      offrampIntentId: null,
+      reason: null,
+    });
+
     const ok = res();
     await createSquareRefund(
       req({ paymentId: 'sp1', amount: 10, reason: 'test', idempotencyKey: 'k1' }, { id: 'owner1', role: 'BUSINESS_OWNER' }),
@@ -180,11 +201,67 @@ describe('Square checkout/refund authorization', () => {
     );
     expect(ok.statusCode).toBe(200);
     expect(mockSquare.createRefund).toHaveBeenCalledWith('sp1', 1000, 'test', 'k1');
-    expect(mockPrisma.payment.update).toHaveBeenCalledWith(
+    expect(mockProcessRefund).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'p1' },
-        data: expect.objectContaining({ refunded: true, refundAmount: 10 }),
+        paymentId: 'sp1',
+        squareRefundId: 'refund1',
+        idempotencyKey: 'k1',
+        amountCents: 1000,
+        source: 'manual',
       }),
     );
+    expect(mockPrisma.payment.update).not.toHaveBeenCalled();
   });
+  it('routes a Square refund webhook through the entitlement reversal', async () => {
+    mockSquare.processWebhook.mockResolvedValue({
+      type: 'REFUND_CREATED',
+      paymentId: 'sp1',
+      refundId: 'ref1',
+      refundStatus: 'COMPLETED',
+      amountCents: 1000,
+      currency: 'USD',
+      reason: 'Customer request',
+    });
+    mockProcessRefund.mockResolvedValue({
+      status: 'processed',
+      recordId: 'sqrf1',
+      squareRefundId: 'ref1',
+      amountCents: 1000,
+      cumulativeCents: 1000,
+      paymentId: 'sp1',
+      entitlementReversed: true,
+      manualReview: false,
+      invoiceId: 'inv1',
+      bookingId: null,
+      offrampIntentId: null,
+      reason: null,
+    });
+
+    const r = res();
+    await handleSquareWebhook(
+      {
+        body: {},
+        rawBody: '{"type":"refund.created"}',
+        headers: { 'x-square-hmacsha256-signature': 'sig' },
+        protocol: 'https',
+        get: () => 'api.pabandi.com',
+        originalUrl: '/webhooks/square',
+      } as any,
+      r,
+      vi.fn(),
+    );
+
+    expect(mockProcessRefund).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paymentId: 'sp1',
+        squareRefundId: 'ref1',
+        amountCents: 1000,
+        currency: 'USD',
+        squareStatus: 'COMPLETED',
+        source: 'webhook',
+      }),
+    );
+    expect(r.body).toMatchObject({ received: true, refund: expect.objectContaining({ status: 'processed' }) });
+  });
+
 });
