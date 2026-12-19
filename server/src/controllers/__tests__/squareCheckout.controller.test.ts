@@ -7,6 +7,7 @@ const { mockPrisma, mockSquare, mockSettleInvoice, mockSettleBooking, mockReconc
     escrow: { findUnique: vi.fn() },
     universalEscrow: { findUnique: vi.fn() },
     payment: { findUnique: vi.fn(), update: vi.fn() },
+    user: { findUnique: vi.fn() },
   };
   const mockSquare: any = {
     createCheckout: vi.fn(),
@@ -94,6 +95,7 @@ describe('Square checkout/refund authorization', () => {
       travelFee: 10,
       status: 'pending',
       depositStatus: null,
+      business: { raastId: '0301234567890', iban: null, owner: { phone: '0301234567890' } },
     });
 
     const r = res();
@@ -107,6 +109,62 @@ describe('Square checkout/refund authorization', () => {
       expect.objectContaining({ referenceId: 'b1', amount: 6000, note: 'pabandi:booking:b1' }),
     );
     expect(r.body.target).toMatchObject({ kind: 'booking', amountCents: 6000 });
+  });
+
+  it('rejects a booking whose business has no payout method', async () => {
+    mockPrisma.booking.findUnique.mockResolvedValue({
+      id: 'b1',
+      depositAmount: 50,
+      travelFee: 10,
+      status: 'pending',
+      depositStatus: null,
+      business: { raastId: null, iban: null, owner: { phone: null, payoutMethod: null, payoutAccountRef: null, isPayoutVerified: false } },
+    });
+
+    const r = res();
+    await createSquareCheckout(req({ referenceId: 'b1', note: 'pabandi:booking:b1' }), r, vi.fn());
+
+    expect(r.statusCode).toBe(400);
+    expect(r.body.success).toBe(false);
+    expect(mockSquare.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it('rejects an agent escrow whose payee has no verified payout method', async () => {
+    mockPrisma.escrow.findUnique.mockResolvedValue({
+      id: 'e1',
+      status: 'PENDING',
+      amount: 100,
+      payee: { payoutMethod: null, payoutAccountRef: null, isPayoutVerified: false },
+    });
+
+    const r = res();
+    await createSquareCheckout(req({ note: 'pabandi:agentescrow:e1' }), r, vi.fn());
+
+    expect(r.statusCode).toBe(400);
+    expect(r.body.success).toBe(false);
+    expect(mockSquare.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it('rejects a universal escrow whose seller has no verified payout method', async () => {
+    mockPrisma.universalEscrow.findUnique.mockResolvedValue({
+      referenceId: 'u1',
+      status: 'draft',
+      amount: 100,
+      currency: 'USD',
+      parties: [{ partyId: 'u2', role: 'seller' }],
+    });
+    mockPrisma.user.findUnique.mockResolvedValue({
+      payoutMethod: null,
+      payoutAccountRef: null,
+      isPayoutVerified: false,
+    });
+
+    const r = res();
+    await createSquareCheckout(req({ note: 'pabandi:universalescrow:u1' }), r, vi.fn());
+
+    expect(r.statusCode).toBe(400);
+    expect(r.body.success).toBe(false);
+    expect(mockSquare.createCheckout).not.toHaveBeenCalled();
   });
 
   it('rejects a non-owner from refunding a payment', async () => {

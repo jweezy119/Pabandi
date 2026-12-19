@@ -39,6 +39,20 @@ type SquareCheckoutTarget = {
   hasPayoutMethod: boolean;
 };
 
+function businessHasPayoutMethod(business: any): boolean {
+  const owner = business?.owner;
+  return Boolean(
+    business?.raastId ||
+      business?.iban ||
+      owner?.phone ||
+      (owner?.payoutMethod && owner?.payoutAccountRef && owner?.isPayoutVerified),
+  );
+}
+
+function userHasPayoutMethod(user: any): boolean {
+  return Boolean(user?.payoutMethod && user?.payoutAccountRef && user?.isPayoutVerified);
+}
+
 /**
  * Resolve the money target from the checkout request. The amount and currency
  * are read from the Pabandi record; a client-supplied amount can never retarget
@@ -60,7 +74,7 @@ async function resolveSquareCheckoutTarget(args: {
     });
     if (!invoice) return null;
     const biz = invoice.business as any;
-    const hasPayoutMethod = Boolean(biz?.raastId || biz?.iban || biz?.owner?.phone);
+    const hasPayoutMethod = businessHasPayoutMethod(biz);
     return {
       kind: 'invoice',
       referenceId: invoice.id,
@@ -73,7 +87,10 @@ async function resolveSquareCheckoutTarget(args: {
 
   const bookingRef = parseBookingNote(args.note) || parseBookingNote(args.referenceId);
   if (bookingRef) {
-    const booking = await prisma.booking.findUnique({ where: { id: bookingRef.bookingId } });
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingRef.bookingId },
+      include: { business: { include: { owner: true } } },
+    });
     if (!booking) return null;
     if (['cancelled', 'refunded', 'no_show'].includes(booking.status)) return null;
     if (booking.depositStatus === 'funded' || booking.depositStatus === 'refunded') return null;
@@ -83,13 +100,16 @@ async function resolveSquareCheckoutTarget(args: {
       amountCents: Math.round(((booking.depositAmount || 0) + (booking.travelFee || 0)) * 100),
       currency: 'USD',
       note: bookingNote(booking.id),
-      hasPayoutMethod: true,
+      hasPayoutMethod: businessHasPayoutMethod((booking as any).business),
     };
   }
 
   const agentEscrowRef = parseAgentEscrowNote(args.note) || parseAgentEscrowNote(args.referenceId);
   if (agentEscrowRef) {
-    const escrow = await prisma.escrow.findUnique({ where: { id: agentEscrowRef.escrowId } });
+    const escrow = await prisma.escrow.findUnique({
+      where: { id: agentEscrowRef.escrowId },
+      include: { payee: true },
+    });
     if (!escrow || escrow.status !== 'PENDING') return null;
     return {
       kind: 'agentEscrow',
@@ -97,7 +117,7 @@ async function resolveSquareCheckoutTarget(args: {
       amountCents: Math.round(Number(escrow.amount) * 100),
       currency: 'USD',
       note: agentEscrowNote(escrow.id),
-      hasPayoutMethod: true,
+      hasPayoutMethod: userHasPayoutMethod((escrow as any).payee),
     };
   }
 
@@ -105,13 +125,21 @@ async function resolveSquareCheckoutTarget(args: {
   if (universalRef) {
     const universal = await prisma.universalEscrow.findUnique({ where: { referenceId: universalRef.referenceId } });
     if (!universal || universal.status !== 'draft') return null;
+    const parties = (universal.parties as any[]) ?? [];
+    const seller = parties.find((party) => party?.role === 'seller');
+    const sellerUser = seller?.partyId
+      ? await prisma.user.findUnique({
+          where: { id: seller.partyId },
+          select: { payoutMethod: true, payoutAccountRef: true, isPayoutVerified: true },
+        })
+      : null;
     return {
       kind: 'universalEscrow',
       referenceId: universal.referenceId,
       amountCents: Math.round(Number(universal.amount) * 100),
       currency: universal.currency || 'USD',
       note: universalEscrowNote(universal.referenceId),
-      hasPayoutMethod: true,
+      hasPayoutMethod: userHasPayoutMethod(sellerUser),
     };
   }
 
@@ -129,8 +157,11 @@ export const createSquareCheckout = async (req: Request, res: Response, next: Ne
         error: 'Provide a valid, open invoice, booking, agent escrow, or universal escrow reference.',
       });
     }
-    if (target.kind === 'invoice' && !target.hasPayoutMethod) {
-      return res.status(400).json({ success: false, error: 'No payout method found.' });
+    if (!target.hasPayoutMethod) {
+      return res.status(400).json({
+        success: false,
+        error: 'No verified payout method found for this recipient.',
+      });
     }
 
     const checkout = await squareService.createCheckout({
