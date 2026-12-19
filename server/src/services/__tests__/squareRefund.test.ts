@@ -154,6 +154,19 @@ describe('processSquareRefund entitlement reversal', () => {
     expect(mockTx.invoice.updateMany).toHaveBeenCalled();
   });
 
+  it('does not reverse an invoice whose off-ramp is already matched with an LP', async () => {
+    payment({ note: 'pabandi:invoice:inv1:INV-1', squareAmountCents: 10000, localAmountCents: 10000 });
+    mockTx.offrampIntent.findUnique.mockResolvedValue({ id: 'off1', status: 'MATCHED' });
+    mockTx.invoice.findUnique.mockResolvedValue({ id: 'inv1', status: 'PAID', notes: '{}' });
+
+    const result = await processSquareRefund(refund());
+
+    expect(result.status).toBe('manual_review');
+    expect(result.entitlementReversed).toBe(false);
+    expect(result.reason).toBe('offramp_MATCHED');
+    expect(mockTx.invoice.updateMany).not.toHaveBeenCalled();
+  });
+
   it('does not reverse an invoice whose off-ramp already settled', async () => {
     payment({ note: 'pabandi:invoice:inv1:INV-1', squareAmountCents: 10000, localAmountCents: 10000 });
     mockTx.offrampIntent.findUnique.mockResolvedValue({ id: 'off1', status: 'SETTLED' });
