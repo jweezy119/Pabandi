@@ -33,6 +33,17 @@ vi.mock('../../services/squareCheckout.service', () => ({ squareService: mockSqu
 vi.mock('../../services/squareSettlement', () => ({
   settleSquareInvoice: mockSettleInvoice,
   settleSquareBooking: mockSettleBooking,
+  // Mirror the real helper: the invoice notes envelope carries grandTotal.
+  getInvoiceAmountDueCents: (invoice: any) => {
+    let parsed: any = {};
+    try {
+      parsed = invoice.notes ? JSON.parse(invoice.notes) : {};
+    } catch {
+      parsed = {};
+    }
+    const metadata = parsed.metadata && typeof parsed.metadata === 'object' ? parsed.metadata : parsed;
+    return Math.round(Number(metadata.grandTotal ?? invoice.subtotal) * 100);
+  },
 }));
 vi.mock('../../services/auto-reconciliation.service', () => ({ reconcileIncomingPayment: mockReconcile }));
 vi.mock('../../services/telegram-bot.service', () => ({ sendLivePayoutRequestToOperator: mockSend }));
@@ -86,6 +97,29 @@ describe('Square checkout/refund authorization', () => {
       }),
     );
     expect(r.body.target).toMatchObject({ kind: 'invoice', referenceId: 'inv1', amountCents: 10000 });
+  });
+
+  it('uses the invoice grand total when tax is stored in the notes envelope', async () => {
+    mockPrisma.invoice.findUnique.mockResolvedValue({
+      id: 'inv2',
+      number: 'INV-2',
+      subtotal: 100,
+      currency: 'USD',
+      notes: JSON.stringify({ text: '', metadata: { grandTotal: 120 } }),
+      business: { raastId: '0301234567890', owner: { phone: '0301234567890' } },
+    });
+
+    const r = res();
+    await createSquareCheckout(
+      req({ referenceId: 'inv2', note: 'pabandi:invoice:inv2:INV-2', amount: 1 }),
+      r,
+      vi.fn(),
+    );
+
+    expect(mockSquare.createCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 12000 }),
+    );
+    expect(r.body.target).toMatchObject({ kind: 'invoice', amountCents: 12000 });
   });
 
   it('uses the database booking amount, not the client amount', async () => {

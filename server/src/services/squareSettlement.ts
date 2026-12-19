@@ -52,6 +52,24 @@ function parseMetadata(raw: string | null | undefined): Record<string, unknown> 
   }
 }
 
+export function getInvoiceAmountDueCents(invoice: {
+  subtotal: number;
+  notes?: string | null;
+}): number {
+  // The invoice create path stores tax/deposit totals in the notes metadata
+  // envelope (`{ text, metadata: { grandTotal, ... } }`). Settlement must use
+  // that grand total, not the pre-tax subtotal, or a taxed invoice is
+  // undercharged and the off-ramp is short.
+  const parsed = parseMetadata(invoice.notes);
+  const metadata =
+    parsed.metadata && typeof parsed.metadata === 'object'
+      ? (parsed.metadata as Record<string, unknown>)
+      : (parsed as Record<string, unknown>);
+  const raw = metadata.grandTotal ?? invoice.subtotal;
+  const value = Number(raw);
+  return Number.isFinite(value) ? Math.round(value * 100) : Math.round(Number(invoice.subtotal) * 100);
+}
+
 function destinationForBusiness(business: {
   raastId?: string | null;
   iban?: string | null;
@@ -92,7 +110,7 @@ export async function settleSquareInvoice(args: {
   if ((args.currency || 'USD').toUpperCase() !== 'USD') {
     return { status: 'ignored', invoiceId: invoice.id, reason: 'currency_not_supported' };
   }
-  const expectedCents = Math.round(Number(invoice.subtotal) * 100);
+  const expectedCents = getInvoiceAmountDueCents(invoice);
   if (args.amountCents == null || args.amountCents !== expectedCents) {
     return { status: 'ignored', invoiceId: invoice.id, reason: 'amount_mismatch' };
   }

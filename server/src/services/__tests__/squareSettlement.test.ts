@@ -88,6 +88,52 @@ describe('Square settlement helpers', () => {
     expect(offramp.metadata).toMatchObject({ invoiceId: 'inv1', freelancerName: expect.stringContaining('Biz') });
   });
 
+  it('settles the invoice grand total, not the pre-tax subtotal', async () => {
+    const taxed = {
+      ...invoice,
+      subtotal: 100,
+      notes: JSON.stringify({ text: '', metadata: { grandTotal: 120 } }),
+    };
+    mockPrisma.invoice.findUnique.mockResolvedValue(taxed);
+
+    const outcome = await settleSquareInvoice({
+      invoiceId: 'inv1',
+      paymentId: 'pay1',
+      amountCents: 12000,
+      currency: 'USD',
+      clientId: 'client1',
+      source: 'test',
+    });
+
+    expect(outcome.status).toBe('settled');
+    if (outcome.status !== 'settled') return;
+    expect(outcome.amountCents).toBe(12000);
+    expect(mockTx.offrampIntent.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ amountUsdc: 117 }) }),
+    );
+  });
+
+  it('does not settle a subtotal-only payment against a taxed invoice', async () => {
+    const taxed = {
+      ...invoice,
+      subtotal: 100,
+      notes: JSON.stringify({ text: '', metadata: { grandTotal: 120 } }),
+    };
+    mockPrisma.invoice.findUnique.mockResolvedValue(taxed);
+
+    const outcome = await settleSquareInvoice({
+      invoiceId: 'inv1',
+      paymentId: 'pay1',
+      amountCents: 10000,
+      currency: 'USD',
+      clientId: 'client1',
+      source: 'test',
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', invoiceId: 'inv1', reason: 'amount_mismatch' });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('does not settle an amount mismatch', async () => {
     mockPrisma.invoice.findUnique.mockResolvedValue(invoice);
 

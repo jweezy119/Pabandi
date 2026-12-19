@@ -15,7 +15,7 @@ import {
   agentEscrowNote,
   universalEscrowNote,
 } from '../services/square-connection.service';
-import { settleSquareInvoice, settleSquareBooking } from '../services/squareSettlement';
+import { settleSquareInvoice, settleSquareBooking, getInvoiceAmountDueCents } from '../services/squareSettlement';
 import { processSquareRefund } from '../services/squareRefund.service';
 import { ensureSquarePayoutDispatched } from '../services/square-payout-alert.service';
 
@@ -78,7 +78,7 @@ async function resolveSquareCheckoutTarget(args: {
     return {
       kind: 'invoice',
       referenceId: invoice.id,
-      amountCents: Math.round(Number(invoice.subtotal) * 100),
+      amountCents: getInvoiceAmountDueCents(invoice),
       currency: invoice.currency || 'USD',
       note: invoiceNote(invoice.id, invoice.number),
       hasPayoutMethod,
@@ -737,12 +737,12 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
     if ((invoice.currency || 'USD').toUpperCase() !== 'USD') {
       return res.status(400).json({ success: false, error: 'Only USD invoices can be paid with this card endpoint.' });
     }
-    const expectedCents = Math.round(Number(invoice.subtotal) * 100);
+    const expectedCents = getInvoiceAmountDueCents(invoice);
     const amountCents = Math.round((Number(amount) || 0) * 100);
     if (amountCents !== expectedCents) {
       return res.status(400).json({
         success: false,
-        error: `Payment amount (${amountCents} cents) does not match invoice subtotal (${expectedCents} cents)`,
+        error: `Payment amount (${amountCents} cents) does not match invoice total (${expectedCents} cents)`,
       });
     }
     const biz = invoice.business as any;
