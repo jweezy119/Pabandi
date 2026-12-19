@@ -8,6 +8,7 @@ import LiquidDistortion from '../components/landing/LiquidDistortion';
 import { apiClient, API_HOST } from '../services/api';
 import GlassNavHeader, { type GlassNavLink } from '../components/GlassNavHeader';
 import './LandingGlass.css';
+import './LandingLight.css';
 
 const LANDING_NAV_LINKS: GlassNavLink[] = [
   { label: 'For Businesses', to: '/contact', icon: <Building2 className="w-3.5 h-3.5 opacity-80" aria-hidden="true" /> },
@@ -332,7 +333,7 @@ export default function LandingPage() {
   const products = cat === 'all' ? PRODUCTS : PRODUCTS.filter((p) => p.cat === cat);
 
   return (
-    <div className="pg-root">
+    <div className="pg-root light">
       <Helmet>
         <title>Pabandi — Guarantee Your Next Project. Pay Only When It's Done.</title>
         <meta

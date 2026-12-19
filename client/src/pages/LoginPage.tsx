@@ -8,6 +8,7 @@ import { signMessageWithPhantom } from '../utils/web3';
 import { needsOnboarding, safeInternalPath } from '../utils/accountMode';
 import { usePrivy } from '@privy-io/react-auth';
 import '../styles/pbn-tokens.css';
+import '../styles/login-light.css';
 
 const GitHubIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -431,7 +432,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0a1118] px-4 py-12 text-[#e8eef4] selection:bg-[var(--pbn-accent)]/30">
+    <div className="login-light flex min-h-screen flex-col items-center justify-center bg-[#0a1118] px-4 py-12 text-[#e8eef4] selection:bg-[var(--pbn-accent)]/30">
       {/* Live accessibility region */}
       <div className="sr-only" aria-live="polite">
         {statusMessage || errorMessage}

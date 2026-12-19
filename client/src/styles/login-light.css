@@ -1,0 +1,50 @@
+/* Login light surface — scoped to the /login shell. */
+.login-light {
+  --pbn-bg: #F5EFE6;
+  --pbn-bg-raised: #FFFFFF;
+  --pbn-surface: #FFFDF9;
+  --pbn-surface-hover: #F1E7D9;
+  --pbn-border: rgba(191, 179, 163, 0.38);
+  --pbn-border-strong: rgba(191, 179, 163, 0.55);
+  --pbn-text: #2A2520;
+  --pbn-text-muted: #5A5348;
+  --pbn-text-faint: #8A8072;
+  --pbn-accent: #5EEAD4;
+  --pbn-danger: #B91C1C;
+  background: #F5EFE6 !important;
+  color: #2A2520 !important;
+}
+
+.login-light [class*="bg-[#101a24]"] {
+  background-color: #FFFFFF !important;
+  border-color: rgba(191, 179, 163, 0.38) !important;
+}
+.login-light [class*="bg-[#0a1118]"] {
+  background-color: #F5EFE6 !important;
+}
+.login-light [class*="text-[#e8eef4]"] {
+  color: #2A2520 !important;
+}
+.login-light [class*="text-[#8a9aa8]"] {
+  color: #5A5348 !important;
+}
+.login-light [class*="text-[#5a6a78]"] {
+  color: #8A8072 !important;
+}
+.login-light [class*="text-[#3a4a58]"] {
+  color: #6B6257 !important;
+}
+.login-light .text-rose-300,
+.login-light .text-rose-400 {
+  color: #B91C1C !important;
+}
+.login-light [class*="text-[var(--pbn-accent]"] {
+  color: #0F766E !important;
+}
+.login-light .bg-\[var\(--pbn-accent\)\]/10,
+.login-light .bg-\[var\(--pbn-accent\)\]\/30 {
+  background-color: rgba(94, 234, 212, 0.12) !important;
+}
+.login-light .hover\:text-white:hover {
+  color: #2A2520 !important;
+}
