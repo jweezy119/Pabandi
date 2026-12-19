@@ -5,7 +5,6 @@ import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { reconcileIncomingPayment } from '../services/auto-reconciliation.service';
 import { universalEscrowService } from '../services/universal-escrow.service';
-import { sendLivePayoutRequestToOperator } from '../services/telegram-bot.service';
 import {
   parseInvoiceNote,
   parseBookingNote,
@@ -18,6 +17,7 @@ import {
 } from '../services/square-connection.service';
 import { settleSquareInvoice, settleSquareBooking } from '../services/squareSettlement';
 import { processSquareRefund } from '../services/squareRefund.service';
+import { ensureSquarePayoutDispatched } from '../services/square-payout-alert.service';
 
 // Merchant fee statements are a separate money direction (the freelancer pays
 // the platform), not a customer payment. This statement settlement is not
@@ -375,24 +375,37 @@ const finalizePayment = async (result: any, res: Response) => {
             source: 'square-webhook',
           });
 
-          if (outcome.status === 'settled') {
-            const offramp = await prisma.offrampIntent.findUnique({
-              where: { id: outcome.offrampIntentId },
+          if (outcome.status === 'settled' || outcome.status === 'duplicate') {
+            // The invoice is committed, but the operator alert is not. A
+            // duplicate still owes an alert if the previous attempt died
+            // before writing lpDispatched; a settled one owes the first one.
+            const alert = await ensureSquarePayoutDispatched({
+              invoiceId: outcome.invoiceId,
+              paymentId: result.paymentId,
+              pkrAmount: 'pkrAmount' in outcome ? outcome.pkrAmount : undefined,
+              netUsdc: 'netUsdc' in outcome ? outcome.netUsdc : undefined,
             });
-            if (offramp) {
-              await sendLivePayoutRequestToOperator({
-                amountPkr: outcome.pkrAmount,
-                destination: offramp.destinationRef,
-                claimId: offramp.id,
-                amountUsdc: outcome.netUsdc,
-                freelancerName: (offramp.metadata as any)?.freelancerName || 'Pabandi Freelancer',
+            if (alert.status === 'failed') {
+              logger.error(
+                `[SquareWebhook] Payout alert for invoice ${outcome.invoiceId} failed: ${alert.error}`,
+              );
+              return res.status(500).json({
+                received: false,
+                error: 'Payout alert failed; Square will retry',
               });
             }
-            logger.info(
-              `[SquareWebhook] Cross-border invoice ${outcome.invoiceId} settled. LP Off-Ramp created: ${outcome.offrampIntentId} (Rs. ${outcome.pkrAmount})`,
-            );
-          } else if (outcome.status === 'duplicate') {
-            logger.info(`[SquareWebhook] Invoice ${outcome.invoiceId} already settled; duplicate ack.`);
+            if (outcome.status === 'settled') {
+              const offrampLabel = 'offrampId' in alert ? alert.offrampId : 'none';
+              logger.info(
+                `[SquareWebhook] Cross-border invoice ${outcome.invoiceId} settled. LP Off-Ramp ${offrampLabel} ${alert.status}.`,
+              );
+            } else if (alert.status === 'not_found') {
+              logger.warn(
+                `[SquareWebhook] Invoice ${outcome.invoiceId} is PAID but no off-ramp exists; no payout alert sent.`,
+              );
+            } else {
+              logger.info(`[SquareWebhook] Invoice ${outcome.invoiceId} already alerted (${alert.status}).`);
+            }
           } else {
             logger.warn(`[SquareWebhook] Invoice ${outcome.invoiceId} not settled: ${outcome.reason}.`);
           }
@@ -748,25 +761,28 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
       source: 'square-token',
     });
 
-    if (outcome.status === 'settled') {
-      const offramp = await prisma.offrampIntent.findUnique({ where: { id: outcome.offrampIntentId } });
-      if (offramp) {
-        await sendLivePayoutRequestToOperator({
-          amountPkr: outcome.pkrAmount,
-          destination: offramp.destinationRef,
-          claimId: offramp.id,
-          amountUsdc: outcome.netUsdc,
-          freelancerName: (offramp.metadata as any)?.freelancerName || 'Pabandi Freelancer',
+    if (outcome.status === 'settled' || outcome.status === 'duplicate') {
+      const alert = await ensureSquarePayoutDispatched({
+        invoiceId: outcome.invoiceId,
+        paymentId: payment.id,
+        pkrAmount: 'pkrAmount' in outcome ? outcome.pkrAmount : undefined,
+        netUsdc: 'netUsdc' in outcome ? outcome.netUsdc : undefined,
+      });
+      if (alert.status === 'failed') {
+        logger.error(`[SquareProcess] Payout alert for invoice ${outcome.invoiceId} failed: ${alert.error}`);
+        return res.status(500).json({
+          success: false,
+          error: 'Payout alert failed; the Square webhook will retry',
         });
       }
-      return res.json({ success: true, payment, settlement: outcome });
-    }
-    if (outcome.status === 'duplicate') {
+      if (outcome.status === 'settled') {
+        return res.json({ success: true, payment, settlement: outcome });
+      }
       return res.json({ success: true, duplicate: true, payment });
     }
     return res.status(409).json({
       success: false,
-      error: `Payment received but invoice not settled: ${outcome.reason}`,
+      error: `Payment received but invoice not settled: ${(outcome as { reason?: string }).reason}`,
       payment,
     });
   } catch (err: any) {

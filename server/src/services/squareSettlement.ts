@@ -129,8 +129,12 @@ export async function settleSquareInvoice(args: {
     netUsdc,
     rate,
     pkrAmount,
-    lpDispatched: true,
-    dispatchedAt: new Date().toISOString(),
+    // The operator alert is an external side effect after this transaction
+    // commits. Keep the flag false until the caller has actually delivered it,
+    // otherwise a failed send leaves the invoice marked dispatched and the
+    // retry treats it as already alerted.
+    lpDispatched: false,
+    dispatchedAt: null,
   };
 
   try {
@@ -168,6 +172,8 @@ export async function settleSquareInvoice(args: {
             netUsdc,
             paidVia: 'SQUARE_CARD',
             source: args.source,
+            lpDispatched: false,
+            dispatchedAt: null,
           },
         },
       });
