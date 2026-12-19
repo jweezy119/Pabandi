@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
 import { ClayToastProvider } from './components/primitives';
+import { PointerMotionGuide } from './components/PointerMotionGuide';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 // ─── Route-level code splitting ─────────────────────────────────────────────
 //
@@ -326,6 +327,8 @@ function AnimatedAppRoutes() {
         }
       >
         <ClayToastProvider>
+          {/* One global pointer affordance for the app: guide + button tilt. */}
+          <PointerMotionGuide />
           <Routes location={location}>
         {/* Public sandbox demo, shareable interactive simulator proposal, and merchant compliance/pricing — no authentication required */}
         <Route path="/sandbox" element={<SandboxApp />} />

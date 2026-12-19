@@ -28,6 +28,13 @@ function renderSidebar(osName: string) {
   );
 }
 
+describe('DashboardLayout surface', () => {
+  it('renders the light dashboard surface by default', () => {
+    const { container } = renderSidebar('Contact OS');
+    expect(container.querySelector('.pg-dashboard')?.classList.contains('pg-dashboard-light')).toBe(true);
+  });
+});
+
 describe('DashboardLayout sidebar brand', () => {
   it('points the Contact OS brand at the CRM root, not the marketing page', () => {
     renderSidebar('Contact OS');

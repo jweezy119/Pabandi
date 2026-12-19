@@ -4,12 +4,36 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { CommandPalette } from './CommandPalette';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { PageTransition } from './PageTransition';
-import { ThemeToggle } from './ThemeToggle';
+import { Moon, Sun } from 'lucide-react';
 import { useOfflineMode } from '../hooks/useOfflineMode';
 import { useCustomObjects } from '../hooks/useCustomObjects';
 
 const MotionLink = motion(Link);
 const DashboardLayoutContext = React.createContext(false);
+
+function DashboardThemeToggle({
+  theme,
+  onToggle,
+}: {
+  theme: 'dark' | 'light';
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors touch-target compact-touch ${
+        theme === 'dark'
+          ? 'bg-[#101a24] border-white/15 text-[#4fd1c5] hover:bg-white/10'
+          : 'bg-white/80 border-[rgba(191,179,163,0.4)] text-[var(--warm-ink)] hover:bg-[var(--warm-sand)]/60'
+      }`}
+    >
+      {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+    </button>
+  );
+}
 
 export interface NavItem {
   path: string;
@@ -195,9 +219,10 @@ function DashboardLayoutShell({
   navItems: defaultNavItems,
   navGroups = [],
   children,
-  theme = 'dark',
+  theme = 'light',
 }: DashboardLayoutProps) {
-  const isLight = theme === 'light' || osName === 'BookingOS';
+  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(theme);
+  const isLight = resolvedTheme === 'light';
   const { settings } = useBusinessSettings();
   // Owner-built objects become first-class CRM navigation items, just like
   // clients or deals. The More drawer and mobile bar pick them up automatically.
@@ -507,7 +532,10 @@ function DashboardLayoutShell({
             <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--soft-stone)', fontFamily: 'var(--font-label)' }}>
               Appearance
             </span>
-            <ThemeToggle />
+            <DashboardThemeToggle
+              theme={resolvedTheme}
+              onToggle={() => setResolvedTheme(t => (t === 'light' ? 'dark' : 'light'))}
+            />
           </div>
           <div
             className="rounded-2xl p-4"
@@ -566,7 +594,10 @@ function DashboardLayoutShell({
             >
               <span className="material-symbols-outlined text-[20px]">search</span>
             </button>
-            <ThemeToggle />
+            <DashboardThemeToggle
+              theme={resolvedTheme}
+              onToggle={() => setResolvedTheme(t => (t === 'light' ? 'dark' : 'light'))}
+            />
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={() => setSidebarOpen(true)}

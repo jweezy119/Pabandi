@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import DashboardLayout from '../../components/DashboardLayout';
 import { HalalBanner } from '../../components/halal';
@@ -427,70 +427,6 @@ export default function BookingOSPage() {
   const hasActiveFilters =
     selectedCategory !== 'ALL' || Boolean(cityInput.trim()) || Boolean(searchInput.trim());
 
-  // Pointer guide + see-saw tilt for the marketplace. The guide pill follows
-  // the cursor and labels the nearest action; buttons tilt under it. All of
-  // this is disabled for reduced-motion preferences.
-  const guideX = useMotionValue(-1000);
-  const guideY = useMotionValue(-1000);
-  const smoothX = useSpring(guideX, { stiffness: 120, damping: 22 });
-  const smoothY = useSpring(guideY, { stiffness: 120, damping: 22 });
-  const guideLeft = useTransform(smoothX, x => x + 20);
-  const guideTop = useTransform(smoothY, y => y + 20);
-  const [guideLabel, setGuideLabel] = useState('Verified escrow');
-  const [guideOn, setGuideOn] = useState(false);
-
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const onMove = (e: PointerEvent) => {
-      guideX.set(e.clientX);
-      guideY.set(e.clientY);
-      const target = (e.target as HTMLElement | null)?.closest('button, a[href]') as HTMLElement | null;
-      if (target) {
-        const text = (target.getAttribute('aria-label') || target.innerText || '').replace(/\s+/g, ' ').trim();
-        const label = /book now/i.test(text) ? 'Book now'
-          : /map view/i.test(text) ? 'Map view'
-          : /my bookings/i.test(text) ? 'My bookings'
-          : /simulate/i.test(text) ? 'Simulate deal'
-          : text.slice(0, 26) || 'Pabandi';
-        setGuideLabel(label);
-        setGuideOn(true);
-
-        const r = target.getBoundingClientRect();
-        const px = (e.clientX - r.left) / Math.max(r.width, 1) - 0.5;
-        const py = (e.clientY - r.top) / Math.max(r.height, 1) - 0.5;
-        target.style.setProperty('--tilt-x', `${(-py * 5).toFixed(2)}deg`);
-        target.style.setProperty('--tilt-y', `${(px * 7).toFixed(2)}deg`);
-        target.style.setProperty('--glare-x', `${e.clientX - r.left}px`);
-        target.style.setProperty('--glare-y', `${e.clientY - r.top}px`);
-        target.classList.add('tilt-live');
-      } else {
-        setGuideLabel('Verified escrow');
-        setGuideOn(true);
-      }
-    };
-
-    const onOut = (e: PointerEvent) => {
-      const target = (e.target as HTMLElement | null)?.closest('button, a[href]') as HTMLElement | null;
-      if (target && !target.contains(e.relatedTarget as Node)) target.classList.remove('tilt-live');
-    };
-
-    const onLeave = () => {
-      setGuideOn(false);
-      document.querySelectorAll('.tilt-live').forEach(el => el.classList.remove('tilt-live'));
-    };
-
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerout', onOut, { passive: true });
-    document.addEventListener('mouseleave', onLeave);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerout', onOut);
-      document.removeEventListener('mouseleave', onLeave);
-      document.querySelectorAll('.tilt-live').forEach(el => el.classList.remove('tilt-live'));
-    };
-  }, [guideX, guideY]);
-
   return (
     <DashboardLayout osName="BookingOS" osIcon="◈" osColor="terracotta" navItems={NAV_ITEMS} theme="light">
       <div className="space-y-6 max-w-6xl mx-auto pb-10">
@@ -837,19 +773,6 @@ export default function BookingOSPage() {
         )}
       </div>
 
-      {/* Pointer guide: follows the cursor, labels the nearest action. */}
-      <motion.div
-        aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-[80] hidden md:block"
-        style={{ x: guideLeft, y: guideTop }}
-        animate={{ opacity: guideOn ? 1 : 0 }}
-        transition={{ duration: 0.18 }}
-      >
-        <div className="guide-orb">
-          <span className="guide-orb__ring" aria-hidden="true" />
-          <span>{guideLabel}</span>
-        </div>
-      </motion.div>
     </DashboardLayout>
   );
 }

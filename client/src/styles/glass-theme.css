@@ -394,6 +394,19 @@
   50% { box-shadow: 0 0 0 7px rgba(201, 123, 90, 0.04); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .tilt-live { transform: none !important; transition: none !important; }
+  .tilt-live::after { display: none; }
+  .guide-orb { display: none; }
+  .guide-orb__ring { animation: none; }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .guide-orb { display: none; }
+  .tilt-live { transform: none !important; transition: none !important; }
+  .tilt-live::after { display: none; }
+}
+
 @media (max-width: 860px) {
   .pg-nav-links { display: none; }
   .pg-menu-btn { display: inline-flex; }
