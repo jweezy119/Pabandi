@@ -1,5 +1,5 @@
-ALTER TABLE "PaidProof" ADD COLUMN     "arweaveTxId" TEXT,
-ADD COLUMN     "proofHash" TEXT;
+ALTER TABLE "PaidProof" ADD COLUMN IF NOT EXISTS "arweaveTxId" TEXT,
+ADD COLUMN IF NOT EXISTS "proofHash" TEXT;
 
 CREATE TABLE "DisputeMessage" (
     "id" TEXT NOT NULL,

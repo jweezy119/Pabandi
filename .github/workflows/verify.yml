@@ -98,25 +98,16 @@ jobs:
 
       - name: Build the test database
         working-directory: server
-        # `db push`, NOT `migrate deploy`. This is not a shortcut — the migration
-        # folder cannot build this database, and I confirmed that rather than assuming:
+        # The test schema is built with db push because that is what production
+        # actually runs: db push derives the schema from schema.prisma, the real
+        # runtime shape. Using `migrate deploy` here would test a different path,
+        # and using the repo's DATABASE_URL secret would mean running deleteMany()
+        # in a beforeEach against production.
         #
-        #   * `prisma/migrations/003_recommendation_tables.sql` sits in the migrations
-        #     ROOT, not in a timestamped folder, so migrate deploy never runs it. It
-        #     was applied by hand to the one live database.
-        #   * Consequently `migrate deploy` on an empty database dies at
-        #     20260829_add_agent_learning_and_app_integration with
-        #     ERROR: relation "Project" does not exist.
-        #   * Worse, no migration anywhere creates "Web3Agent" — the table AgentStake's
-        #     foreign key targets. Counting CREATE TABLE statements across all 37
-        #     migrations gives 72 tables against 338 models in schema.prisma, so 271
-        #     models have no migration at all.
-        #
-        # Production was therefore built by db push, not by migrations. db push derives
-        # the schema from schema.prisma, which IS what production actually runs, so it
-        # is the only option that makes CI test the real schema. Using
-        # `migrate deploy` here would fail; using the repo's DATABASE_URL secret would
-        # mean running deleteMany() in a beforeEach against production.
+        # A separate step below proves the migration folder is not stale: it builds
+        # an empty schema from the migrations and diffs it against schema.prisma,
+        # failing on any drift. That guard caught the 20261212 merge/WIP column
+        # order and the index/FK/enum drift fixed in this change.
         #
         # No --accept-data-loss: this runs against an empty throwaway container, where
         # nothing can be lost, and omitting the flag means that if this is ever pointed
@@ -143,6 +134,24 @@ jobs:
         # check (/health -> schema) is for, and it cannot run in CI because CI has
         # no production database.
         run: node scripts/ensure-agent-tables.cjs && node scripts/ensure-agent-tables.cjs
+
+      - name: Verify migrations build the schema and match Prisma
+        working-directory: server
+        # Builds an empty schema from prisma/migrations and diffs it against
+        # schema.prisma. This catches a broken migration order (the
+        # 20261212 merge/WIP arweaveTxId failure) and silent schema drift.
+        # Uses a separate schema so the db-pushed test database is untouched.
+        run: |
+          set -euo pipefail
+          SCHEMA_URL="${DATABASE_URL}?schema=migration_check"
+          DATABASE_URL="$DATABASE_URL" npx prisma db execute --url "$DATABASE_URL" --stdin <<'SQL'
+          DROP SCHEMA IF EXISTS migration_check CASCADE;
+          SQL
+          DATABASE_URL="$DATABASE_URL" npx prisma db execute --url "$DATABASE_URL" --stdin <<'SQL'
+          CREATE SCHEMA migration_check;
+          SQL
+          DATABASE_URL="$SCHEMA_URL" npx prisma migrate deploy
+          DATABASE_URL="$SCHEMA_URL" npx prisma migrate diff --from-url "$SCHEMA_URL" --to-schema-datamodel prisma/schema.prisma --script --exit-code
 
       - name: Run tests
         working-directory: server

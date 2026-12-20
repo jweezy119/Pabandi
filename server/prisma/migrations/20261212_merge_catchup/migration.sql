@@ -10,6 +10,12 @@ CREATE UNIQUE INDEX "CryptoPayment_txSignature_key" ON "CryptoPayment"("txSignat
 -- CreateIndex
 CREATE UNIQUE INDEX "OfframpIntent_lockedTxHash_key" ON "OfframpIntent"("lockedTxHash");
 
+-- The WIP catch-up migration that follows adds these columns, but the merge
+-- indexes arweaveTxId and must run first. Create them here (idempotent) so a
+-- clean database does not fail with column "arweaveTxId" does not exist.
+ALTER TABLE "PaidProof" ADD COLUMN IF NOT EXISTS "arweaveTxId" TEXT;
+ALTER TABLE "PaidProof" ADD COLUMN IF NOT EXISTS "proofHash" TEXT;
+
 -- CreateIndex
 CREATE UNIQUE INDEX "PaidProof_arweaveTxId_key" ON "PaidProof"("arweaveTxId");
 
