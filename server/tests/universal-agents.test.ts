@@ -179,7 +179,7 @@ describe('Universal AI Agent Compatibility Surface', () => {
   });
 
   it('implements ChatGPT canonical search and fetch MCP tools with citations', async () => {
-    const searchRes = await callTool('search', { query: 'Apex' }, userContext);
+    const searchRes = await callTool('pabandi_search_all', { query: 'Apex' }, userContext);
     expect(searchRes.isError).toBe(false);
     const searchBody = JSON.parse((searchRes.content[0] as any).text);
     expect(searchBody.results.length).toBeGreaterThan(0);
@@ -187,7 +187,7 @@ describe('Universal AI Agent Compatibility Surface', () => {
     expect(hit).toBeDefined();
     expect(hit.url).toMatch(/^https:\/\//);
 
-    const fetchRes = await callTool('fetch', { id: 'client:cli_42' }, userContext);
+    const fetchRes = await callTool('pabandi_fetch_resource', { id: 'client:cli_42' }, userContext);
     expect(fetchRes.isError).toBe(false);
     const fetchBody = JSON.parse((fetchRes.content[0] as any).text);
     expect(fetchBody.id).toBe('client:cli_42');

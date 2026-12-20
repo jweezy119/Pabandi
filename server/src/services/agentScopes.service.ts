@@ -73,8 +73,8 @@ export const TOOL_SCOPES: Record<string, string[]> = {
   pabandi_dispute_get: ['trust'],
   pabandi_dispute_open: ['trust', 'crm_write'],
   pabandi_dispute_submit_evidence: ['trust', 'crm_write'],
-  search: ['crm_read', 'directory', 'trust'],
-  fetch: ['crm_read', 'directory', 'trust'],
+  pabandi_search_all: ['crm_read', 'directory', 'trust'],
+  pabandi_fetch_resource: ['crm_read', 'directory', 'trust'],
 };
 
 export function userHasScope(user: AgentToolUser | undefined, toolName: string): boolean {

@@ -4,6 +4,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
+import wellknownRouter from '../src/routes/wellknown.routes';
 
 /**
  * Verifiable Credentials — signed with a real keypair, verifiable by a third party.
@@ -48,15 +49,19 @@ function makeKeypair() {
 }
 
 let originalKey: string | undefined;
+let originalReceiptKey: string | undefined;
 let server: Server | undefined;
 
 beforeEach(() => {
   originalKey = process.env.VC_SIGNING_PRIVATE_KEY;
+  originalReceiptKey = process.env.AGENT_RECEIPT_PRIVATE_KEY;
 });
 
 afterEach(async () => {
   if (originalKey === undefined) delete process.env.VC_SIGNING_PRIVATE_KEY;
   else process.env.VC_SIGNING_PRIVATE_KEY = originalKey;
+  if (originalReceiptKey === undefined) delete process.env.AGENT_RECEIPT_PRIVATE_KEY;
+  else process.env.AGENT_RECEIPT_PRIVATE_KEY = originalReceiptKey;
   if (server) {
     await new Promise<void>((r) => server!.close(() => r()));
     server = undefined;
@@ -65,9 +70,8 @@ afterEach(async () => {
 
 /** Boot the real wellknown router and return its base URL. */
 async function serveWellKnown(): Promise<string> {
-  const { default: router } = await import('../src/routes/wellknown.routes');
   const app = express();
-  app.use('/.well-known', router);
+  app.use('/.well-known', wellknownRouter);
   return new Promise<string>((resolve) => {
     const s = app.listen(0, () => {
       server = s;
@@ -80,6 +84,9 @@ async function serveWellKnown(): Promise<string> {
 describe('VC keypair', () => {
   it('publishes a usable EC P-256 public key over HTTP', async () => {
     process.env.VC_SIGNING_PRIVATE_KEY = makeKeypair().privateKey;
+    // The endpoint also publishes the receipt key when configured; isolate the
+    // VC key so the exact-length assertion still tests the VC JWKS contract.
+    delete process.env.AGENT_RECEIPT_PRIVATE_KEY;
     const base = await serveWellKnown();
 
     const res = await fetch(`${base}/.well-known/pabandi-keys.json`);
@@ -183,6 +190,7 @@ describe('VC keypair', () => {
     // Returning 200 with a broken or empty JWKS would tell a verifier that
     // verification is available when it is not.
     delete process.env.VC_SIGNING_PRIVATE_KEY;
+    delete process.env.AGENT_RECEIPT_PRIVATE_KEY;
     const base = await serveWellKnown();
 
     const res = await fetch(`${base}/.well-known/pabandi-keys.json`);
