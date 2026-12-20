@@ -391,6 +391,32 @@ export async function applySquareInvoiceEvent(args: {
   if (args.event === 'canceled' && statement.status === 'void') {
     return { changed: false, statement, expectedCents, actualCents, reason: 'already_void' };
   }
+  // A paid fee statement can be refunded; that is a legitimate terminal
+  // transition, not an attempt to reopen a settled bill. Handle it with a
+  // conditional paid->refunded update because the generic update below
+  // deliberately excludes terminal rows.
+  if (args.event === 'refunded' && statement.status === 'paid') {
+    const updated = await prisma.merchantFeeStatement.updateMany({
+      where: { id: statement.id, status: 'paid' },
+      data: { status: 'refunded' },
+    });
+    if (updated.count !== 1) {
+      return {
+        changed: false,
+        statement: await prisma.merchantFeeStatement.findUnique({ where: { id: statement.id } }),
+        expectedCents,
+        actualCents,
+        reason: 'statement_state_changed',
+      };
+    }
+    logger.info(`[FeeStatement] refunded ${statement.id} (expected ${expectedCents}c, square ${actualCents ?? 'n/a'}c)`);
+    return {
+      changed: true,
+      statement: await prisma.merchantFeeStatement.findUnique({ where: { id: statement.id } }),
+      expectedCents,
+      actualCents,
+    };
+  }
   if (args.event !== 'paid' && ['paid', 'refunded', 'void'].includes(statement.status)) {
     // A settled statement is immutable. A late failed/updated/canceled event
     // must not reopen it; record a conflict instead and let reconciliation

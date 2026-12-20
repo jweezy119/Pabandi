@@ -574,6 +574,99 @@ describe('money: invoicing and payment', () => {
     expect(anomaly?.severity).toBe('HIGH');
   });
 
+  it('transitions a paid statement to refunded and dedupes a redelivery', async () => {
+    const { prisma } = await import('../src/utils/database');
+    const { businessId } = await seedBusiness('fee_refunded');
+    const sqId = `sq_refunded_${crypto.randomUUID()}`;
+    const statement = await createFeeStatement(businessId, sqId, 2500);
+
+    const paid = await postSquareWebhook({
+      type: 'invoice.payment_made',
+      data: { object: { id: sqId, status: 'PAID', amount_money: { amount: 2500, currency: 'USD' } } },
+    });
+    expect(paid.status, paid.text).toBe(200);
+    expect(paid.json.statement).toMatchObject({ handled: true, changed: true });
+
+    const refundedEvent = {
+      type: 'invoice.refunded',
+      data: { object: { id: sqId, status: 'REFUNDED', amount_money: { amount: 2500, currency: 'USD' } } },
+    };
+    const refunded = await postSquareWebhook(refundedEvent);
+    expect(refunded.status, refunded.text).toBe(200);
+    expect(refunded.json.statement).toMatchObject({ handled: true, changed: true });
+    const stored = await prisma.merchantFeeStatement.findUnique({ where: { id: statement.id } });
+    expect(stored?.status).toBe('refunded');
+
+    const duplicate = await postSquareWebhook(refundedEvent);
+    expect(duplicate.status).toBe(200);
+    expect(duplicate.json.statement).toMatchObject({ handled: true, changed: false, reason: 'already_refunded' });
+    expect(await prisma.paymentAnomaly.count({ where: { externalId: sqId } })).toBe(0);
+  });
+
+  it('blocks the payout but still marks the invoice paid when the payout method disappears', async () => {
+    const { token, clientId, businessId, ownerUserId } = await seedBusiness('payout_block');
+    const created = await createInvoice(token, clientId, 100);
+    const invoice = created.json.data;
+    const { prisma } = await import('../src/utils/database');
+
+    // Remove every payout destination the settlement path can resolve.
+    await prisma.business.update({ where: { id: businessId }, data: { raastId: null, iban: null } });
+    await prisma.user.update({ where: { id: ownerUserId }, data: { phone: null } });
+
+    const res = await postSquareWebhook({
+      type: 'payment.updated',
+      data: {
+        object: {
+          payment: {
+            id: `sp_${crypto.randomUUID()}`,
+            status: 'COMPLETED',
+            amount_money: { amount: 10000, currency: 'USD' },
+            note: invoiceNote(invoice.id, invoice.number),
+          },
+        },
+      },
+    });
+    expect(res.status, res.text).toBe(200);
+    const stored = await prisma.invoice.findUnique({ where: { id: invoice.id } });
+    expect(stored?.status).toBe('PAID');
+    const notes = stored?.notes ? JSON.parse(stored.notes) : null;
+    expect(notes?.payoutBlocked).toBe(true);
+    expect(
+      await prisma.paymentAnomaly.count({
+        where: { type: 'PAYOUT_METHOD_NOT_READY', externalId: `payout:${invoice.id}` },
+      }),
+    ).toBe(1);
+  });
+
+  it('creates a manual-review anomaly for a hosted checkout on a legacy taxed invoice', async () => {
+    const { token, clientId } = await seedBusiness('legacy_checkout');
+    const created = await createInvoice(token, clientId, 100);
+    const invoice = created.json.data;
+    const { prisma } = await import('../src/utils/database');
+
+    // Tax/deposit present, no grand total: the subtotal must never be charged.
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { notes: JSON.stringify({ text: '', metadata: { taxAmount: 10 } }) },
+      select: { id: true },
+    });
+
+    const res = await api(token, 'POST', '/api/v1/square-checkout/checkout', {
+      referenceId: invoice.id,
+      note: invoiceNote(invoice.id, invoice.number),
+      amount: 1,
+      currency: 'USD',
+      redirectUrl: 'https://example.com/cancel',
+      cancelUrl: 'https://example.com/cancel',
+    });
+    expect(res.status).toBe(409);
+    expect(res.json.code).toBe('LEGACY_TAXED_INVOICE_NO_GRAND_TOTAL');
+    const anomaly = await prisma.paymentAnomaly.findFirst({
+      where: { type: 'LEGACY_TAXED_INVOICE_NO_GRAND_TOTAL', externalId: invoice.id },
+    });
+    expect(anomaly?.severity).toBe('HIGH');
+  });
+
   it('holds an invoice entitlement on a dispute, dedupes it, then reverses on chargeback', async () => {
     const { prisma } = await import('../src/utils/database');
     const { token, clientId } = await seedBusiness('dispute');

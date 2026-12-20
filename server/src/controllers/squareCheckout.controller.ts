@@ -170,6 +170,21 @@ export const createSquareCheckout = async (req: Request, res: Response, next: Ne
       });
     }
     if (target.error) {
+      // A legacy taxed invoice without a grand total must not be silently
+      // charged at the subtotal. Commit a high-severity manual-review anomaly
+      // with the 409 so the operator sees it even if the client dismisses the
+      // error. The unique (type, externalId, localEntityId) key makes retries
+      // idempotent.
+      if (target.error === 'LEGACY_TAXED_INVOICE_NO_GRAND_TOTAL') {
+        await recordSquareAnomaly({
+          type: 'LEGACY_TAXED_INVOICE_NO_GRAND_TOTAL',
+          externalId: target.referenceId,
+          localEntityId: target.referenceId,
+          severity: 'HIGH',
+          payload: { invoiceId: target.referenceId, reason: target.error },
+          metadata: { source: 'square-checkout', reason: target.error },
+        });
+      }
       return res.status(409).json({
         success: false,
         code: target.error,
@@ -390,7 +405,8 @@ const finalizePayment = async (result: any, res: Response) => {
       result.type === 'INVOICE_PAYMENT_MADE' ||
       result.type === 'INVOICE_PAYMENT_FAILED' ||
       result.type === 'INVOICE_UPDATED' ||
-      result.type === 'INVOICE_CANCELED'
+      result.type === 'INVOICE_CANCELED' ||
+      result.type === 'INVOICE_REFUNDED'
     ) {
       if (!result.invoiceId) {
         logger.warn('[SquareWebhook] invoice event carried no invoice id; ignoring.');
@@ -401,9 +417,11 @@ const finalizePayment = async (result: any, res: Response) => {
           ? 'failed'
           : result.type === 'INVOICE_CANCELED'
             ? 'canceled'
-            : result.type === 'INVOICE_UPDATED'
-              ? 'updated'
-              : 'paid';
+            : result.type === 'INVOICE_REFUNDED'
+              ? 'refunded'
+              : result.type === 'INVOICE_UPDATED'
+                ? 'updated'
+                : 'paid';
       try {
         const outcome = await handleFeeInvoiceEvent({
           squareInvoice: result.squareInvoice,
@@ -759,6 +777,7 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
     if (!ours?.invoiceId) {
       return res.status(400).json({
         success: false,
+        code: 'INVOICE_ONLY_TOKEN_ENDPOINT',
         error: 'An invoice reference is required for card payments. Use the hosted checkout for booking/escrow targets.',
       });
     }

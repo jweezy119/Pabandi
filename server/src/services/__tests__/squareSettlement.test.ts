@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { mockPrisma, mockTx, mockAssess } = vi.hoisted(() => {
   const mockTx: any = {
     invoice: { updateMany: vi.fn() },
+    paymentAnomaly: { create: vi.fn().mockResolvedValue({ id: 'anom1' }) },
+    webhookOutboxEvent: { create: vi.fn().mockResolvedValue({ id: 'out1' }) },
     offrampIntent: { create: vi.fn() },
     universalEscrow: { findUnique: vi.fn(), updateMany: vi.fn() },
     booking: { updateMany: vi.fn() },
@@ -170,23 +172,31 @@ describe('Square settlement helpers', () => {
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('refuses to settle without a payout method', async () => {
+  it('settles the invoice but blocks the payout and alerts when no payout method exists', async () => {
     mockPrisma.invoice.findUnique.mockResolvedValue({
       ...invoice,
       business: { id: 'biz1', name: 'Biz', raastId: null, iban: null, owner: { phone: null } },
     });
 
-    await expect(
-      settleSquareInvoice({
-        invoiceId: 'inv1',
-        paymentId: 'pay1',
-        amountCents: 10000,
-        currency: 'USD',
-        clientId: 'client1',
-        source: 'test',
-      }),
-    ).rejects.toThrow(/No payout method/);
-    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    const outcome = await settleSquareInvoice({
+      invoiceId: 'inv1',
+      paymentId: 'pay1',
+      amountCents: 10000,
+      currency: 'USD',
+      clientId: 'client1',
+      source: 'test',
+    });
+
+    expect(outcome.status).toBe('settled');
+    if (outcome.status !== 'settled') return;
+    expect(outcome.payoutBlocked).toBe(true);
+    expect(outcome.payoutStatus).toBe('BLOCKED');
+    expect(outcome.offrampIntentId).toBe('');
+    expect(mockTx.offrampIntent.create).not.toHaveBeenCalled();
+    expect(mockTx.paymentAnomaly.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ type: 'PAYOUT_METHOD_NOT_READY' }) }),
+    );
+    expect(mockTx.webhookOutboxEvent.create).toHaveBeenCalled();
   });
 
   it('funds a booking and its escrow atomically', async () => {

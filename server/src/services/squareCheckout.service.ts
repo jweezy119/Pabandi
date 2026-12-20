@@ -78,6 +78,12 @@ export type SquareWebhookResult =
       squareInvoice: import('./fee-statement.service').SquareInvoiceLike;
     }
   | {
+      type: 'INVOICE_REFUNDED';
+      invoiceId: string | null;
+      amountCents: number | null;
+      squareInvoice: import('./fee-statement.service').SquareInvoiceLike;
+    }
+  | {
       type: 'DISPUTE_UPDATED';
       disputeId: string;
       paymentId: string;
@@ -285,7 +291,8 @@ export class SquareService {
       case 'invoice.payment_made':
       case 'invoice.payment_failed':
       case 'invoice.updated':
-      case 'invoice.canceled': {
+      case 'invoice.canceled':
+      case 'invoice.refunded': {
         const invoice = data?.invoice ?? data?.object ?? data;
         const id = invoice?.id ?? invoice?.invoice_id ?? invoice?.invoiceId ?? data?.invoice_id ?? null;
         if (!id) return { type: 'UNKNOWN', eventType };
@@ -302,9 +309,11 @@ export class SquareService {
             ? 'INVOICE_PAYMENT_FAILED'
             : eventType === 'invoice.canceled'
               ? 'INVOICE_CANCELED'
-              : eventType === 'invoice.updated'
-                ? 'INVOICE_UPDATED'
-                : 'INVOICE_PAYMENT_MADE';
+              : eventType === 'invoice.refunded'
+                ? 'INVOICE_REFUNDED'
+                : eventType === 'invoice.updated'
+                  ? 'INVOICE_UPDATED'
+                  : 'INVOICE_PAYMENT_MADE';
         return { type, invoiceId: String(id), amountCents, squareInvoice };
       }
       case 'dispute.created':

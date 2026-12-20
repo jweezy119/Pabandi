@@ -36,6 +36,11 @@ export type SquareInvoiceSettlement =
       feeCents: number;
       netUsdc: number;
       pkrAmount: number;
+      feeRateSource?: string;
+      feeSettlementAction?: 'PAY' | 'NET' | 'HOLD' | 'BLOCK';
+      outstandingFeeCents?: number;
+      payoutStatus?: string;
+      payoutBlocked?: boolean;
     }
   | { status: 'duplicate'; invoiceId: string }
   | { status: 'ignored'; invoiceId: string; reason: string };
@@ -264,15 +269,6 @@ export async function settleSquareInvoice(args: {
     return { status: 'ignored', invoiceId: invoice.id, reason: 'amount_mismatch' };
   }
 
-  const destination = destinationForBusiness({
-    raastId: (invoice.business as any).raastId,
-    iban: (invoice.business as any).iban,
-    owner: invoice.business.owner,
-    name: invoice.business.name,
-    ownerName: [invoice.business.owner?.firstName, invoice.business.owner?.lastName].filter(Boolean).join(' '),
-  });
-  if (!destination) throw new Error(`No payout method found for invoice ${invoice.id}`);
-
   const grossUsd = args.amountCents / 100;
   const feeResolution = await resolveSettlementFee({
     businessId: invoice.businessId,
@@ -308,6 +304,68 @@ export async function settleSquareInvoice(args: {
     lpDispatched: false,
     dispatchedAt: null,
   };
+
+  // Re-verify the payout destination at settlement time, not just when the
+  // checkout link was created. A missing/removed payout method is a persistent
+  // business state: the customer's money is collected, so the invoice is paid,
+  // but the payout is blocked and a high-severity anomaly/manual-review outbox
+  // row is committed. Never throw/500 here: Square would retry forever and the
+  // operator would never see the actionable state.
+  const destination = destinationForBusiness({
+    raastId: (invoice.business as any).raastId,
+    iban: (invoice.business as any).iban,
+    owner: invoice.business.owner,
+    name: invoice.business.name,
+    ownerName: [invoice.business.owner?.firstName, invoice.business.owner?.lastName].filter(Boolean).join(' '),
+  });
+  if (!destination) {
+    return await prisma.$transaction(async (tx) => {
+      await recordSquareAnomalyInTx(tx, {
+        type: 'PAYOUT_METHOD_NOT_READY',
+        externalId: `payout:${invoice.id}`,
+        localEntityId: invoice.id,
+        severity: 'HIGH',
+        payload: {
+          invoiceId: invoice.id,
+          businessId: invoice.businessId,
+          chargeCents: args.amountCents,
+          feeCents,
+          reason: 'no_payout_method_at_settlement',
+        },
+        metadata: { feeRateSource, source: 'square-webhook' },
+      });
+      const claimed = await tx.invoice.updateMany({
+        where: { id: invoice.id, status: { notIn: ['PAID', 'paid', 'REFUNDED', 'refunded'] } },
+        data: {
+          status: 'PAID',
+          paidAt: new Date(),
+          notes: JSON.stringify({
+            ...updatedMetadata,
+            payoutBlocked: true,
+            payoutBlockReason: 'NO_PAYOUT_METHOD',
+            pkrAmount: 0,
+            feeSettlementAction: 'BLOCK',
+            payoutStatus: 'BLOCKED',
+          }),
+        },
+      });
+      if (claimed.count !== 1) return { status: 'duplicate', invoiceId: invoice.id } as const;
+      return {
+        status: 'settled',
+        invoiceId: invoice.id,
+        offrampIntentId: '',
+        amountCents: args.amountCents!,
+        currency: 'USD',
+        feeCents,
+        netUsdc,
+        pkrAmount: 0,
+        feeSettlementAction: 'BLOCK',
+        outstandingFeeCents: 0,
+        payoutStatus: 'BLOCKED',
+        payoutBlocked: true,
+      } as const;
+    });
+  }
 
   try {
     return await prisma.$transaction(async (tx) => {
