@@ -160,6 +160,20 @@ jobs:
         # torn-read theory is confirmed and the flake is local-only.
         run: npx vitest run
 
+      - name: Check agent manifests are current
+        working-directory: server
+        # Fails the build when server.json, the registry entries, the launch
+        # manifest, or the root .well-known/agents.json drift from the live
+        # TOOLS list. Generated artifacts must not be hand-edited.
+        run: npm run generate:manifests -- --check
+
+      - name: Verify the agent-facing surface
+        working-directory: server
+        # Fails on tools that are advertised but not implemented, tools with
+        # non-snake_case names, unmounted docs routes, or llms.txt entries that
+        # point at dead URLs.
+        run: npm run verify:agent-surface
+
       - name: Type check
         working-directory: server
         # Non-blocking. There are 26 pre-existing errors, all recorded in the plan.
