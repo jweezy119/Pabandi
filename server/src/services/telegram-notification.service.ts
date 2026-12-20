@@ -15,6 +15,17 @@ export class TelegramNotificationService {
     return process.env.FRONTEND_URL || process.env.CLIENT_URL || 'https://pabandi.com';
   }
 
+  /** The same operator chat the live payout alerts use, with the legacy aliases. */
+  private getOperatorChatId(): string | undefined {
+    return (
+      process.env.OPERATOR_TELEGRAM_CHAT_ID ||
+      process.env.COORDINATOR_TELEGRAM_CHAT_ID ||
+      process.env.TELEGRAM_LP_CHAT_ID ||
+      process.env.TELEGRAM_OPERATOR_CHAT_ID ||
+      process.env.TELEGRAM_ADMIN_CHAT_ID
+    );
+  }
+
   /**
    * Resolve an absolute HTTPS webApp / direct URL for Telegram mini-app buttons.
    */
@@ -366,6 +377,53 @@ export class TelegramNotificationService {
       }
     } catch (err: any) {
       logger.warn(`[TelegramPush] Failed to send operator payout alert:`, err?.message || err);
+      return false;
+    }
+  }
+
+  /**
+   * Send an arbitrary high-signal alert to the operator desk.
+   *
+   * This is the generic path for payment anomalies and other operational
+   * alerts that are not live payout requests. Plain text (no Markdown parse
+   * mode) so customer-supplied JSON cannot break formatting or inject
+   * Markdown; the message is still human-readable with emojis and line wraps.
+   * Returns false when Telegram is not initialized or no operator/admin
+   * destination exists, so callers can retry or fail the outbox row instead
+   * of pretending the alert was delivered.
+   */
+  async sendOperatorAlert(message: string): Promise<boolean> {
+    if (!telegramBot) {
+      logger.warn('[TelegramPush] telegramBot not initialized; operator alert not delivered.');
+      return false;
+    }
+
+    try {
+      const operatorChatId = this.getOperatorChatId();
+      if (operatorChatId) {
+        await telegramBot.api.sendMessage(operatorChatId, message);
+        logger.info(`[TelegramPush] Delivered operator alert to ${operatorChatId}`);
+        return true;
+      }
+
+      // No dedicated operator chat: fall back to administrators who linked
+      // Telegram, mirroring the live payout alert behavior.
+      const operators = await prisma.user.findMany({
+        where: { role: 'ADMIN', telegramId: { not: null } },
+        select: { telegramId: true },
+      });
+      for (const operator of operators) {
+        if (operator.telegramId) {
+          await telegramBot.api.sendMessage(operator.telegramId, message);
+        }
+      }
+      const delivered = operators.some((operator) => operator.telegramId != null);
+      if (!delivered) {
+        logger.warn('[TelegramPush] No operator chat or admin telegram IDs; operator alert not delivered.');
+      }
+      return delivered;
+    } catch (err: any) {
+      logger.warn('[TelegramPush] Failed to deliver operator alert:', err?.message || err);
       return false;
     }
   }

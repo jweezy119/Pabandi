@@ -5,6 +5,7 @@ import { logSchemaCheck } from './services/schema-check.service';
 import { initializeTrustCore } from './services/trust-core.service';
 import { eventBus } from './services/event-bus.service';
 import { scanOverdueInvoices } from './services/invoice.service';
+import { dispatchDueWebhookOutbox } from './services/outbox-dispatcher.service';
 import cron from 'node-cron';
 import { syncAllChannels } from './services/channelSync.service';
 import { startInProcessWorker, type InProcessWorkerHandle } from './queues/inProcessWorker';
@@ -115,6 +116,28 @@ httpServer.listen(parsedPort, '0.0.0.0', async () => {
         logger.error('[InvoiceCron] Error:', e.message);
       }
     });
+
+    // Payment-anomaly outbox: deliver durable alerts to the operator desk.
+    // The outbox row is written in the same transaction as the anomaly, so a
+    // crash between commit and delivery cannot lose the alert. Opt out with
+    // OUTBOX_DISPATCHER=false for local-only deployments.
+    if (process.env.OUTBOX_DISPATCHER !== 'false') {
+      const runOutboxSweep = async () => {
+        try {
+          const result = await dispatchDueWebhookOutbox();
+          if (result.sent > 0 || result.failed > 0) {
+            logger.info(
+              `[OutboxDispatcher] sent=${result.sent} failed=${result.failed} skipped=${result.skipped}`,
+            );
+          }
+        } catch (e: any) {
+          logger.warn(`[OutboxDispatcher] sweep failed: ${e.message}`);
+        }
+      };
+      setTimeout(() => void runOutboxSweep(), 15_000).unref();
+      cron.schedule('* * * * *', () => void runOutboxSweep());
+      logger.info('[OutboxDispatcher] every minute');
+    }
   } catch (err: any) {
     logger.warn(`Cron initialization warning: ${err?.message ?? err}`);
   }
