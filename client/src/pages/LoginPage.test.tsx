@@ -57,7 +57,7 @@ vi.mock('../utils/web3', () => ({
   signMessageWithPhantom: (...args: any[]) => mockSignMessageWithPhantom(...args),
 }));
 
-import LoginPage, { formatAuthError } from './LoginPage';
+import LoginPage, { formatAuthError, telegramAuthResult } from './LoginPage';
 
 describe('formatAuthError', () => {
   it('returns a friendly outage message for HTTP 503 HTML responses and network errors', () => {
@@ -154,6 +154,41 @@ describe('LoginPage', () => {
         'ref-tg'
       );
     });
+  });
+
+  it('falls back to the Telegram OAuth URL when the popup is blocked', () => {
+    const redirect = vi.fn();
+    const authUrl = 'https://oauth.telegram.org/auth?bot_id=1';
+
+    expect(telegramAuthResult(null, authUrl, redirect)).toBe('redirect');
+    expect(redirect).toHaveBeenCalledWith(authUrl);
+  });
+
+  it('keeps the Telegram popup when it opens', () => {
+    const redirect = vi.fn();
+    const authUrl = 'https://oauth.telegram.org/auth?bot_id=1';
+
+    expect(telegramAuthResult({ closed: false } as Window, authUrl, redirect)).toBe('popup');
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('shows the GitHub callback hint on a redirect_uri mismatch', () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/login?error=github&message=' +
+            encodeURIComponent(
+              'The redirect_uri MUST match the registered callback URL for this application.'
+            ),
+        ]}
+      >
+        <LoginPage />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getAllByText(/update the callback URL to https:\/\/api\.pabandi\.com/i).length
+    ).toBeGreaterThan(0);
   });
 
   it('requests a server nonce before signing in direct Phantom wallet fallback', async () => {

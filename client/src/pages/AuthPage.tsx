@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { effectiveMode, safeInternalPath } from '../utils/accountMode';
+import { withAuthErrorHint } from '../utils/authErrors';
 import { authService } from '../services/api';
 import { signMessageWithPhantom } from '../utils/web3';
 import '../styles/pbn-tokens.css';
@@ -260,7 +261,9 @@ export default function AuthPage() {
     if (urlError) {
       const detail = searchParams.get('message');
       const provider = urlError === 'github' ? 'GitHub' : urlError;
-      return `${provider} sign-in failed${detail && detail !== 'undefined' ? `: ${detail}` : '. Please try again.'}`;
+      return withAuthErrorHint(
+        `${provider} sign-in failed${detail && detail !== 'undefined' ? `: ${detail}` : '. Please try again.'}`
+      );
     }
     return '';
   });

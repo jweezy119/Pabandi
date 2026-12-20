@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, ArrowRight, ShieldCheck, Terminal, AlertCircle, Loader2, KeyRound } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { authService, API_HOST } from '../services/api';
+import { withAuthErrorHint } from '../utils/authErrors';
 import { signMessageWithPhantom } from '../utils/web3';
 import { needsOnboarding, safeInternalPath } from '../utils/accountMode';
 import { usePrivy } from '@privy-io/react-auth';
@@ -45,6 +46,11 @@ const WalletIcon = () => (
 const SERVICE_UNAVAILABLE_MSG =
   'Authentication service is temporarily unavailable. Please try again in a moment.';
 
+// The production bot. Override with VITE_TELEGRAM_BOT_ID if you deploy against
+// a different bot; the OAuth popup requires the numeric bot ID.
+const TELEGRAM_BOT_ID =
+  (import.meta.env.VITE_TELEGRAM_BOT_ID as string) || '9037959556';
+
 export function formatAuthError(err: any, fallback: string): string {
   const status = err?.response?.status;
   if (
@@ -76,6 +82,20 @@ function parseTelegramAuthHash(hash: string): any | null {
   } catch {
     return null;
   }
+}
+
+// Decide whether to use the Telegram OAuth popup or continue in this tab.
+// Popup blockers are common; the old t.me fallback only opened a chat and
+// never authenticated the user. The OAuth page returns #tgAuthResult to this
+// page, which the effect above handles.
+export function telegramAuthResult(
+  popup: Window | null,
+  authUrl: string,
+  redirect: (url: string) => void
+): 'popup' | 'redirect' {
+  if (popup && !popup.closed) return 'popup';
+  redirect(authUrl);
+  return 'redirect';
 }
 
 // Inner helper that uses Privy if configured
@@ -175,7 +195,9 @@ export default function LoginPage() {
   const [telegramLoading, setTelegramLoading] = useState(false);
   const isAnyLoading = walletLoading || emailLoading || telegramLoading;
   const [statusMessage, setStatusMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState(searchParams.get('message') || '');
+  const [errorMessage, setErrorMessage] = useState(() =>
+    withAuthErrorHint(searchParams.get('message') || '')
+  );
   // The server owns this flag: Entra credentials are never baked into the
   // client bundle, so no VITE_ variable is needed and it stays hidden unless
   // a real app registration exists.
@@ -238,7 +260,6 @@ export default function LoginPage() {
   };
 
   // 2. Telegram Authentication (Widget & WebApp / Mini App)
-  const botUsername = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string) || 'PabanBot';
 
   const handleTelegramAuth = async (payload: { authData?: any; initData?: string }) => {
     try {
@@ -307,12 +328,19 @@ export default function LoginPage() {
       handleTelegramAuth({ authData: tgUser });
     };
 
-    // Open Telegram OAuth authorization window or fallback to bot
-    const authUrl = `https://oauth.telegram.org/auth?bot_id=9037959556&origin=${encodeURIComponent(window.location.origin)}&return_to=${encodeURIComponent(window.location.origin + '/login')}&request_access=write`;
-    const popup = window.open(authUrl, 'telegram_login', 'width=550,height=470,scrollbars=yes');
-    if (!popup || popup.closed || typeof popup.closed === 'undefined') {
-      window.location.href = `https://t.me/${botUsername}?start=auth`;
+    // Open Telegram OAuth authorization window, or continue in this tab when
+    // the popup is blocked. The old t.me fallback only opened a chat and never
+    // authenticated the user.
+    const authUrl = `https://oauth.telegram.org/auth?bot_id=${TELEGRAM_BOT_ID}&origin=${encodeURIComponent(window.location.origin)}&return_to=${encodeURIComponent(window.location.origin + '/login')}&request_access=write`;
+    let popup: Window | null = null;
+    try {
+      popup = window.open(authUrl, 'telegram_login', 'width=550,height=470,scrollbars=yes');
+    } catch {
+      popup = null;
     }
+    telegramAuthResult(popup, authUrl, (url) => {
+      window.location.href = url;
+    });
   };
 
   // 3. Fallback Phantom Wallet Connection (if Privy not configured)
