@@ -200,7 +200,20 @@ const launchManifest = {
   oauth,
 };
 
+const rootAgentsJson = {
+  $schema: MCP_REGISTRY_SCHEMA,
+  name: 'io.github.jweezy119/Pabandi',
+  title: 'PabandiOS',
+  description:
+    'Trust and settlement for AI agents: portable attestations, escrow, x402/USDC payments on Solana.',
+  version: '1.2.0',
+  repository: { url: REPO_URL, source: 'github' },
+  remotes: REMOTES,
+  tools: toolEntries,
+};
+
 const files: Array<[string, unknown]> = [
+  ['.well-known/agents.json', rootAgentsJson],
   ['server.json', serverJson],
   ['mcp-worker/server.json', serverJson],
   ['registry/smithery.json', registrySmithery],

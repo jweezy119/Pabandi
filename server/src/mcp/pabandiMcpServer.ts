@@ -1040,7 +1040,7 @@ const RAW_TOOLS: McpTool[] = [
     },
   },
   {
-    name: 'search',
+    name: 'pabandi_search_all',
     description: 'Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }.',
     requiresAuth: false,
     inputSchema: {
@@ -1052,7 +1052,7 @@ const RAW_TOOLS: McpTool[] = [
     },
   },
   {
-    name: 'fetch',
+    name: 'pabandi_fetch_resource',
     description: 'Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }.',
     requiresAuth: false,
     inputSchema: {

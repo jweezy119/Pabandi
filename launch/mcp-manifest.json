@@ -32,8 +32,7 @@
     },
     {
       "name": "pabandi_create_booking",
-      "description": "Create a booking and its escrow record. Requires authentication.",
-      "payment": "x402"
+      "description": "Create a booking and its escrow record. Requires authentication."
     },
     {
       "name": "pabandi_get_booking",
@@ -90,6 +89,14 @@
     {
       "name": "pabandi_check_shop_trust",
       "description": "Check an auto repair shop's ML-calculated Pabandi Trust Score including Fair Price Score, Communication Score, and verified inspection proof metrics."
+    },
+    {
+      "name": "pabandi_search_verified_supply",
+      "description": "Search KYB + Trust Passport verified suppliers (starting with US-IL auto repair). Strictly returns only active shops with valid license/insurance proof hashes, active TrustPassport, settledEscrowCount, and disputeRate."
+    },
+    {
+      "name": "pabandi_get_supply_terms",
+      "description": "Return DRPE deposit tiers, accepted settlement rails (square, solana-usdc, x402), and non-custodial escrow terms for a verified supplier shop."
     },
     {
       "name": "pabandi_search",
@@ -308,11 +315,11 @@
       "description": "Return and cryptographically verify the Merkle inclusion proof connecting a signed RFC 0001 agent receipt to its anchored Solana Memo batch transaction."
     },
     {
-      "name": "search",
+      "name": "pabandi_search_all",
       "description": "Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }."
     },
     {
-      "name": "fetch",
+      "name": "pabandi_fetch_resource",
       "description": "Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }."
     }
   ],

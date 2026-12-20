@@ -262,7 +262,7 @@ export const agentToolHandlers: Record<string, Handler> = {
     agentTrustTools.submitDisputeEvidence(user as any, args),
 
   // ChatGPT Remote MCP Connectors / Deep Research canonical `search` and `fetch` tools
-  search: async (args, user) => {
+  pabandi_search_all: async (args, user) => {
     const query = String(args.query || '').trim();
     const site = (process.env.PUBLIC_SITE_URL || 'https://pabandi.com').replace(/\/+$/, '');
     if (!query) return { results: [] };
@@ -323,7 +323,7 @@ export const agentToolHandlers: Record<string, Handler> = {
     return { results: results.slice(0, 20) };
   },
 
-  fetch: async (args, user) => {
+  pabandi_fetch_resource: async (args, user) => {
     const rawId = String(args.id || '').trim();
     const site = (process.env.PUBLIC_SITE_URL || 'https://pabandi.com').replace(/\/+$/, '');
     if (!rawId) throw new Error('id is required');
