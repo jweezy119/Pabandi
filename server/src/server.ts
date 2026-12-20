@@ -6,6 +6,7 @@ import { initializeTrustCore } from './services/trust-core.service';
 import { eventBus } from './services/event-bus.service';
 import { scanOverdueInvoices } from './services/invoice.service';
 import { dispatchDueWebhookOutbox } from './services/outbox-dispatcher.service';
+import { reconcileRecentSquarePayments } from './services/reconciliation-sweep.service';
 import cron from 'node-cron';
 import { syncAllChannels } from './services/channelSync.service';
 import { startInProcessWorker, type InProcessWorkerHandle } from './queues/inProcessWorker';
@@ -137,6 +138,26 @@ httpServer.listen(parsedPort, '0.0.0.0', async () => {
       setTimeout(() => void runOutboxSweep(), 15_000).unref();
       cron.schedule('* * * * *', () => void runOutboxSweep());
       logger.info('[OutboxDispatcher] every minute');
+    }
+
+    // Reconciliation backfill: catch invoice payments whose Square webhook
+    // was missed or whose reconciliation failed before the match row committed.
+    if (process.env.RECONCILIATION_SWEEP !== 'false') {
+      const runReconciliationSweep = async () => {
+        try {
+          const result = await reconcileRecentSquarePayments();
+          if (result.matched || result.queued || result.orphan || result.errors) {
+            logger.info(
+              `[ReconciliationSweep] scanned=${result.scanned} matched=${result.matched} queued=${result.queued} orphan=${result.orphan} duplicates=${result.duplicates} errors=${result.errors}`,
+            );
+          }
+        } catch (e: any) {
+          logger.warn(`[ReconciliationSweep] sweep failed: ${e.message}`);
+        }
+      };
+      setTimeout(() => void runReconciliationSweep(), 30_000).unref();
+      cron.schedule('*/15 * * * *', () => void runReconciliationSweep());
+      logger.info('[ReconciliationSweep] every 15 minutes');
     }
   } catch (err: any) {
     logger.warn(`Cron initialization warning: ${err?.message ?? err}`);

@@ -13,7 +13,7 @@ const accessToken = process.env.SQUARE_ACCESS_TOKEN || '';
  * versa — and a sandbox checkout accepts no real money, so the failure looked
  * like a silent no-op rather than an error.
  */
-const squareClient = new SquareClient({
+export const squareClient = new SquareClient({
   token: accessToken,
   environment:
     squareEnvironment() === 'production' ? SquareEnvironment.Production : SquareEnvironment.Sandbox,
