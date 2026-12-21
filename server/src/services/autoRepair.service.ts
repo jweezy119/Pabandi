@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import { prisma } from '../utils/database';
 import { appendRepairAudit } from './repairAuditChain.service';
 import { enqueueOutbox, anchorsEnabled, OUTBOX_EVENT_TYPES } from './outbox.service';
+import { newRepairOrderProofId } from './repairProof.service';
 import { logger } from '../utils/logger';
 import {
   decodeVinWithNhtsa,
@@ -290,6 +291,7 @@ export const autoRepairService = {
     // 4. Create RepairOrder with isBookedByAgent: true
     const repairOrder = await prisma.repairOrder.create({
       data: {
+        proofId: newRepairOrderProofId(),
         businessId: shop.id,
         vehicleId: vehicle.id,
         clientPhone: clientPhone.trim(),
@@ -706,6 +708,7 @@ export const autoRepairService = {
 
     const order = await prisma.repairOrder.create({
       data: {
+        proofId: newRepairOrderProofId(),
         businessId,
         vehicleId: vehicle.id,
         clientName: params.clientName?.trim() || 'Vehicle Owner',
@@ -995,6 +998,9 @@ export const autoRepairService = {
         data: {
           finalPaid: true,
           pickedUpAt: now,
+          // Private field: excluded from the hash chain, outbox payloads and
+          // the public proof. Never returned by the public endpoint.
+          internalNote: params.note?.trim() ? params.note.trim() : null,
           auditLog: [
             ...existingLog,
             {

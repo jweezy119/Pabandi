@@ -1,5 +1,18 @@
+import { randomBytes } from 'crypto';
 import { prisma } from '../utils/database';
 import { canonicalJson, sha256Hex } from './outbox.service';
+
+/**
+ * Unguessable public handle for a NEW repair order.
+ *
+ * 18 random bytes = 144 bits, base64url. Not derived from the order id, VIN,
+ * phone or any predictable field, so a proofId cannot be enumerated or crafted
+ * from public information. The unique index is the backstop; a collision would
+ * surface as P2002 rather than a silently duplicated proof.
+ */
+export function newRepairOrderProofId(): string {
+  return `prf_${randomBytes(18).toString('base64url')}`;
+}
 
 const HASH_ONLY = /^[a-f0-9]{64}$/i;
 

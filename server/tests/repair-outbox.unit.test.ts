@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { newRepairOrderProofId } from '../src/services/repairProof.service';
 import {
   canonicalJson,
   idempotencyKeyFor,
@@ -43,6 +44,29 @@ describe('idempotencyKeyFor', () => {
     expect(idempotencyKeyFor('ro_2', 'repair.anchor.arweave', 'hash-a')).not.toBe(base);
     expect(idempotencyKeyFor('ro_1', 'repair.anchor.solana', 'hash-a')).not.toBe(base);
     expect(idempotencyKeyFor('ro_1', 'repair.anchor.arweave', 'hash-b')).not.toBe(base);
+  });
+});
+
+describe('newRepairOrderProofId', () => {
+  it('is a random 144-bit base64url token, not a digest of predictable fields', () => {
+    const id = newRepairOrderProofId();
+    expect(id.startsWith('prf_')).toBe(true);
+    const body = id.slice(4);
+    expect(body).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    // 24 base64url chars == 144 bits, not an md5 (32 hex chars).
+    expect(body).not.toMatch(/^[a-f0-9]{32}$/);
+  });
+
+  it('does not repeat across many draws', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 200; i++) seen.add(newRepairOrderProofId());
+    expect(seen.size).toBe(200);
+  });
+
+  it('does not embed the VIN, phone or order id', () => {
+    const id = newRepairOrderProofId();
+    expect(id).not.toContain('1HGCM82633A004352');
+    expect(id).not.toContain('+13125550199');
   });
 });
 

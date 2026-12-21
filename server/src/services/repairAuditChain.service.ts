@@ -116,10 +116,12 @@ export async function appendRepairAudit(
           ...current,
           {
             at: createdAt.toISOString(),
+            createdAt: createdAt.toISOString(),
             action,
             sequence,
             entryHash,
             actorType,
+            actorId: actorId ?? null,
           },
         ] as any,
       },

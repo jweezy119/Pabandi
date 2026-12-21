@@ -8,6 +8,8 @@ import {
 } from '../src/services/outbox.service';
 import { appendRepairAudit, verifyRepairChain } from '../src/services/repairAuditChain.service';
 import { buildPublicRepairProof } from '../src/services/repairProof.service';
+import { canonicalJson, sha256Hex } from '../src/services/outbox.service';
+import { newRepairOrderProofId } from '../src/services/repairProof.service';
 
 /**
  * DB-backed coverage for Sprint 4. Requires a reachable Postgres via
@@ -264,6 +266,72 @@ describeDb('Sprint 4 outbox and audit chain', () => {
     const event = await prisma.outboxEvent.findFirstOrThrow({ where: { aggregateId: order.id } });
     expect(event.status).toBe('SKIPPED_DISABLED');
     expect(event.attempts).toBe(1);
+  });
+
+  it('gives materially different payloads distinct rows (same logical event dedupes)', async () => {
+    const order = await makeOrder();
+
+    const enqueue = (payload: Record<string, unknown>) =>
+      prisma.$transaction((tx) =>
+        enqueueOutbox({
+          tx,
+          eventType: OUTBOX_EVENT_TYPES.REPAIR_ARWEAVE_ANCHOR,
+          aggregateType: 'RepairOrder',
+          aggregateId: order.id,
+          payload,
+          anchorEnabled: false,
+        }),
+      );
+
+    await enqueue({ repairOrderId: order.id, stage: 'deposit', amountUsd: 100 });
+    await enqueue({ repairOrderId: order.id, stage: 'deposit', amountUsd: 100 }); // identical
+    await enqueue({ repairOrderId: order.id, stage: 'deposit', amountUsd: 150 }); // different amount
+
+    const rows = await prisma.outboxEvent.findMany({ where: { aggregateId: order.id } });
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(2);
+  });
+
+  it('stores no free-text or IP fields on audit entries, and proof excludes internalNote', async () => {
+    const order = await makeOrder();
+    const note = 'Customer said the squeal is only at idle';
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${order.id} FOR UPDATE`;
+      await tx.repairOrder.update({ where: { id: order.id }, data: { internalNote: note } });
+      await appendRepairAudit({
+        tx,
+        repairOrderId: order.id,
+        action: 'PICKUP_CONFIRMED',
+        payload: { escrowReleased: true, finalPaid: true },
+        actorType: 'customer',
+      });
+    });
+
+    const entry = await prisma.repairOrderAuditEntry.findFirstOrThrow({ where: { repairOrderId: order.id } });
+
+    // Structural: the table has no column that could hold a note, IP or free text.
+    expect(Object.keys(entry)).not.toContain('payload');
+    expect(Object.keys(entry)).not.toContain('note');
+    expect(Object.keys(entry)).not.toContain('ip');
+    expect(Object.keys(entry)).not.toContain('actorNote');
+
+    // The stored hash is exactly the hash of the PII-free payload.
+    expect(entry.payloadHash).toBe(sha256Hex(canonicalJson({ escrowReleased: true, finalPaid: true })));
+
+    // And the public proof does not leak the private note.
+    const withProof = await prisma.repairOrder.findUniqueOrThrow({ where: { id: order.id } });
+    const proof = await buildPublicRepairProof(withProof.proofId!);
+    expect(proof).not.toBeNull();
+    expect(JSON.stringify(proof)).not.toContain(note);
+    expect(JSON.stringify(proof)).not.toContain('Customer said');
+  });
+
+  it('generates a unique proofId per new order', async () => {
+    const a = newRepairOrderProofId();
+    const b = newRepairOrderProofId();
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^prf_[A-Za-z0-9_-]{24}$/);
   });
 
   it('serves a PII-free proof by proofId and rejects everything else', async () => {
