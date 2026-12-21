@@ -32,7 +32,13 @@ async function makeOrder() {
     data: { vin: `1HGCM82633A00${Math.floor(Math.random() * 1000)}`, businessId: business.id },
   });
   return prisma.repairOrder.create({
-    data: { businessId: business.id, vehicleId: vehicle.id, totalAmount: 500, depositAmount: 100 },
+    data: {
+      proofId: newRepairOrderProofId(),
+      businessId: business.id,
+      vehicleId: vehicle.id,
+      totalAmount: 500,
+      depositAmount: 100,
+    },
   });
 }
 
@@ -100,7 +106,8 @@ describeDb('Sprint 4 outbox and audit chain', () => {
 
     const chain = await verifyRepairChain(prisma, order.id);
     expect(chain.valid).toBe(true);
-    expect(chain.head).toBe(results[results.length - 1].entryHash);
+    const head = results.reduce((a, b) => (b.sequence > a.sequence ? b : a));
+    expect(chain.head).toBe(head.entryHash);
   });
 
   it('enqueues once and dedupes on the same intent', async () => {

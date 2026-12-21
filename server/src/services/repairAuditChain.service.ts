@@ -144,9 +144,8 @@ export async function verifyRepairChain(
 
   let prev = GENESIS;
   entries.forEach((entry, index) => {
-    if (entry.prevHash !== prev || entry.sequence !== index + 1) {
-      throw new ChainBrokenError(entry.sequence);
-    }
+    if (entry.sequence !== index + 1) throw new ChainBrokenError(entry.sequence, 'sequence_gap');
+    if (entry.prevHash !== prev) throw new ChainBrokenError(entry.sequence, 'prev_hash_mismatch');
     const expected = computeRepairEntryHash({
       prevHash: entry.prevHash,
       sequence: entry.sequence,
@@ -154,15 +153,18 @@ export async function verifyRepairChain(
       createdAtIso: entry.createdAt.toISOString(),
       payloadHash: entry.payloadHash,
     });
-    if (expected !== entry.entryHash) throw new ChainBrokenError(entry.sequence);
+    if (expected !== entry.entryHash) throw new ChainBrokenError(entry.sequence, 'hash_mismatch');
     prev = entry.entryHash;
   });
   return { valid: true, head: entries.length ? entries[entries.length - 1].entryHash : GENESIS };
 }
 
 export class ChainBrokenError extends Error {
-  constructor(public readonly sequence: number) {
-    super(`Repair audit chain broken at sequence ${sequence}`);
+  constructor(
+    public readonly sequence: number,
+    public readonly reason: 'sequence_gap' | 'prev_hash_mismatch' | 'hash_mismatch',
+  ) {
+    super(`Repair audit chain broken at sequence ${sequence}: ${reason}`);
     this.name = 'ChainBrokenError';
   }
 }
