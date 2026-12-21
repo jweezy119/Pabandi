@@ -145,6 +145,7 @@ const ContactSubscriptionPage = lazy(() => import('./pages/crm/settings/ContactS
 const WebhooksPage = lazy(() => import('./pages/crm/settings/WebhooksPage').then((m) => ({ default: m.WebhooksPage })));
 const SetupWizardPage = lazy(() => import('./pages/contact/SetupWizardPage'));
 const CoordinatorCommandSurface = lazy(() => import('./pages/coordinator/CoordinatorCommandSurface'));
+const AutoRepairDashboardPage = lazy(() => import('./pages/auto-repair/AutoRepairDashboardPage'));
 const CapitalOSPage = lazy(() => import('./pages/ledger/LedgerOSPage'));
 const LedgerInvoicesPage = lazy(() => import('./pages/ledger/LedgerInvoicesPage'));
 const InvoicesPage = lazy(() => import('./pages/crm/InvoicesPage'));
@@ -375,6 +376,8 @@ function AnimatedAppRoutes() {
           <Route path="simulator" element={<SimulatorPage />} />
 
           <Route path="coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
+          <Route path="auto-repair" element={<BusinessGuard><AutoRepairDashboardPage /></BusinessGuard>} />
+          <Route path="contact/auto-repair" element={<BusinessGuard><AutoRepairDashboardPage /></BusinessGuard>} />
           <Route path="coordinator/dispatch" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
           <Route path="contact/coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
 

@@ -140,6 +140,7 @@ const OS_ROOT: Record<string, string> = {
   'BookingOS': '/booking',
   'CapitalOS': '/capital',
   'Trust OS': '/trust-os',
+  'Auto Repair OS': '/auto-repair',
   'Project Simulator': '/simulator',
 };
 
@@ -157,6 +158,7 @@ function buildNavFromSettings(settings: any, osName: string, defaultNav?: NavIte
       { path: '/contact/companies', label: 'Companies', icon: 'business', feature: 'clients' },
       { path: '/contact/deals', label: persona.navLabels.deals, icon: 'workspace_premium', feature: 'deals' },
       { path: '/contact/jobs', label: persona.navLabels.jobs, icon: 'work', feature: 'jobs' },
+      { path: '/auto-repair', label: 'Repair Bays', icon: 'directions_car', feature: 'jobs' },
       { path: '/coordinator', label: 'Coordinator', icon: 'precision_manufacturing', feature: 'jobs' },
       { path: '/contact/activities', label: persona.navLabels.activities, icon: 'notifications', feature: 'activities' },
       { path: '/contact/tasks', label: persona.navLabels.tasks, icon: 'check', feature: 'tasks' },

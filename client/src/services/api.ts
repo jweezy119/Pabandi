@@ -1101,6 +1101,46 @@ export const coordinatorService = {
 };
 
 /**
+ * Agentic Auto Repair Vertical — VIN Decoder, Bay Orders, Fair-Price Estimates,
+ * US Supplemental Change Orders, and AI Vision Proof-of-Work DVI Photos.
+ */
+export const autoRepairService = {
+  decodeVin: (vin: string) => apiClient.get(`/vehicles/decode-vin/${encodeURIComponent(vin.trim())}`),
+  getOrders: () => apiClient.get('/auto-repair/orders'),
+  createOrder: (payload: {
+    vin: string;
+    year?: number | null;
+    make?: string | null;
+    model?: string | null;
+    licensePlate?: string;
+    clientName: string;
+    clientPhone: string;
+    serviceType: string;
+  }) => apiClient.post('/auto-repair/orders', payload),
+  updateStatus: (id: string, payload: { status: string; note?: string }) =>
+    apiClient.patch(`/auto-repair/orders/${id}/status`, payload),
+  submitEstimate: (
+    id: string,
+    payload: {
+      items: Array<{ serviceKey?: string; description: string; partName?: string; partCost: number; laborHours: number; laborRate: number }>;
+      depositPercent?: number;
+    }
+  ) => apiClient.post(`/auto-repair/orders/${id}/estimate`, payload),
+  addChangeOrder: (
+    id: string,
+    payload: {
+      items: Array<{ serviceKey?: string; description: string; partName?: string; partCost: number; laborHours: number; laborRate: number }>;
+      reason: string;
+      depositPercent?: number;
+    }
+  ) => apiClient.post(`/auto-repair/orders/${id}/change-order`, payload),
+  uploadPhotos: (
+    id: string,
+    photos: Array<{ kind: 'before' | 'after' | 'inspection'; url: string; label?: string }>
+  ) => apiClient.post(`/auto-repair/orders/${id}/photos`, { photos }),
+};
+
+/**
  * Contact OS — the sales pipeline.
  *
  * Serves `/contact`, which is where leads, deals and activities actually live.

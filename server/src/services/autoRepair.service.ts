@@ -444,6 +444,214 @@ export const autoRepairService = {
 
     return { repairOrder: updated, visionProof };
   },
+
+  /**
+   * Sprint 2 — Shop-Owner Direct Check-In & VIN Intake
+   */
+  async createShopOrder(
+    businessId: string,
+    params: {
+      vin: string;
+      year?: number | null;
+      make?: string | null;
+      model?: string | null;
+      licensePlate?: string;
+      clientName: string;
+      clientPhone: string;
+      serviceType: string;
+      actorId?: string;
+    }
+  ) {
+    const rawVin = (params.vin || '').trim().toUpperCase();
+    if (!rawVin || !params.serviceType?.trim()) {
+      throw new Error('VIN and serviceType are required');
+    }
+
+    let year = params.year ?? null;
+    let make = params.make?.trim() || null;
+    let model = params.model?.trim() || null;
+
+    if (!year && !make && !model) {
+      const decoded = await decodeVinWithNhtsa(rawVin).catch(() => null);
+      if (decoded) {
+        year = decoded.year;
+        make = decoded.make;
+        model = decoded.model;
+      }
+    }
+
+    let vehicle = await prisma.vehicle.findFirst({ where: { vin: rawVin, businessId } });
+    if (!vehicle) {
+      vehicle = await prisma.vehicle.create({
+        data: {
+          businessId,
+          vin: rawVin,
+          year,
+          make,
+          model,
+          licensePlate: params.licensePlate?.trim() || null,
+        },
+      });
+    } else if (params.licensePlate && !vehicle.licensePlate) {
+      vehicle = await prisma.vehicle.update({
+        where: { id: vehicle.id },
+        data: { licensePlate: params.licensePlate.trim() },
+      });
+    }
+
+    const order = await prisma.repairOrder.create({
+      data: {
+        businessId,
+        vehicleId: vehicle.id,
+        clientName: params.clientName?.trim() || 'Vehicle Owner',
+        clientPhone: params.clientPhone?.trim() || null,
+        serviceType: params.serviceType.trim(),
+        status: 'CHECKED_IN',
+        totalAmount: 0,
+        depositAmount: 0,
+        depositPaid: false,
+        isBookedByAgent: false,
+        fairPriceVerified: false,
+        dviPhotos: [] as any,
+        auditLog: [
+          {
+            action: 'SHOP_VEHICLE_CHECKIN',
+            at: new Date().toISOString(),
+            actorId: params.actorId || 'shop',
+            detail: `Checked in ${year ?? ''} ${make ?? ''} ${model ?? ''} (${rawVin}) for ${params.serviceType.trim()}.`.replace(/\s+/g, ' '),
+          },
+        ] as any,
+      },
+      include: { vehicle: true },
+    });
+
+    return {
+      repairOrder: order,
+      magicLinkUrl: `${PUBLIC_APP_URL}/b/${order.id}`,
+    };
+  },
+
+  /**
+   * Sprint 2 — Advance bay status (or Coordinator approval of PENDING_MANUAL_REVIEW)
+   */
+  async updateOrderStatus(
+    orderId: string,
+    businessId: string,
+    params: { status: string; note?: string; actorId?: string }
+  ) {
+    const allowed = ['CHECKED_IN', 'INSPECTING', 'NEEDS_APPROVAL', 'PENDING_MANUAL_REVIEW', 'IN_PROGRESS', 'READY'] as const;
+    if (!allowed.includes(params.status as any)) {
+      throw new Error(`Invalid status "${params.status}"`);
+    }
+
+    const order = await prisma.repairOrder.findFirst({ where: { id: orderId, businessId } });
+    if (!order) throw new Error(`RepairOrder "${orderId}" not found`);
+
+    const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as any[]) : [];
+    const nextLog = [
+      ...existingLog,
+      {
+        action: `STATUS_${params.status}`,
+        at: new Date().toISOString(),
+        actorId: params.actorId || 'shop',
+        from: order.status,
+        to: params.status,
+        note: params.note || null,
+      },
+    ];
+
+    const updated = await prisma.repairOrder.update({
+      where: { id: orderId },
+      data: {
+        status: params.status as any,
+        ...(order.status === 'PENDING_MANUAL_REVIEW' && params.status === 'NEEDS_APPROVAL'
+          ? { fairPriceVerified: true }
+          : {}),
+        auditLog: nextLog as any,
+      },
+      include: { vehicle: true },
+    });
+
+    return updated;
+  },
+
+  /**
+   * Sprint 2 — US Legal Supplemental / Change Order
+   * Appends newly discovered repair items, runs AI Fair-Price Guardrail,
+   * sets status to NEEDS_APPROVAL (or PENDING_MANUAL_REVIEW), and notifies customer via SMS.
+   */
+  async addChangeOrder(
+    orderId: string,
+    businessId: string,
+    params: { items: EstimateLineItem[]; reason: string; depositPercent?: number; actorId?: string }
+  ) {
+    const order = await prisma.repairOrder.findFirst({
+      where: { id: orderId, businessId },
+      include: { vehicle: true, business: { select: { name: true } } },
+    });
+    if (!order) throw new Error(`RepairOrder "${orderId}" not found`);
+
+    const prevEstimate = (order.itemizedEstimate as { items?: EstimateLineItem[] } | null) || {};
+    const prevItems = Array.isArray(prevEstimate.items) ? prevEstimate.items : [];
+
+    const addedItems = params.items.map((item) => ({
+      ...item,
+      description: `[Change Order] ${item.description}`,
+      partCost: Number(item.partCost) || 0,
+      laborHours: Number(item.laborHours) || 0,
+      laborRate: Number(item.laborRate) || 130,
+      total: +((Number(item.partCost) || 0) + (Number(item.laborHours) || 0) * (Number(item.laborRate) || 130)).toFixed(2),
+    }));
+
+    const allItems = [...prevItems, ...addedItems];
+    const totalAmount = +allItems.reduce((s, i) => s + (Number(i.total) || 0), 0).toFixed(2);
+    const depositRatio = Math.max(0.1, Math.min(1, (params.depositPercent ?? 25) / 100));
+    const depositAmount = +(totalAmount * depositRatio).toFixed(2);
+
+    const evaluation = evaluateEstimateFairPrice(addedItems);
+    const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as any[]) : [];
+    const nextLog = [
+      ...existingLog,
+      {
+        action: 'CHANGE_ORDER_ADDED',
+        at: evaluation.evaluatedAt,
+        actorId: params.actorId || 'shop',
+        reason: params.reason || 'Additional repair discovered during inspection',
+        addedCount: addedItems.length,
+        badge: evaluation.badge,
+        summary: evaluation.summary,
+      },
+    ];
+
+    const updated = await prisma.repairOrder.update({
+      where: { id: orderId },
+      data: {
+        status: evaluation.recommendedStatus,
+        itemizedEstimate: { items: allItems, subtotal: totalAmount, depositAmount, changeOrderReason: params.reason } as any,
+        totalAmount,
+        depositAmount,
+        fairPriceVerified: evaluation.passed && order.fairPriceVerified,
+        fairPriceReport: evaluation as any,
+        auditLog: nextLog as any,
+      },
+      include: { vehicle: true },
+    });
+
+    const magicLinkUrl = `${PUBLIC_APP_URL}/b/${updated.id}`;
+    let smsDispatched = false;
+    if (order.clientPhone && evaluation.passed) {
+      try {
+        const { smsService } = await import('./sms.service');
+        const msg = `Pabandi: ${order.business?.name || 'Your shop'} sent a Fair-Price Verified Change Order (${params.reason}). Review & approve before work proceeds: ${magicLinkUrl}`;
+        const res = await (smsService as any).sendSMS(order.clientPhone, msg, businessId);
+        smsDispatched = Boolean(res?.success);
+      } catch {
+        /* non-fatal in dev */
+      }
+    }
+
+    return { repairOrder: updated, fairPriceEvaluation: evaluation, magicLinkUrl, smsDispatched };
+  },
 };
 
 export default autoRepairService;
