@@ -2450,6 +2450,7 @@ model RepairOrder {
   visionProofHash   String?
   visionProofReport Json?
   auditLog          Json?
+  proofId           String?  @unique
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
@@ -2846,4 +2847,46 @@ model McpOAuthToken {
   @@index([clientId])
   @@index([userId])
   @@index([agentKeyId])
+}
+
+model OutboxEvent {
+  id                String   @id @default(cuid())
+  eventType         String
+  aggregateType     String
+  aggregateId       String
+  idempotencyKey    String   @unique
+  payloadHash       String
+  payloadJson       Json
+  status            String   @default("PENDING")
+  attempts          Int      @default(0)
+  maxAttempts       Int      @default(5)
+  nextAttemptAt     DateTime @default(now())
+  lockedAt          DateTime?
+  lockedBy          String?
+  lastError         String?
+  arweaveTxId       String?
+  solanaTxSignature String?
+  chainHash         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([aggregateId])
+}
+
+model RepairOrderAuditEntry {
+  id            String   @id @default(cuid())
+  repairOrderId String
+  sequence      Int
+  action        String
+  payloadHash   String
+  prevHash      String
+  entryHash     String
+  actorType     String
+  actorId       String?
+  createdAt     DateTime @default(now())
+
+  @@unique([repairOrderId, sequence])
+  @@index([repairOrderId, sequence])
+  @@index([repairOrderId])
 }

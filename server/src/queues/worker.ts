@@ -10,6 +10,8 @@ import {
   createPrismaEventRepo,
   createSolanaReader,
 } from '../services/escrowV2Indexer.service';
+import { runOutboxBatch } from '../services/outbox.service';
+import { outboxHandlers } from '../services/outbox.handlers';
 
 /**
  * Dedicated worker process. Render runs this as a separate service with
@@ -78,6 +80,27 @@ if (process.env.RECEIPT_ANCHOR_ENABLED === 'true') {
   };
   setInterval(() => void anchor(), intervalMs);
   void anchor();
+}
+
+// Repair outbox worker. Claims due rows with FOR UPDATE SKIP LOCKED and runs
+// the anchor handlers. When both anchors are off the events were written as
+// SKIPPED_DISABLED at enqueue time, so this drains to zero and costs nothing.
+if (process.env.OUTBOX_WORKER_ENABLED !== 'false') {
+  const outboxIntervalMs = Number(process.env.OUTBOX_WORKER_INTERVAL_MS || 30_000);
+  const drainOutbox = async () => {
+    try {
+      const result = await runOutboxBatch({
+        workerId: 'repair-outbox',
+        limit: 10,
+        handlers: outboxHandlers,
+      });
+      if (result.claimed > 0) logger.info('[Outbox] batch result', result);
+    } catch (error) {
+      logger.warn(`[Outbox] batch failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  setInterval(() => void drainOutbox(), outboxIntervalMs);
+  void drainOutbox();
 }
 
 // Escrow v2 event indexer. Off by default: it needs a reachable RPC and the

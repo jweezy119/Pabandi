@@ -57,6 +57,13 @@ try {
 }
 
 try {
+  const repairProofRouter = require('./repairProof.routes');
+  apiRouter.use('/public/repair', repairProofRouter.default || repairProofRouter);
+} catch {
+  // Optional
+}
+
+try {
   const magicLinkRouter = require('./magicLink.routes');
   apiRouter.use('/public/magic', magicLinkRouter.default || magicLinkRouter);
 } catch {

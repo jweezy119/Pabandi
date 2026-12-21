@@ -5,6 +5,8 @@
 
 import crypto from 'crypto';
 import { prisma } from '../utils/database';
+import { appendRepairAudit } from './repairAuditChain.service';
+import { enqueueOutbox, anchorsEnabled, OUTBOX_EVENT_TYPES } from './outbox.service';
 import { logger } from '../utils/logger';
 import {
   decodeVinWithNhtsa,
@@ -968,33 +970,78 @@ export const autoRepairService = {
 
     const now = new Date();
     const escrowRef = `repair_order_${order.id}`;
-    await prisma.universalEscrow
-      .updateMany({
-        where: { referenceId: escrowRef },
-        data: { status: 'released', settledAt: now },
-      })
-      .catch(() => undefined);
 
-    const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as any[]) : [];
-    await prisma.repairOrder.update({
-      where: { id: order.id },
-      data: {
-        finalPaid: true,
-        pickedUpAt: now,
-        auditLog: [
-          ...existingLog,
-          {
-            action: 'CUSTOMER_PICKUP_CONFIRMED_ESCROW_RELEASED',
-            at: now.toISOString(),
-            ip: params.ip || 'unknown',
-            note: params.note || null,
-          },
-        ] as any,
-      },
+    const outcome = await prisma.$transaction(async (tx) => {
+      // Serialize per order so two concurrent sign-offs cannot fork the chain.
+      await tx.$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${order.id} FOR UPDATE`;
+
+      const fresh = await tx.repairOrder.findUnique({ where: { id: order.id } });
+      if (!fresh) throw new Error(`RepairOrder "${order.id}" not found`);
+      if (fresh.finalPaid) return { alreadyReleased: true, repairOrderId: fresh.id } as const;
+
+      await tx.universalEscrow
+        .updateMany({
+          where: { referenceId: escrowRef },
+          data: { status: 'released', settledAt: now },
+        })
+        .catch(() => undefined);
+
+      // Legacy JSON keeps its shape for the UI, but no longer carries the
+      // caller's IP or free-text note: those belong in a controlled store, not
+      // in a mutable blob that gets copied into exports and support tickets.
+      const existingLog = Array.isArray(fresh.auditLog) ? (fresh.auditLog as any[]) : [];
+      await tx.repairOrder.update({
+        where: { id: fresh.id },
+        data: {
+          finalPaid: true,
+          pickedUpAt: now,
+          auditLog: [
+            ...existingLog,
+            {
+              action: 'CUSTOMER_PICKUP_CONFIRMED_ESCROW_RELEASED',
+              at: now.toISOString(),
+            },
+          ] as any,
+        },
+      });
+
+      const audit = await appendRepairAudit({
+        tx,
+        repairOrderId: fresh.id,
+        action: 'CUSTOMER_PICKUP_CONFIRMED_ESCROW_RELEASED',
+        payload: {
+          escrowReleased: true,
+          finalPaid: true,
+          remainingPaidUsd: 0,
+          orderStatus: 'READY',
+        },
+        actorType: 'customer',
+      });
+
+      await enqueueOutbox({
+        tx,
+        eventType: OUTBOX_EVENT_TYPES.REPAIR_ARWEAVE_ANCHOR,
+        aggregateType: 'RepairOrder',
+        aggregateId: fresh.id,
+        payload: {
+          repairOrderId: fresh.id,
+          action: 'PICKUP_CONFIRMED',
+          finalPaid: true,
+          auditSequence: audit.sequence,
+          auditEntryHash: audit.entryHash,
+          rail: 'square_fiat',
+          escrowPda: null,
+        },
+        anchorEnabled: anchorsEnabled().arweave,
+      });
+
+      return { released: true, repairOrderId: fresh.id, pickedUpAt: now.toISOString() } as const;
     });
 
-    await applyShopTrustSignal(order.businessId, 'PICKUP_COMPLETED');
-    return { released: true, repairOrderId: order.id, pickedUpAt: now.toISOString() };
+    if (outcome.released) {
+      await applyShopTrustSignal(order.businessId, 'PICKUP_COMPLETED');
+    }
+    return outcome;
   },
 
   /**
