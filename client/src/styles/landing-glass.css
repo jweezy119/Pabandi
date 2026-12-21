@@ -1,0 +1,270 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Pabandi Landing — assistant layer
+
+   The landing on main is rendered on the dark .pg-* glass system
+   (glass-theme.css: --pg-ink, --pg-line-strong, --pg-clay). This file adds the
+   floating trigger and dialog on top of those tokens, so it inherits the page's
+   palette instead of shipping its own.
+
+   Additive only: no existing rule is modified or removed.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --pab-assist-blur: 20px;
+}
+
+/* ── Floating trigger ────────────────────────────────────────────────────── */
+
+.pabandi-assistant-trigger {
+  position: fixed;
+  right: max(1.25rem, env(safe-area-inset-right));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.05rem;
+  border-radius: 999px;
+  font: 600 0.9rem/1 var(--pg-sans, system-ui, sans-serif);
+  color: var(--pg-ink, #eef0f6);
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+  -webkit-backdrop-filter: blur(var(--pab-assist-blur)) saturate(145%);
+  backdrop-filter: blur(var(--pab-assist-blur)) saturate(145%);
+  border: 1px solid var(--pg-line-strong, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
+  transition: transform 180ms cubic-bezier(0.25, 0.9, 0.35, 1), box-shadow 180ms ease;
+}
+
+.pabandi-assistant-trigger:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 26px 56px -18px rgba(0, 0, 0, 0.8);
+}
+
+.pabandi-assistant-trigger:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.pabandi-assistant-trigger:focus-visible {
+  outline: 2px solid var(--pg-clay, #c97b5a);
+  outline-offset: 3px;
+}
+
+/* ── Dialog ───────────────────────────────────────────────────────────────── */
+
+.pabandi-assistant {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: min(34rem, calc(100vh - 4rem));
+  overflow: hidden;
+  border-radius: 20px;
+  color: var(--pg-ink, #eef0f6);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.03));
+  -webkit-backdrop-filter: blur(var(--pab-assist-blur)) saturate(150%);
+  backdrop-filter: blur(var(--pab-assist-blur)) saturate(150%);
+  border: 1px solid var(--pg-line-strong, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.75);
+  animation: pabandi-assistant-in 220ms cubic-bezier(0.25, 0.9, 0.35, 1);
+}
+
+@keyframes pabandi-assistant-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pabandi-assistant__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--pg-line, rgba(255, 255, 255, 0.08));
+}
+
+.pabandi-assistant__identity {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.pabandi-assistant__orb {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: #0b0d14;
+  background: linear-gradient(140deg, var(--pg-amber, #f0b46a), var(--pg-clay, #c97b5a));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.pabandi-assistant__name {
+  margin: 0;
+  font: 600 0.9rem/1.2 var(--pg-sans, system-ui, sans-serif);
+  color: var(--pg-ink, #eef0f6);
+}
+
+.pabandi-assistant__status {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--pg-muted, #9aa3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pabandi-assistant__close {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid var(--pg-line, rgba(255, 255, 255, 0.08));
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--pg-ink, #eef0f6);
+  cursor: pointer;
+}
+
+.pabandi-assistant__close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pabandi-assistant__close:focus-visible {
+  outline: 2px solid var(--pg-clay, #c97b5a);
+  outline-offset: 2px;
+}
+
+.pabandi-assistant__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.pabandi-msg {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  max-width: 100%;
+}
+
+.pabandi-msg--user {
+  margin-left: auto;
+  max-width: 85%;
+  padding: 0.5rem 0.7rem;
+  border-radius: 14px 14px 4px 14px;
+  color: #0b0d14;
+  font-weight: 500;
+  background: linear-gradient(140deg, var(--pg-amber, #f0b46a), var(--pg-clay, #c97b5a));
+}
+
+.pabandi-msg--bot {
+  padding: 0.6rem 0.75rem;
+  border-radius: 14px 14px 14px 4px;
+  color: var(--pg-ink, #eef0f6);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--pg-line, rgba(255, 255, 255, 0.08));
+}
+
+.pabandi-msg__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.pabandi-msg__link {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  color: var(--pg-amber, #f0b46a);
+  background: rgba(240, 180, 106, 0.12);
+  border: 1px solid rgba(240, 180, 106, 0.28);
+}
+
+.pabandi-msg__link:hover {
+  background: rgba(240, 180, 106, 0.2);
+}
+
+.pabandi-assistant__form {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.7rem 0.8rem 0.85rem;
+  border-top: 1px solid var(--pg-line, rgba(255, 255, 255, 0.08));
+}
+
+.pabandi-assistant__form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--pg-line, rgba(255, 255, 255, 0.08));
+  background: rgba(7, 9, 18, 0.55);
+  font: 400 0.85rem/1.2 var(--pg-sans, system-ui, sans-serif);
+  color: var(--pg-ink, #eef0f6);
+}
+
+.pabandi-assistant__form input::placeholder {
+  color: var(--pg-dim, #6b7389);
+}
+
+.pabandi-assistant__form input:focus {
+  outline: none;
+  border-color: var(--pg-clay, #c97b5a);
+  box-shadow: 0 0 0 3px rgba(201, 123, 90, 0.22);
+}
+
+.pabandi-assistant__form button {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 0;
+  color: #0b0d14;
+  background: linear-gradient(140deg, var(--pg-amber, #f0b46a), var(--pg-clay, #c97b5a));
+  cursor: pointer;
+}
+
+.pabandi-assistant__form button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pabandi-assistant__form button:focus-visible {
+  outline: 2px solid var(--pg-ink, #eef0f6);
+  outline-offset: 2px;
+}
+
+/* ── Motion ──────────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .pabandi-assistant {
+    animation: none;
+  }
+  .pabandi-assistant-trigger {
+    transition: none;
+  }
+}

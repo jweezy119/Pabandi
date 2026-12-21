@@ -1,6 +1,7 @@
 @import "./styles/warm-clay.css";
 @import "./styles/mode-themes.css";
 @import "./styles/dark-theme.css";
+@import "./styles/landing-glass.css";
 @import "./styles/glass-theme.css";
 /* Last: theme-aware contrast guarantees and motion polish. */
 @import "./styles/contrast-fixes.css";
