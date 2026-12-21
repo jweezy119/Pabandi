@@ -1,11 +1,15 @@
--- Production migration for Agentic US Auto Repair (Vehicle, RepairOrder, DviMediaAsset, US BAR legal fields, escrow balance tracking)
+-- Production migration for Agentic US Auto Repair (schema-isolated for Prisma migrate diff)
 
 ALTER TABLE "Business" ADD COLUMN IF NOT EXISTS "fairPriceScore" DOUBLE PRECISION NOT NULL DEFAULT 85.0;
 ALTER TABLE "Business" ADD COLUMN IF NOT EXISTS "communicationScore" DOUBLE PRECISION NOT NULL DEFAULT 85.0;
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'RepairOrderStatus') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_type t
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = current_schema() AND t.typname = 'RepairOrderStatus'
+  ) THEN
     CREATE TYPE "RepairOrderStatus" AS ENUM (
       'CHECKED_IN',
       'INSPECTING',
@@ -27,7 +31,7 @@ CREATE TABLE IF NOT EXISTS "Vehicle" (
   "model" TEXT,
   "licensePlate" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "Vehicle_pkey" PRIMARY KEY ("id")
 );
 
@@ -66,7 +70,7 @@ CREATE TABLE IF NOT EXISTS "RepairOrder" (
   "visionProofReport" JSONB,
   "auditLog" JSONB,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "RepairOrder_pkey" PRIMARY KEY ("id")
 );
 
@@ -88,21 +92,33 @@ CREATE INDEX IF NOT EXISTS "RepairOrder_status_idx" ON "RepairOrder"("status");
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Vehicle_businessId_fkey') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_namespace n ON n.oid = c.connamespace
+    WHERE n.nspname = current_schema() AND c.conname = 'Vehicle_businessId_fkey'
+  ) THEN
     ALTER TABLE "Vehicle"
       ADD CONSTRAINT "Vehicle_businessId_fkey"
       FOREIGN KEY ("businessId") REFERENCES "Business"("id")
       ON DELETE SET NULL ON UPDATE CASCADE;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'RepairOrder_businessId_fkey') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_namespace n ON n.oid = c.connamespace
+    WHERE n.nspname = current_schema() AND c.conname = 'RepairOrder_businessId_fkey'
+  ) THEN
     ALTER TABLE "RepairOrder"
       ADD CONSTRAINT "RepairOrder_businessId_fkey"
       FOREIGN KEY ("businessId") REFERENCES "Business"("id")
       ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'RepairOrder_vehicleId_fkey') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_namespace n ON n.oid = c.connamespace
+    WHERE n.nspname = current_schema() AND c.conname = 'RepairOrder_vehicleId_fkey'
+  ) THEN
     ALTER TABLE "RepairOrder"
       ADD CONSTRAINT "RepairOrder_vehicleId_fkey"
       FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id")
