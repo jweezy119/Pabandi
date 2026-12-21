@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import { Building2, Users, Bot, Tag } from 'lucide-react';
 import { GUARANTEE_STEPS } from '../components/GuaranteeVisuals';
 import { LiveEscrowPreview } from '../components/landing/LiveEscrowPreview';
+import { LandingAssistant } from '../components/LandingAssistant';
 import LiquidDistortion from '../components/landing/LiquidDistortion';
 import { apiClient, API_HOST } from '../services/api';
 import GlassNavHeader, { type GlassNavLink } from '../components/GlassNavHeader';
@@ -714,6 +715,8 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
+
+      <LandingAssistant />
     </div>
   );
 }
