@@ -63,6 +63,9 @@ CREATE TABLE "RepairOrderAuditEntry" (
 CREATE INDEX "RepairOrderAuditEntry_repairOrderId_sequence_idx"
   ON "RepairOrderAuditEntry"("repairOrderId", "sequence");
 
+CREATE INDEX "RepairOrderAuditEntry_repairOrderId_idx"
+  ON "RepairOrderAuditEntry"("repairOrderId");
+
 -- ── RepairOrder.proofId ────────────────────────────────────────────────────
 -- Unguessable public handle. The verification endpoint resolves only by this,
 -- never by VIN, so there is nothing to enumerate.

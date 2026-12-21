@@ -2451,6 +2451,7 @@ model RepairOrder {
   visionProofReport Json?
   auditLog          Json?
   proofId           String?  @unique
+  auditEntries      RepairOrderAuditEntry[]
   internalNote      String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -2878,6 +2879,7 @@ model OutboxEvent {
 model RepairOrderAuditEntry {
   id            String   @id @default(cuid())
   repairOrderId String
+  repairOrder   RepairOrder @relation(fields: [repairOrderId], references: [id], onDelete: Cascade)
   sequence      Int
   action        String
   payloadHash   String
