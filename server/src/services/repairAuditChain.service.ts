@@ -97,6 +97,11 @@ export async function appendRepairAudit(
       entryHash,
       actorType,
       actorId: actorId ?? null,
+      // Send the exact value that went into the hash. Relying on the column
+      // default lets Postgres substitute CURRENT_TIMESTAMP, which differs from
+      // the app clock by whatever the transaction did in between - and that
+      // difference silently breaks the chain on every row.
+      createdAt,
     },
   });
 
