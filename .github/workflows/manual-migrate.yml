@@ -80,19 +80,21 @@ jobs:
           # Tolerant of a migration that is not in a failed state — the resolve is a
           # no-op then, and failing the job over that would make it unrunnable again,
           # which is the exact bug this step exists to remove.
-          set +e
-          output=$(npx prisma migrate resolve --rolled-back 20261015_client_totals_backfill 2>&1)
-          status=$?
-          set -e
-          echo "$output"
-          if [ $status -ne 0 ]; then
-            if echo "$output" | grep -qE "not in a failed state|is not in a failed state|P3008"; then
-              echo "No failed record to clear."
-            else
-              echo "::error::migrate resolve --rolled-back failed for an unexpected reason"
-              exit $status
+          for mig in 20261015_client_totals_backfill 20261221_sync_migration_schema; do
+            set +e
+            output=$(npx prisma migrate resolve --rolled-back "$mig" 2>&1)
+            status=$?
+            set -e
+            echo "$output"
+            if [ $status -ne 0 ]; then
+              if echo "$output" | grep -qE "not in a failed state|is not in a failed state|P3008|P3017"; then
+                echo "No failed record to clear for $mig."
+              else
+                echo "::error::migrate resolve --rolled-back failed for $mig"
+                exit $status
+              fi
             fi
-          fi
+          done
 
       - name: Run Prisma Migrations
         env:

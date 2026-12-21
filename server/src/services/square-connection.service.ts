@@ -396,3 +396,29 @@ export function parseUniversalEscrowNote(note: string | null | undefined): { ref
   if (!referenceId) return null;
   return { referenceId };
 }
+
+/**
+ * US Auto Repair Magic Link escrow deposit & final pickup balance notes:
+ *   - `pabandi:repair_order:<id>` or `pabandi:repair_order:<id>:deposit`
+ *   - `pabandi:repair_order:<id>:balance`
+ */
+export const REPAIR_ORDER_NOTE_PREFIX = 'pabandi:repair_order:';
+
+export function repairOrderNote(repairOrderId: string, stage: 'deposit' | 'balance' = 'deposit'): string {
+  return stage === 'balance'
+    ? `${REPAIR_ORDER_NOTE_PREFIX}${repairOrderId}:balance`
+    : `${REPAIR_ORDER_NOTE_PREFIX}${repairOrderId}`;
+}
+
+export function parseRepairOrderNote(
+  note: string | null | undefined,
+): { repairOrderId: string; stage: 'deposit' | 'balance' } | null {
+  if (!note || !note.startsWith(REPAIR_ORDER_NOTE_PREFIX)) return null;
+  const rest = note.slice(REPAIR_ORDER_NOTE_PREFIX.length).trim();
+  if (!rest) return null;
+  const parts = rest.split(':');
+  const repairOrderId = parts[0]?.trim();
+  if (!repairOrderId) return null;
+  const stage = parts[1]?.toLowerCase() === 'balance' ? 'balance' : 'deposit';
+  return { repairOrderId, stage };
+}

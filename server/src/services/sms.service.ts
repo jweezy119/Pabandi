@@ -373,26 +373,40 @@ export class SMSService {
     }
   }
 
-  private formatPhone(phone: string): string {
-    // Normalize to +92 format for Pakistan
-    let cleaned = phone.replace(/[^\d+]/g, '');
-    if (cleaned.startsWith('0')) {
-      cleaned = '+92' + cleaned.substring(1);
-    } else if (cleaned.startsWith('92') && !cleaned.startsWith('+92')) {
-      cleaned = '+' + cleaned;
-    } else if (!cleaned.startsWith('+')) {
-      cleaned = '+' + cleaned;
+  public formatPhone(phone: string): string {
+    // Normalize US/Canada (+1 NANP) and international/Pakistani (+92) numbers to E.164
+    const cleaned = phone.replace(/[^\d+]/g, '');
+    if (!cleaned) return '';
+    if (cleaned.startsWith('+')) {
+      return cleaned;
     }
-    return cleaned;
+    // Pakistani mobile: 03XXXXXXXXX (11 digits) or 923XXXXXXXXX (12 digits)
+    if (cleaned.startsWith('03') && cleaned.length === 11) {
+      return '+92' + cleaned.substring(1);
+    }
+    if (cleaned.startsWith('92') && cleaned.length === 12) {
+      return '+' + cleaned;
+    }
+    // US / Canada NANP: 10 digits (NXX-NXX-XXXX) or 11 digits starting with 1
+    if (cleaned.length === 10 && /^[2-9]\d{2}[2-9]\d{6}$/.test(cleaned)) {
+      return '+1' + cleaned;
+    }
+    if (cleaned.length === 11 && cleaned.startsWith('1')) {
+      return '+' + cleaned;
+    }
+    if (cleaned.startsWith('0')) {
+      return '+92' + cleaned.substring(1);
+    }
+    return '+' + cleaned;
   }
 
-  private async estimateCost(messageSid: string, provider: 'TWILIO' | 'VONAGE'): Promise<number> {
-    // Approximate cost in PKR
+  private async estimateCost(_messageSid: string, provider: 'TWILIO' | 'VONAGE', toPhone?: string): Promise<number> {
+    // Approximate cost in USD cents / minor units for US (+1) vs international
+    const isUs = (toPhone || '').startsWith('+1');
     if (provider === 'TWILIO') {
-      // Twilio Pakistan: ~$0.05/SMS ≈ PKR 14
-      return 14;
+      return isUs ? 0.0079 : 14;
     }
-    return 10; // Vonage estimate
+    return isUs ? 0.0075 : 10;
   }
 }
 

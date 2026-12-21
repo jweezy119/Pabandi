@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -47,6 +47,22 @@ interface MagicLinkData {
   amount: number;
   totalAmount?: number;
   depositAmount?: number;
+  amountPaid?: number;
+  remainingBalanceUsd?: number;
+  finalPaid?: boolean;
+  pickedUpAt?: string | null;
+  odometerIn?: number | null;
+  odometerOut?: number | null;
+  obdCodes?: string[];
+  obdExplanation?: string | null;
+  taxRatePct?: number;
+  shopSuppliesFee?: number;
+  returnOldParts?: boolean;
+  customerConsent?: {
+    authorizedAt?: string;
+    authorizedTotalUsd?: number;
+    returnOldParts?: boolean;
+  } | null;
   currency: string;
   usdAmount: number;
   pkrAmount: number;
@@ -67,8 +83,15 @@ interface MagicLinkData {
   } | null;
   itemizedEstimate?: {
     items?: EstimateItem[];
+    partsSubtotal?: number;
+    laborSubtotal?: number;
     subtotal?: number;
+    shopSuppliesFee?: number;
+    taxRatePct?: number;
+    taxAmount?: number;
+    grandTotal?: number;
     depositAmount?: number;
+    changeOrderReason?: string;
   } | null;
   dviPhotos?: DviPhoto[];
   visionProofHash?: string | null;
@@ -127,6 +150,10 @@ export default function MagicLinkPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutStage, setCheckoutStage] = useState<'deposit' | 'balance'>('deposit');
+  const [returnOldParts, setReturnOldParts] = useState(false);
+  const [consentAgreed, setConsentAgreed] = useState(true);
+  const [pickupConfirming, setPickupConfirming] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
@@ -241,6 +268,43 @@ export default function MagicLinkPage() {
     );
   }
 
+  const handleApproveAndOpenCheckout = async (stage: 'deposit' | 'balance') => {
+    if (!data) return;
+    setCheckoutStage(stage);
+    if (data.type === 'repair_order' && stage === 'deposit') {
+      try {
+        await fetch(`${API_HOST}/api/v1/public/magic/${data.id}/consent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            returnOldParts,
+            customerSignatureName: data.client?.name || 'Vehicle Owner',
+          }),
+        });
+      } catch {
+        /* non-blocking */
+      }
+    }
+    setCheckoutOpen(true);
+  };
+
+  const handleConfirmZeroBalancePickup = async () => {
+    if (!data) return;
+    setPickupConfirming(true);
+    try {
+      const res = await fetch(`${API_HOST}/api/v1/public/magic/${data.id}/confirm-pickup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: 'Customer confirmed pickup via Magic Link' }),
+      });
+      if (res.ok) {
+        await fetchMagicData(data.id);
+      }
+    } finally {
+      setPickupConfirming(false);
+    }
+  };
+
   const isRepairOrder = data.type === 'repair_order';
   const activeStepIdx = isRepairOrder ? stepIndexFor(data.status) : 0;
   const estimateItems = data.itemizedEstimate?.items ?? [];
@@ -248,6 +312,8 @@ export default function MagicLinkPage() {
   const overallTrust = Math.round(data.business.trustScore ?? 85);
   const fairPriceScore = Math.round(data.business.fairPriceScore ?? 88);
   const commScore = Math.round(data.business.communicationScore ?? 90);
+  const remainingBalanceUsd = Number(data.remainingBalanceUsd ?? 0);
+  const readyForFinalSettlement = isRepairOrder && data.status === 'READY' && !data.finalPaid;
   const needsApproval = isRepairOrder && data.status === 'NEEDS_APPROVAL' && !data.isPaid;
   const pendingReview = isRepairOrder && data.status === 'PENDING_MANUAL_REVIEW';
 
@@ -448,24 +514,49 @@ export default function MagicLinkPage() {
               </div>
             )}
 
-            {/* Vehicle Card */}
+            {/* Vehicle Card + Mileage & Plain-English OBD-II Diagnostics */}
             {data.vehicle && (
               <div
-                className="p-3.5 rounded-xl flex items-center justify-between gap-2"
+                className="p-3.5 rounded-xl space-y-2"
                 style={{ background: 'rgba(7,9,18,0.5)', border: '1px solid var(--pg-line)' }}
               >
-                <div>
-                  <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>
-                    Vehicle
-                  </span>
-                  <span className="font-bold text-sm text-white">
-                    {[data.vehicle.year, data.vehicle.make, data.vehicle.model].filter(Boolean).join(' ') || 'Vehicle on Lift'}
-                  </span>
-                  <span className="block text-[11px] font-mono mt-0.5" style={{ color: 'var(--pg-muted)' }}>
-                    VIN: {data.vehicle.vin}
-                    {data.vehicle.licensePlate ? ` · Plate ${data.vehicle.licensePlate}` : ''}
-                  </span>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>
+                      Vehicle
+                    </span>
+                    <span className="font-bold text-sm text-white">
+                      {[data.vehicle.year, data.vehicle.make, data.vehicle.model].filter(Boolean).join(' ') || 'Vehicle on Lift'}
+                    </span>
+                    <span className="block text-[11px] font-mono mt-0.5" style={{ color: 'var(--pg-muted)' }}>
+                      VIN: {data.vehicle.vin}
+                      {data.vehicle.licensePlate ? ` · Plate ${data.vehicle.licensePlate}` : ''}
+                    </span>
+                  </div>
+                  {(data.odometerIn != null || data.odometerOut != null) && (
+                    <div className="text-right font-mono text-[11px]" style={{ color: 'var(--pg-muted)' }}>
+                      {data.odometerIn != null && <span className="block">In: {data.odometerIn.toLocaleString()} mi</span>}
+                      {data.odometerOut != null && <span className="block text-white">Out: {data.odometerOut.toLocaleString()} mi</span>}
+                    </div>
+                  )}
                 </div>
+
+                {data.obdCodes && data.obdCodes.length > 0 && (
+                  <div
+                    className="p-2.5 rounded-lg text-xs space-y-1"
+                    style={{ background: 'rgba(124,140,255,0.1)', border: '1px solid rgba(124,140,255,0.28)' }}
+                  >
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-[#c4cbff] uppercase">
+                      <Wrench size={11} />
+                      <span>OBD-II Plain-English Diagnostic ({data.obdCodes.join(', ')})</span>
+                    </div>
+                    {data.obdExplanation && (
+                      <p className="m-0 text-[11px] leading-relaxed" style={{ color: 'var(--pg-muted)' }}>
+                        {data.obdExplanation}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -550,6 +641,39 @@ export default function MagicLinkPage() {
                   </span>
                 </div>
               ))}
+
+              {/* US State BAR Tax & Shop Supplies Summary */}
+              {((data.itemizedEstimate?.shopSuppliesFee ?? 0) > 0 || (data.itemizedEstimate?.taxAmount ?? 0) > 0) && (
+                <div
+                  className="p-3 rounded-xl space-y-1 text-[11px] font-mono"
+                  style={{ background: 'rgba(7,9,18,0.35)', border: '1px solid var(--pg-line)', color: 'var(--pg-muted)' }}
+                >
+                  {(data.itemizedEstimate?.partsSubtotal ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Parts Subtotal</span>
+                      <span>${Number(data.itemizedEstimate?.partsSubtotal).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {(data.itemizedEstimate?.laborSubtotal ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Labor Subtotal</span>
+                      <span>${Number(data.itemizedEstimate?.laborSubtotal).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {(data.itemizedEstimate?.shopSuppliesFee ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Shop Supplies / EPA Fee</span>
+                      <span>${Number(data.itemizedEstimate?.shopSuppliesFee).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {(data.itemizedEstimate?.taxAmount ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Sales Tax ({data.itemizedEstimate?.taxRatePct ?? data.taxRatePct ?? 0}%)</span>
+                      <span>${Number(data.itemizedEstimate?.taxAmount).toFixed(2)}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -560,12 +684,16 @@ export default function MagicLinkPage() {
           >
             <div>
               <span className="text-[10px] font-mono uppercase block" style={{ color: 'var(--pg-dim)' }}>
-                {isRepairOrder ? 'Escrow Deposit Due Now' : 'Total Due'}
+                {readyForFinalSettlement
+                  ? 'Final Pickup Balance Due'
+                  : isRepairOrder
+                  ? 'Escrow Deposit Due Now'
+                  : 'Total Due'}
               </span>
               <div className="flex items-baseline gap-1.5 mt-0.5">
                 <span className="text-2xl font-black text-white tracking-tight" style={{ fontFamily: 'var(--pg-display)' }}>
                   {isRepairOrder || data.currency === 'USD'
-                    ? `$${data.usdAmount.toFixed(2)}`
+                    ? `$${(readyForFinalSettlement ? remainingBalanceUsd : data.usdAmount).toFixed(2)}`
                     : `Rs. ${data.pkrAmount.toLocaleString()}`}
                 </span>
                 <span className="text-xs font-mono font-bold" style={{ color: 'var(--pg-clay)' }}>
@@ -584,7 +712,9 @@ export default function MagicLinkPage() {
                     ${Number(data.totalAmount).toFixed(2)} USD
                   </span>
                   <span className="block text-[10px] font-mono" style={{ color: 'var(--pg-green)' }}>
-                    Balance on pickup
+                    {(data.amountPaid ?? 0) > 0
+                      ? `$${Number(data.amountPaid).toFixed(2)} paid in escrow`
+                      : 'Balance on pickup'}
                   </span>
                 </>
               ) : (
@@ -598,24 +728,90 @@ export default function MagicLinkPage() {
             </div>
           </div>
 
-          {/* Paid Banner OR 1-Tap Approval CTA */}
-          {data.isPaid ? (
+          {/* Paid / Pickup Release / 1-Tap Approval CTA */}
+          {isRepairOrder && data.finalPaid ? (
+            <div
+              className="p-4 rounded-2xl text-center space-y-2"
+              style={{ background: 'rgba(94,227,154,0.12)', border: '1px solid rgba(94,227,154,0.4)' }}
+            >
+              <CheckCircle2 size={30} style={{ color: 'var(--pg-green)' }} className="mx-auto" />
+              <h3 className="font-bold text-sm text-white m-0">Paid in Full &amp; Escrow Released</h3>
+              <p className="text-xs m-0" style={{ color: 'var(--pg-muted)' }}>
+                Your vehicle repair &amp; Vision Proof-of-Work are permanently recorded in your Pabandi Service History.
+              </p>
+            </div>
+          ) : readyForFinalSettlement ? (
+            <div className="space-y-2.5 pt-1">
+              {remainingBalanceUsd > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void handleApproveAndOpenCheckout('balance')}
+                  className="pg-btn pg-btn-primary pg-btn-lg w-full"
+                >
+                  <CreditCard size={18} />
+                  <span>Pay Final Balance &amp; Pick Up (${remainingBalanceUsd.toFixed(2)})</span>
+                  <ArrowRight size={17} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pickupConfirming}
+                  onClick={() => void handleConfirmZeroBalancePickup()}
+                  className="pg-btn pg-btn-primary pg-btn-lg w-full"
+                >
+                  <CheckCircle2 size={18} />
+                  <span>{pickupConfirming ? 'Releasing Escrow…' : 'Confirm Vehicle Pickup & Release Escrow'}</span>
+                </button>
+              )}
+            </div>
+          ) : data.isPaid ? (
             <div
               className="p-4 rounded-2xl text-center space-y-2"
               style={{ background: 'rgba(94,227,154,0.1)', border: '1px solid rgba(94,227,154,0.35)' }}
             >
               <CheckCircle2 size={28} style={{ color: 'var(--pg-green)' }} className="mx-auto" />
-              <h3 className="font-bold text-sm text-white m-0">Deposit Funded &amp; Approved</h3>
+              <h3 className="font-bold text-sm text-white m-0">Deposit Funded &amp; Repair In Progress</h3>
               <p className="text-xs m-0" style={{ color: 'var(--pg-muted)' }}>
-                Funds are held safely in Pabandi Escrow and release only when your repair is verified complete.
+                Funds are held safely in Pabandi Escrow. We&apos;ll text you as soon as your vehicle is READY for pickup.
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5 pt-1">
+            <div className="space-y-3 pt-1">
+              {isRepairOrder && (
+                <div
+                  className="p-3 rounded-xl space-y-2 text-xs"
+                  style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}
+                >
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consentAgreed}
+                      onChange={(e) => setConsentAgreed(e.target.checked)}
+                      className="mt-0.5 accent-[#e08a63]"
+                    />
+                    <span style={{ color: 'var(--pg-muted)' }}>
+                      I authorize {data.business.name} to perform the itemized repairs above up to{' '}
+                      <strong className="text-white">${Number(data.totalAmount || data.usdAmount).toFixed(2)} USD</strong>.
+                    </span>
+                  </label>
+                  <label className="flex items-center gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={returnOldParts}
+                      onChange={(e) => setReturnOldParts(e.target.checked)}
+                      className="accent-[#e08a63]"
+                    />
+                    <span style={{ color: 'var(--pg-dim)' }}>
+                      Save and return my replaced old parts at pickup (US BAR consumer right)
+                    </span>
+                  </label>
+                </div>
+              )}
+
               <button
                 type="button"
-                disabled={pendingReview}
-                onClick={() => setCheckoutOpen(true)}
+                disabled={pendingReview || (isRepairOrder && !consentAgreed)}
+                onClick={() => void handleApproveAndOpenCheckout('deposit')}
                 className="pg-btn pg-btn-primary pg-btn-lg w-full"
               >
                 <CreditCard size={18} />
@@ -690,14 +886,20 @@ export default function MagicLinkPage() {
       <PabandiCheckoutModal
         open={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}
-        title={data.title}
+        title={
+          isRepairOrder && checkoutStage === 'balance'
+            ? `${data.title} — Final Pickup Balance`
+            : data.title
+        }
         subtitle={`To: ${data.business.name}`}
-        amount={data.usdAmount}
+        amount={isRepairOrder && checkoutStage === 'balance' ? remainingBalanceUsd : data.usdAmount}
         currency={isRepairOrder ? 'USD' : data.currency}
         referenceId={data.id}
         squareNote={
           isRepairOrder
-            ? `pabandi:repair_order:${data.id}`
+            ? checkoutStage === 'balance'
+              ? `pabandi:repair_order:${data.id}:balance`
+              : `pabandi:repair_order:${data.id}`
             : data.type === 'invoice'
             ? `pabandi:invoice:${data.id}:${data.number || '1'}`
             : `pabandi:booking:${data.id}`
@@ -706,12 +908,19 @@ export default function MagicLinkPage() {
         initialRail="square"
         onSuccess={() => {
           setCheckoutOpen(false);
+          if (id) {
+            void fetchMagicData(id);
+          }
           setData((prev) =>
             prev
               ? {
                   ...prev,
                   isPaid: true,
-                  status: prev.type === 'repair_order' ? 'IN_PROGRESS' : prev.status,
+                  finalPaid: prev.type === 'repair_order' && checkoutStage === 'balance' ? true : prev.finalPaid,
+                  status:
+                    prev.type === 'repair_order' && checkoutStage === 'deposit' && prev.status === 'NEEDS_APPROVAL'
+                      ? 'IN_PROGRESS'
+                      : prev.status,
                 }
               : null
           );

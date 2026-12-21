@@ -18,6 +18,7 @@ export const TOOL_SCOPES: Record<string, string[]> = {
   pabandi_search_auto_repair: ['directory'],
   pabandi_book_auto_repair: ['booking'],
   pabandi_check_shop_trust: ['trust'],
+  pabandi_get_repair_status: ['booking_read', 'booking', 'directory'],
   pabandi_search_verified_supply: ['directory'],
   pabandi_get_supply_terms: ['directory', 'trust'],
   pabandi_ai_status: ['directory'],

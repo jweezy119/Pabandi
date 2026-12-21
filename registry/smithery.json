@@ -94,6 +94,10 @@
       "description": "Check an auto repair shop's ML-calculated Pabandi Trust Score including Fair Price Score, Communication Score, and verified inspection proof metrics."
     },
     {
+      "name": "pabandi_get_repair_status",
+      "description": "Track live bay status of an auto RepairOrder, including FairPriceVerified badge, Vision Proof-of-Work SHA-256 hash, OBD-II plain-English diagnostics, and escrow deposit/remaining balance."
+    },
+    {
       "name": "pabandi_search_verified_supply",
       "description": "Search KYB + Trust Passport verified suppliers (starting with US-IL auto repair). Strictly returns only active shops with valid license/insurance proof hashes, active TrustPassport, settledEscrowCount, and disputeRate."
     },

@@ -10,12 +10,20 @@ import {
   parseBookingNote,
   parseAgentEscrowNote,
   parseUniversalEscrowNote,
+  parseRepairOrderNote,
   invoiceNote,
   bookingNote,
   agentEscrowNote,
   universalEscrowNote,
+  repairOrderNote,
 } from '../services/square-connection.service';
-import { settleSquareInvoice, settleSquareBooking, getInvoiceTotals } from '../services/squareSettlement';
+import {
+  settleSquareInvoice,
+  settleSquareBooking,
+  settleSquareRepairOrder,
+  getRepairOrderAmountDueCents,
+  getInvoiceTotals,
+} from '../services/squareSettlement';
 import { processSquareRefund } from '../services/squareRefund.service';
 import { ensureSquarePayoutDispatched } from '../services/square-payout-alert.service';
 import { handleFeeInvoiceEvent } from '../services/fee-statement.service';
@@ -29,7 +37,7 @@ import { recordSquareAnomaly } from '../services/square-anomaly.service';
 
 
 type SquareCheckoutTarget = {
-  kind: 'invoice' | 'booking' | 'agentEscrow' | 'universalEscrow';
+  kind: 'invoice' | 'booking' | 'agentEscrow' | 'universalEscrow' | 'repairOrder';
   referenceId: string;
   amountCents: number;
   currency: string;
@@ -152,6 +160,25 @@ async function resolveSquareCheckoutTarget(args: {
       currency: universal.currency || 'USD',
       note: universalEscrowNote(universal.referenceId),
       hasPayoutMethod: userHasPayoutMethod(sellerUser),
+    };
+  }
+
+  const repairRef = parseRepairOrderNote(args.note) || parseRepairOrderNote(args.referenceId);
+  if (repairRef) {
+    const repairOrder = await prisma.repairOrder.findUnique({
+      where: { id: repairRef.repairOrderId },
+    });
+    if (!repairOrder || repairOrder.status === 'PENDING_MANUAL_REVIEW') return null;
+    const amountCents = getRepairOrderAmountDueCents(repairOrder, repairRef.stage);
+    if (amountCents <= 0) return null;
+    return {
+      kind: 'repairOrder',
+      referenceId: `${repairOrder.id}_${repairRef.stage}`,
+      amountCents,
+      currency: 'USD',
+      note: repairOrderNote(repairOrder.id, repairRef.stage),
+      // RepairOrder funds are held in Pabandi UniversalEscrow first and released on pickup.
+      hasPayoutMethod: true,
     };
   }
 
@@ -611,6 +638,32 @@ const finalizePayment = async (result: any, res: Response) => {
           return res.status(500).json({ received: false, error: 'Booking settlement failed; Square will retry' });
         }
       }
+
+      if (result.repairOrderId) {
+        try {
+          const outcome = await settleSquareRepairOrder({
+            repairOrderId: result.repairOrderId,
+            stage: result.repairOrderStage === 'balance' ? 'balance' : 'deposit',
+            paymentId: result.paymentId,
+            amountCents: result.amountCents ?? null,
+            currency: result.currency ?? null,
+            source: 'square-webhook',
+          });
+          if (outcome.status === 'settled') {
+            logger.info(
+              `[SquareWebhook] RepairOrder ${outcome.repairOrderId} (${outcome.stage}) settled -> ${outcome.nextStatus}.`,
+            );
+          } else if (outcome.status === 'duplicate') {
+            logger.info(`[SquareWebhook] RepairOrder ${outcome.repairOrderId} already settled; duplicate ack.`);
+          } else {
+            logger.warn(`[SquareWebhook] RepairOrder ${outcome.repairOrderId} ignored: ${outcome.reason}.`);
+          }
+          return await finalizePayment(result, res);
+        } catch (repairErr: any) {
+          logger.error(`[SquareWebhook] repair order settlement failed for ${result.repairOrderId}: ${repairErr}`);
+          return res.status(500).json({ received: false, error: 'Repair order settlement failed; Square will retry' });
+        }
+      }
       // Find payment by Square payment ID and update status
       const payment = await prisma.payment.findUnique({
         where: { transactionId: result.paymentId },
@@ -770,7 +823,78 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
       return res.status(400).json({ success: false, error: 'Payment source token (sourceId) is required' });
     }
 
-    // The token endpoint settles invoices. Booking/escrow/universal targets go
+    // Zero-Login Auto Repair Magic Link in-modal Card / Apple Pay / Google Pay token settlement
+    const repairRef = parseRepairOrderNote(note || referenceId);
+    if (repairRef) {
+      const repairOrder = await prisma.repairOrder.findUnique({
+        where: { id: repairRef.repairOrderId },
+      });
+      if (!repairOrder) {
+        return res.status(404).json({ success: false, error: 'Referenced repair order not found' });
+      }
+      if (repairOrder.status === 'PENDING_MANUAL_REVIEW') {
+        return res.status(409).json({
+          success: false,
+          error: 'Estimate is pending Coordinator Fair-Price manual review before payment.',
+        });
+      }
+      const expectedCents = getRepairOrderAmountDueCents(repairOrder, repairRef.stage);
+      if (expectedCents <= 0) {
+        return res.status(409).json({ success: false, error: 'This repair order installment is already paid.' });
+      }
+      const amountCents = Math.round((Number(amount) || 0) * 100);
+      if (amountCents !== expectedCents) {
+        return res.status(400).json({
+          success: false,
+          code: 'AMOUNT_MISMATCH',
+          error: `Payment amount (${amountCents} cents) does not match amount due (${expectedCents} cents)`,
+        });
+      }
+      const canonicalNote = repairOrderNote(repairOrder.id, repairRef.stage);
+      const key =
+        idempotencyKey ||
+        req.header('idempotency-key') ||
+        `pbn_ro_${repairOrder.id}_${repairRef.stage}_${expectedCents}_${String(sourceId).slice(0, 12)}`;
+
+      const payment: any = await squareService.processPaymentToken({
+        sourceId,
+        amountCents: expectedCents,
+        currency: 'USD',
+        referenceId: repairOrder.id,
+        note: canonicalNote,
+        customerEmail,
+        idempotencyKey: key,
+      });
+
+      const paidCents = Number(payment.amount_money?.amount ?? 0);
+      const paidCurrency = payment.amount_money?.currency || 'USD';
+      if (payment.status !== 'COMPLETED') {
+        return res.status(202).json({
+          success: true,
+          status: 'pending',
+          payment,
+          note: 'The Square webhook will settle this repair order payment.',
+        });
+      }
+      const outcome = await settleSquareRepairOrder({
+        repairOrderId: repairOrder.id,
+        stage: repairRef.stage,
+        paymentId: payment.id,
+        amountCents: paidCents,
+        currency: paidCurrency,
+        source: 'square-token',
+      });
+      if (outcome.status === 'settled' || outcome.status === 'duplicate') {
+        return res.json({ success: true, payment, settlement: outcome });
+      }
+      return res.status(409).json({
+        success: false,
+        error: `Payment received but repair order not settled: ${outcome.reason}`,
+        payment,
+      });
+    }
+
+    // The token endpoint settles invoices (and repair orders above). Booking/escrow/universal targets go
     // through the hosted checkout so the target is resolved and the payment
     // note is canonical before Square is called.
     const ours = parseInvoiceNote(note || referenceId);

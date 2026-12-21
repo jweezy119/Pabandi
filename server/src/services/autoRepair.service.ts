@@ -3,16 +3,84 @@
  * Powers both MCP tools for AI Agents and REST endpoints for human coordinators.
  */
 
+import crypto from 'crypto';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import {
   decodeVinWithNhtsa,
   evaluateEstimateFairPrice,
+  translateObdCodesPlainEnglish,
   verifyRepairVisionProof,
   type EstimateLineItem,
 } from './autoRepairGuardrails.service';
 
 const PUBLIC_APP_URL = (process.env.FRONTEND_URL || 'https://pabandi.com').replace(/\/+$/, '');
+const PUBLIC_API_URL = (process.env.PUBLIC_API_URL || process.env.API_URL || 'https://api.pabandi.com').replace(/\/+$/, '');
+
+type TrustSignal =
+  | 'FAIR_PRICE_PASSED'
+  | 'FAIR_PRICE_FLAGGED'
+  | 'VISION_PROOF_VERIFIED'
+  | 'VISION_PROOF_FLAGGED'
+  | 'PICKUP_COMPLETED';
+
+function clampScore(v: number): number {
+  return Math.max(20, Math.min(100, +v.toFixed(1)));
+}
+
+/**
+ * Live Closed-Loop ML TrustScore Engine ("TRUST IS US"):
+ * Dynamically updates Business.fairPriceScore, Business.communicationScore,
+ * and composite Business.trustScore from verified operational outcomes.
+ */
+async function applyShopTrustSignal(businessId: string, signal: TrustSignal): Promise<void> {
+  try {
+    const biz = await prisma.business.findUnique({
+      where: { id: businessId },
+      select: { id: true, trustScore: true, fairPriceScore: true, communicationScore: true },
+    });
+    if (!biz) return;
+
+    let fair = Number(biz.fairPriceScore ?? 85);
+    let comm = Number(biz.communicationScore ?? 85);
+
+    switch (signal) {
+      case 'FAIR_PRICE_PASSED':
+        fair += 1.2;
+        break;
+      case 'FAIR_PRICE_FLAGGED':
+        fair -= 2.5;
+        break;
+      case 'VISION_PROOF_VERIFIED':
+        comm += 1.5;
+        fair += 0.5;
+        break;
+      case 'VISION_PROOF_FLAGGED':
+        comm -= 2.0;
+        break;
+      case 'PICKUP_COMPLETED':
+        comm += 1.5;
+        fair += 0.8;
+        break;
+    }
+
+    const nextFair = clampScore(fair);
+    const nextComm = clampScore(comm);
+    const baseTrust = Number(biz.trustScore ?? 85);
+    const nextTrust = clampScore(baseTrust * 0.45 + nextFair * 0.35 + nextComm * 0.2);
+
+    await prisma.business.update({
+      where: { id: businessId },
+      data: {
+        fairPriceScore: nextFair,
+        communicationScore: nextComm,
+        trustScore: nextTrust,
+      },
+    });
+  } catch (err: any) {
+    logger.warn(`[AutoRepairTrust] Score update skipped for ${businessId}: ${err?.message || err}`);
+  }
+}
 
 export interface DviPhotoInput {
   kind: 'before' | 'after' | 'inspection';
@@ -337,9 +405,24 @@ export const autoRepairService = {
 
   /**
    * PHASE 4.1 — Submit itemized estimate through AI Fair-Price Guardrail
+   * Includes US State BAR legal breakdown (parts vs. labor, state sales tax on parts, shop supplies/EPA fee).
    */
-  async submitEstimate(orderId: string, params: { items: EstimateLineItem[]; depositPercent?: number }) {
-    const order = await prisma.repairOrder.findUnique({ where: { id: orderId } });
+  async submitEstimate(
+    orderId: string,
+    params: {
+      items: EstimateLineItem[];
+      depositPercent?: number;
+      taxRatePct?: number;
+      shopSuppliesFee?: number;
+      odometerIn?: number | null;
+      odometerOut?: number | null;
+      obdCodes?: string[];
+    },
+  ) {
+    const order = await prisma.repairOrder.findUnique({
+      where: { id: orderId },
+      include: { business: { select: { postalCode: true } } },
+    });
     if (!order) throw new Error(`RepairOrder "${orderId}" not found`);
 
     const normalizedItems = params.items.map((item) => ({
@@ -350,11 +433,26 @@ export const autoRepairService = {
       total: +((Number(item.partCost) || 0) + (Number(item.laborHours) || 0) * (Number(item.laborRate) || 130)).toFixed(2),
     }));
 
-    const totalAmount = +normalizedItems.reduce((s, i) => s + (i.total || 0), 0).toFixed(2);
+    const partsSubtotal = +normalizedItems.reduce((s, i) => s + (i.partCost || 0), 0).toFixed(2);
+    const laborSubtotal = +normalizedItems.reduce((s, i) => s + i.laborHours * i.laborRate, 0).toFixed(2);
+    const itemsSubtotal = +(partsSubtotal + laborSubtotal).toFixed(2);
+    const taxRatePct = Math.max(0, Math.min(20, Number(params.taxRatePct ?? order.taxRatePct ?? 0) || 0));
+    const shopSuppliesFee = Math.max(0, +(Number(params.shopSuppliesFee ?? order.shopSuppliesFee ?? 0) || 0).toFixed(2));
+    // US auto repair standard: state sales tax applies to parts (and shop supplies where applicable)
+    const taxAmount = +((partsSubtotal * taxRatePct) / 100).toFixed(2);
+    const totalAmount = +(itemsSubtotal + shopSuppliesFee + taxAmount).toFixed(2);
     const depositRatio = Math.max(0.1, Math.min(1, (params.depositPercent ?? 25) / 100));
     const depositAmount = +(totalAmount * depositRatio).toFixed(2);
 
-    const evaluation = evaluateEstimateFairPrice(normalizedItems);
+    const obdSummary = Array.isArray(params.obdCodes)
+      ? translateObdCodesPlainEnglish(params.obdCodes)
+      : order.obdCodes?.length
+      ? translateObdCodesPlainEnglish(order.obdCodes)
+      : null;
+
+    const evaluation = evaluateEstimateFairPrice(normalizedItems, {
+      postalCode: order.business?.postalCode,
+    });
     const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as any[]) : [];
     const nextLog = [
       ...existingLog,
@@ -371,9 +469,29 @@ export const autoRepairService = {
       where: { id: orderId },
       data: {
         status: evaluation.recommendedStatus,
-        itemizedEstimate: { items: normalizedItems, subtotal: totalAmount, depositAmount } as any,
+        itemizedEstimate: {
+          items: normalizedItems,
+          partsSubtotal,
+          laborSubtotal,
+          subtotal: itemsSubtotal,
+          shopSuppliesFee,
+          taxRatePct,
+          taxAmount,
+          grandTotal: totalAmount,
+          depositAmount,
+        } as any,
         totalAmount,
         depositAmount,
+        taxRatePct,
+        shopSuppliesFee,
+        ...(params.odometerIn != null ? { odometerIn: Math.max(0, Math.round(Number(params.odometerIn))) } : {}),
+        ...(params.odometerOut != null ? { odometerOut: Math.max(0, Math.round(Number(params.odometerOut))) } : {}),
+        ...(obdSummary
+          ? {
+              obdCodes: obdSummary.codes,
+              obdExplanation: obdSummary.explanation || null,
+            }
+          : {}),
         fairPriceVerified: evaluation.passed,
         fairPriceReport: evaluation as any,
         auditLog: nextLog as any,
@@ -381,7 +499,72 @@ export const autoRepairService = {
       include: { vehicle: true },
     });
 
+    await applyShopTrustSignal(
+      order.businessId,
+      evaluation.passed ? 'FAIR_PRICE_PASSED' : 'FAIR_PRICE_FLAGGED',
+    );
+
     return { repairOrder: updated, fairPriceEvaluation: evaluation };
+  },
+
+  /**
+   * Store a compressed camera photo binary in Postgres `DviMediaAsset` so images
+   * survive Fly.io container restarts without external S3 bucket configuration.
+   */
+  async storeDviPhotoBinary(
+    orderId: string,
+    businessId: string,
+    params: {
+      kind: 'before' | 'after' | 'inspection';
+      label?: string;
+      mimeType?: string;
+      buffer: Buffer;
+    },
+  ) {
+    const order = await prisma.repairOrder.findFirst({
+      where: { id: orderId, businessId },
+      select: { id: true, businessId: true },
+    });
+    if (!order) throw new Error(`RepairOrder "${orderId}" not found`);
+    if (!params.buffer || params.buffer.length === 0) {
+      throw new Error('Image payload is empty');
+    }
+    if (params.buffer.length > 5 * 1024 * 1024) {
+      throw new Error('Image exceeds 5 MB limit; compress photo before uploading');
+    }
+    const mimeType = /^image\/(jpeg|jpg|png|webp)$/i.test(params.mimeType || '')
+      ? (params.mimeType as string).toLowerCase()
+      : 'image/jpeg';
+    const sha256 = crypto.createHash('sha256').update(params.buffer).digest('hex');
+
+    const asset = await prisma.dviMediaAsset.create({
+      data: {
+        repairOrderId: order.id,
+        businessId: order.businessId,
+        kind: params.kind,
+        mimeType,
+        bytesBase64: params.buffer.toString('base64'),
+        sha256,
+        byteSize: params.buffer.length,
+      },
+    });
+
+    const mediaUrl = `${PUBLIC_API_URL}/api/v1/auto-repair/media/${asset.id}`;
+    const result = await this.uploadDviPhotos(order.id, [
+      {
+        kind: params.kind,
+        url: mediaUrl,
+        label: params.label,
+      },
+    ]);
+
+    return {
+      assetId: asset.id,
+      url: mediaUrl,
+      sha256,
+      byteSize: asset.byteSize,
+      ...result,
+    };
   },
 
   /**
@@ -442,11 +625,18 @@ export const autoRepairService = {
       include: { vehicle: true },
     });
 
+    if (visionProof) {
+      await applyShopTrustSignal(
+        order.businessId,
+        visionProof.verified ? 'VISION_PROOF_VERIFIED' : 'VISION_PROOF_FLAGGED',
+      );
+    }
+
     return { repairOrder: updated, visionProof };
   },
 
   /**
-   * Sprint 2 — Shop-Owner Direct Check-In & VIN Intake
+   * Sprint 2/3 — Shop-Owner Direct Check-In, VIN Intake, Odometer In & OBD-II Codes
    */
   async createShopOrder(
     businessId: string,
@@ -459,6 +649,8 @@ export const autoRepairService = {
       clientName: string;
       clientPhone: string;
       serviceType: string;
+      odometerIn?: number | null;
+      obdCodes?: string[] | string;
       actorId?: string;
     }
   ) {
@@ -499,6 +691,17 @@ export const autoRepairService = {
       });
     }
 
+    const parsedCodes = Array.isArray(params.obdCodes)
+      ? params.obdCodes
+      : typeof params.obdCodes === 'string'
+      ? params.obdCodes.split(/[\s,;]+/).filter(Boolean)
+      : [];
+    const obdSummary = translateObdCodesPlainEnglish(parsedCodes);
+    const odometerIn =
+      params.odometerIn != null && Number.isFinite(Number(params.odometerIn)) && Number(params.odometerIn) > 0
+        ? Math.round(Number(params.odometerIn))
+        : null;
+
     const order = await prisma.repairOrder.create({
       data: {
         businessId,
@@ -510,6 +713,9 @@ export const autoRepairService = {
         totalAmount: 0,
         depositAmount: 0,
         depositPaid: false,
+        odometerIn,
+        obdCodes: obdSummary.codes,
+        obdExplanation: obdSummary.explanation || null,
         isBookedByAgent: false,
         fairPriceVerified: false,
         dviPhotos: [] as any,
@@ -518,6 +724,8 @@ export const autoRepairService = {
             action: 'SHOP_VEHICLE_CHECKIN',
             at: new Date().toISOString(),
             actorId: params.actorId || 'shop',
+            odometerIn,
+            obdCodes: obdSummary.codes,
             detail: `Checked in ${year ?? ''} ${make ?? ''} ${model ?? ''} (${rawVin}) for ${params.serviceType.trim()}.`.replace(/\s+/g, ' '),
           },
         ] as any,
@@ -525,9 +733,23 @@ export const autoRepairService = {
       include: { vehicle: true },
     });
 
+    const magicLinkUrl = `${PUBLIC_APP_URL}/b/${order.id}`;
+    if (order.clientPhone) {
+      try {
+        const { smsService } = await import('./sms.service');
+        const msg = `Pabandi: Your ${year ?? ''} ${make ?? ''} ${model ?? ''} is checked in for ${params.serviceType.trim()}. Track live bay photos & estimate status (no login needed): ${magicLinkUrl}`.replace(
+          /\s+/g,
+          ' ',
+        );
+        await (smsService as any).sendSMS(order.clientPhone, msg, businessId);
+      } catch {
+        /* non-fatal in dev */
+      }
+    }
+
     return {
       repairOrder: order,
-      magicLinkUrl: `${PUBLIC_APP_URL}/b/${order.id}`,
+      magicLinkUrl,
     };
   },
 
@@ -537,14 +759,17 @@ export const autoRepairService = {
   async updateOrderStatus(
     orderId: string,
     businessId: string,
-    params: { status: string; note?: string; actorId?: string }
+    params: { status: string; note?: string; odometerOut?: number | null; actorId?: string }
   ) {
     const allowed = ['CHECKED_IN', 'INSPECTING', 'NEEDS_APPROVAL', 'PENDING_MANUAL_REVIEW', 'IN_PROGRESS', 'READY'] as const;
     if (!allowed.includes(params.status as any)) {
       throw new Error(`Invalid status "${params.status}"`);
     }
 
-    const order = await prisma.repairOrder.findFirst({ where: { id: orderId, businessId } });
+    const order = await prisma.repairOrder.findFirst({
+      where: { id: orderId, businessId },
+      include: { vehicle: true, business: { select: { name: true } } },
+    });
     if (!order) throw new Error(`RepairOrder "${orderId}" not found`);
 
     const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as any[]) : [];
@@ -564,6 +789,7 @@ export const autoRepairService = {
       where: { id: orderId },
       data: {
         status: params.status as any,
+        ...(params.odometerOut != null ? { odometerOut: Math.max(0, Math.round(Number(params.odometerOut))) } : {}),
         ...(order.status === 'PENDING_MANUAL_REVIEW' && params.status === 'NEEDS_APPROVAL'
           ? { fairPriceVerified: true }
           : {}),
@@ -571,6 +797,22 @@ export const autoRepairService = {
       },
       include: { vehicle: true },
     });
+
+    if (params.status === 'READY' && order.clientPhone) {
+      try {
+        const { smsService } = await import('./sms.service');
+        const magicLinkUrl = `${PUBLIC_APP_URL}/b/${updated.id}`;
+        const paidSoFar = Math.max(0, Number(updated.amountPaid) || (updated.depositPaid ? Number(updated.depositAmount) : 0));
+        const rem = Math.max(0, +(Number(updated.totalAmount) - paidSoFar).toFixed(2));
+        const msg =
+          rem > 0
+            ? `Pabandi: Great news! Your ${order.vehicle?.make || 'vehicle'} is READY for pickup at ${order.business?.name || 'your shop'}. Inspect Before/After photos & settle remaining $${rem.toFixed(2)} balance: ${magicLinkUrl}`
+            : `Pabandi: Great news! Your ${order.vehicle?.make || 'vehicle'} is READY for pickup at ${order.business?.name || 'your shop'}. Review photos & confirm pickup to release escrow: ${magicLinkUrl}`;
+        await (smsService as any).sendSMS(order.clientPhone, msg, businessId);
+      } catch {
+        /* non-fatal in dev */
+      }
+    }
 
     return updated;
   },
@@ -650,7 +892,178 @@ export const autoRepairService = {
       }
     }
 
+    await applyShopTrustSignal(
+      businessId,
+      evaluation.passed ? 'FAIR_PRICE_PASSED' : 'FAIR_PRICE_FLAGGED',
+    );
+
     return { repairOrder: updated, fairPriceEvaluation: evaluation, magicLinkUrl, smsDispatched };
+  },
+
+  /**
+   * US State BAR Legal E-Consent Record (recorded before/upon customer deposit authorization)
+   */
+  async recordCustomerConsent(
+    orderId: string,
+    params: {
+      returnOldParts?: boolean;
+      customerSignatureName?: string;
+      ip?: string;
+      userAgent?: string;
+    },
+  ) {
+    const order = await prisma.repairOrder.findUnique({ where: { id: orderId } });
+    if (!order) throw new Error(`RepairOrder "${orderId}" not found`);
+
+    const nowIso = new Date().toISOString();
+    const consentRecord = {
+      authorizedAt: nowIso,
+      authorizedTotalUsd: Number(order.totalAmount) || 0,
+      authorizedDepositUsd: Number(order.depositAmount) || 0,
+      returnOldParts: Boolean(params.returnOldParts),
+      customerSignatureName: params.customerSignatureName?.trim() || order.clientName || 'Vehicle Owner',
+      ip: params.ip || 'unknown',
+      userAgent: (params.userAgent || '').slice(0, 250),
+    };
+
+    const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as any[]) : [];
+    const updated = await prisma.repairOrder.update({
+      where: { id: orderId },
+      data: {
+        returnOldParts: Boolean(params.returnOldParts),
+        customerConsent: consentRecord as any,
+        auditLog: [
+          ...existingLog,
+          {
+            action: 'CUSTOMER_BAR_ECONSENT_SIGNED',
+            at: nowIso,
+            ...consentRecord,
+          },
+        ] as any,
+      },
+    });
+    return { consent: consentRecord, repairOrderId: updated.id };
+  },
+
+  /**
+   * Zero-Login Vehicle Pickup Sign-Off & Escrow Release (when status === 'READY' and remaining balance is $0)
+   */
+  async confirmCustomerPickup(
+    orderId: string,
+    params: { ip?: string; userAgent?: string; note?: string },
+  ) {
+    const order = await prisma.repairOrder.findUnique({ where: { id: orderId } });
+    if (!order) throw new Error(`RepairOrder "${orderId}" not found`);
+    if (order.status !== 'READY') {
+      throw new Error('Vehicle must be marked READY before confirming pickup.');
+    }
+    const paidSoFar = Math.max(0, Number(order.amountPaid) || (order.depositPaid ? Number(order.depositAmount) : 0));
+    const remaining = Math.max(0, +(Number(order.totalAmount) - paidSoFar).toFixed(2));
+    if (remaining > 0.01) {
+      throw new Error(`Remaining balance of $${remaining.toFixed(2)} USD must be paid before pickup sign-off.`);
+    }
+    if (order.finalPaid) {
+      return { alreadyReleased: true, repairOrderId: order.id };
+    }
+
+    const now = new Date();
+    const escrowRef = `repair_order_${order.id}`;
+    await prisma.universalEscrow
+      .updateMany({
+        where: { referenceId: escrowRef },
+        data: { status: 'released', settledAt: now },
+      })
+      .catch(() => undefined);
+
+    const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as any[]) : [];
+    await prisma.repairOrder.update({
+      where: { id: order.id },
+      data: {
+        finalPaid: true,
+        pickedUpAt: now,
+        auditLog: [
+          ...existingLog,
+          {
+            action: 'CUSTOMER_PICKUP_CONFIRMED_ESCROW_RELEASED',
+            at: now.toISOString(),
+            ip: params.ip || 'unknown',
+            note: params.note || null,
+          },
+        ] as any,
+      },
+    });
+
+    await applyShopTrustSignal(order.businessId, 'PICKUP_COMPLETED');
+    return { released: true, repairOrderId: order.id, pickedUpAt: now.toISOString() };
+  },
+
+  /**
+   * MCP Tool 4: pabandi_get_repair_status
+   * Allows an autonomous AI agent to monitor live bay progress, Fair-Price badge,
+   * Vision Proof-of-Work SHA-256 hash, OBD-II diagnostics, and escrow balance state.
+   */
+  async getRepairStatus(params: { repairOrderId: string }) {
+    const id = (params.repairOrderId || '').trim();
+    if (!id) throw new Error('repairOrderId is required');
+
+    const order = await prisma.repairOrder.findUnique({
+      where: { id },
+      include: {
+        vehicle: true,
+        business: {
+          select: {
+            id: true,
+            name: true,
+            trustScore: true,
+            fairPriceScore: true,
+            communicationScore: true,
+            isVerified: true,
+          },
+        },
+      },
+    });
+    if (!order) throw new Error(`RepairOrder "${id}" not found`);
+
+    const paidSoFar = Math.max(0, Number(order.amountPaid) || (order.depositPaid ? Number(order.depositAmount) : 0));
+    const totalUsd = Math.max(0, Number(order.totalAmount) || 0);
+    const remainingBalanceUsd = Math.max(0, +(totalUsd - paidSoFar).toFixed(2));
+
+    return {
+      repairOrderId: order.id,
+      status: order.status,
+      serviceType: order.serviceType,
+      isBookedByAgent: order.isBookedByAgent,
+      fairPriceVerified: order.fairPriceVerified,
+      fairPriceBadge: (order.fairPriceReport as any)?.badge || (order.fairPriceVerified ? 'FairPriceVerified' : 'UNVERIFIED'),
+      visionProofVerified: Boolean((order.visionProofReport as any)?.verified),
+      visionProofHash: order.visionProofHash,
+      dviPhotoCount: Array.isArray(order.dviPhotos) ? (order.dviPhotos as any[]).length : 0,
+      odometerIn: order.odometerIn,
+      odometerOut: order.odometerOut,
+      obdCodes: order.obdCodes || [],
+      obdExplanation: order.obdExplanation,
+      escrow: {
+        totalAmountUsd: totalUsd,
+        depositAmountUsd: Number(order.depositAmount) || 0,
+        depositPaid: order.depositPaid,
+        amountPaidUsd: paidSoFar,
+        remainingBalanceUsd,
+        finalPaid: order.finalPaid,
+        pickedUpAt: order.pickedUpAt ? order.pickedUpAt.toISOString() : null,
+      },
+      vehicle: order.vehicle
+        ? {
+            vin: order.vehicle.vin,
+            year: order.vehicle.year,
+            make: order.vehicle.make,
+            model: order.vehicle.model,
+            licensePlate: order.vehicle.licensePlate,
+          }
+        : null,
+      shop: order.business,
+      magicLinkUrl: `${PUBLIC_APP_URL}/b/${order.id}`,
+      updatedAt: order.updatedAt.toISOString(),
+    };
   },
 };
 

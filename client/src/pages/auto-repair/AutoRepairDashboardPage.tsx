@@ -65,6 +65,8 @@ export default function AutoRepairDashboardPage() {
     make: '',
     model: '',
     licensePlate: '',
+    odometerIn: '',
+    obdCodes: '',
     clientName: '',
     clientPhone: '',
     serviceType: 'Brake Pad & Rotor Service',
@@ -77,16 +79,84 @@ export default function AutoRepairDashboardPage() {
   ]);
   const [changeReason, setChangeReason] = useState('');
   const [depositPercent, setDepositPercent] = useState(25);
+  const [taxRatePct, setTaxRatePct] = useState(8.25);
+  const [shopSuppliesFee, setShopSuppliesFee] = useState(18);
   const [estimateLoading, setEstimateLoading] = useState(false);
   const [guardrailResult, setGuardrailResult] = useState<any | null>(null);
 
-  // Modal 3: DVI Photos & AI Vision Proof-of-Work
+  // Modal 3: DVI Photos & AI Vision Proof-of-Work (Native Mobile Camera + URL support)
   const [dviModal, setDviModal] = useState<any | null>(null);
   const [beforeUrl, setBeforeUrl] = useState('');
   const [afterUrl, setAfterUrl] = useState('');
+  const [beforePreview, setBeforePreview] = useState<string | null>(null);
+  const [afterPreview, setAfterPreview] = useState<string | null>(null);
+  const [uploadingKind, setUploadingKind] = useState<'before' | 'after' | null>(null);
   const [photoLabel, setPhotoLabel] = useState('Brake Assembly');
   const [dviLoading, setDviLoading] = useState(false);
   const [visionResult, setVisionResult] = useState<any | null>(null);
+
+  // Compress mobile 12MP camera image client-side to <=1280px JPEG (~120KB) for fast bay upload
+  const compressImageFile = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read camera image'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image file'));
+        img.onload = () => {
+          const maxDim = 1280;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(reader.result as string);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.src = reader.result as string;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handleCameraCapture = async (kind: 'before' | 'after', file?: File | null) => {
+    if (!file || !dviModal) return;
+    setUploadingKind(kind);
+    try {
+      const dataUri = await compressImageFile(file);
+      if (kind === 'before') setBeforePreview(dataUri);
+      else setAfterPreview(dataUri);
+
+      const res = await autoRepairService.uploadCameraPhoto(dviModal.id, {
+        kind,
+        label: `${kind === 'before' ? 'Before' : 'After'} — ${photoLabel || 'Inspection'}`,
+        base64Data: dataUri,
+        mimeType: 'image/jpeg',
+      });
+      const uploadedUrl = res.data?.data?.url;
+      const vp = res.data?.data?.visionProof;
+      if (uploadedUrl) {
+        if (kind === 'before') setBeforeUrl(uploadedUrl);
+        else setAfterUrl(uploadedUrl);
+      }
+      if (vp) setVisionResult(vp);
+      showToast(
+        vp?.verified
+          ? `✓ Camera Photo Uploaded & Vision Proof Verified (#${vp.proofHash.slice(0, 8)})`
+          : `✓ ${kind === 'before' ? 'Before' : 'After'} bay photo uploaded to Magic Link`
+      );
+      await loadOrders();
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Camera upload failed');
+    } finally {
+      setUploadingKind(null);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -152,6 +222,8 @@ export default function AutoRepairDashboardPage() {
         make: intake.make || null,
         model: intake.model || null,
         licensePlate: intake.licensePlate || undefined,
+        odometerIn: intake.odometerIn ? Number(intake.odometerIn) : null,
+        obdCodes: intake.obdCodes || undefined,
         clientName: intake.clientName || 'Vehicle Owner',
         clientPhone: intake.clientPhone,
         serviceType: intake.serviceType,
@@ -163,6 +235,8 @@ export default function AutoRepairDashboardPage() {
         make: '',
         model: '',
         licensePlate: '',
+        odometerIn: '',
+        obdCodes: '',
         clientName: '',
         clientPhone: '',
         serviceType: 'Brake Pad & Rotor Service',
@@ -212,6 +286,8 @@ export default function AutoRepairDashboardPage() {
           : await autoRepairService.submitEstimate(estimateModal.order.id, {
               items: payloadItems,
               depositPercent,
+              taxRatePct,
+              shopSuppliesFee,
             });
 
       const evalData = res.data?.data?.fairPriceEvaluation;
@@ -644,6 +720,30 @@ export default function AutoRepairDashboardPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
+                    <label className="block text-xs font-medium text-[var(--soft-stone)] mb-1">Odometer In (Miles — BAR Legal)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={intake.odometerIn}
+                      onChange={(e) => setIntake({ ...intake, odometerIn: e.target.value })}
+                      placeholder="64250"
+                      className="pg-input font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--soft-stone)] mb-1">OBD-II Codes (Optional)</label>
+                    <input
+                      type="text"
+                      value={intake.obdCodes}
+                      onChange={(e) => setIntake({ ...intake, obdCodes: e.target.value.toUpperCase() })}
+                      placeholder="P0420, P0301"
+                      className="pg-input font-mono uppercase"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
                     <label className="block text-xs font-medium text-[var(--soft-stone)] mb-1">Owner Name</label>
                     <input type="text" required value={intake.clientName} onChange={(e) => setIntake({ ...intake, clientName: e.target.value })} placeholder="Marcus Bell" className="pg-input" />
                   </div>
@@ -782,21 +882,58 @@ export default function AutoRepairDashboardPage() {
                   </button>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between text-xs">
-                  <div>
-                    <span className="text-[var(--soft-stone)]">Deposit %</span>
-                    <input
-                      type="number"
-                      min={10}
-                      max={100}
-                      value={depositPercent}
-                      onChange={(e) => setDepositPercent(Number(e.target.value))}
-                      className="pg-input w-20 ml-2 py-1 text-xs inline-block"
-                    />
+                <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-3 text-xs">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-mono text-[var(--soft-stone)] mb-1">Deposit %</label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={100}
+                        value={depositPercent}
+                        onChange={(e) => setDepositPercent(Number(e.target.value))}
+                        className="pg-input py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-mono text-[var(--soft-stone)] mb-1">Parts Tax %</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={20}
+                        value={taxRatePct}
+                        onChange={(e) => setTaxRatePct(Number(e.target.value))}
+                        className="pg-input py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-mono text-[var(--soft-stone)] mb-1">Shop/EPA Fee ($)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        value={shopSuppliesFee}
+                        onChange={(e) => setShopSuppliesFee(Number(e.target.value))}
+                        className="pg-input py-1.5 text-xs"
+                      />
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <span className="block text-[10px] font-mono text-[var(--soft-stone)]">Subtotal</span>
-                    <span className="text-base font-bold font-mono text-white">${estimateSubtotal.toFixed(2)} USD</span>
+                  <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                    <span className="text-[11px] font-mono text-[var(--soft-stone)]">
+                      Parts + Labor ${estimateSubtotal.toFixed(2)} + EPA/Tax
+                    </span>
+                    <span className="text-base font-bold font-mono text-white">
+                      $
+                      {(
+                        estimateSubtotal +
+                        (estimateModal.mode === 'estimate'
+                          ? (Number(shopSuppliesFee) || 0) +
+                            (estimateRows.reduce((s, r) => s + (Number(r.partCost) || 0), 0) * (Number(taxRatePct) || 0)) / 100
+                          : 0)
+                      ).toFixed(2)}{' '}
+                      USD
+                    </span>
                   </div>
                 </div>
 
@@ -856,14 +993,67 @@ export default function AutoRepairDashboardPage() {
                   <label className="block text-xs font-medium text-[var(--soft-stone)] mb-1">Part / Inspection Label</label>
                   <input type="text" value={photoLabel} onChange={(e) => setPhotoLabel(e.target.value)} placeholder="Front Brake Rotor & Pads" className="pg-input" />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--soft-stone)] mb-1">Before Repair Photo URL</label>
-                  <input type="url" value={beforeUrl} onChange={(e) => setBeforeUrl(e.target.value)} placeholder="https://.../before-worn-pad.jpg" className="pg-input font-mono text-xs" />
+
+                {/* 1-Tap Native Mobile Bay Camera Buttons */}
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="cursor-pointer rounded-2xl border border-dashed border-white/20 bg-white/[0.04] hover:bg-white/[0.08] p-3 flex flex-col items-center justify-center text-center gap-2 transition-colors min-h-[132px]">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => void handleCameraCapture('before', e.target.files?.[0])}
+                    />
+                    {beforePreview || beforeUrl ? (
+                      <img
+                        src={beforePreview || beforeUrl}
+                        alt="Before preview"
+                        className="w-full h-20 object-cover rounded-xl border border-white/10"
+                      />
+                    ) : (
+                      <Camera size={24} className="text-[#e08a63]" />
+                    )}
+                    <span className="text-xs font-bold text-white">
+                      {uploadingKind === 'before' ? 'Uploading…' : beforeUrl ? '✓ Retake Before' : 'Snap "Before" Photo'}
+                    </span>
+                  </label>
+
+                  <label className="cursor-pointer rounded-2xl border border-dashed border-white/20 bg-white/[0.04] hover:bg-white/[0.08] p-3 flex flex-col items-center justify-center text-center gap-2 transition-colors min-h-[132px]">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => void handleCameraCapture('after', e.target.files?.[0])}
+                    />
+                    {afterPreview || afterUrl ? (
+                      <img
+                        src={afterPreview || afterUrl}
+                        alt="After preview"
+                        className="w-full h-20 object-cover rounded-xl border border-white/10"
+                      />
+                    ) : (
+                      <Camera size={24} className="text-[#5ee39a]" />
+                    )}
+                    <span className="text-xs font-bold text-white">
+                      {uploadingKind === 'after' ? 'Uploading…' : afterUrl ? '✓ Retake After' : 'Snap "After" Photo'}
+                    </span>
+                  </label>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--soft-stone)] mb-1">After Repair Photo URL</label>
-                  <input type="url" value={afterUrl} onChange={(e) => setAfterUrl(e.target.value)} placeholder="https://.../after-new-pad.jpg" className="pg-input font-mono text-xs" />
-                </div>
+
+                <details className="text-xs text-[var(--soft-stone)]">
+                  <summary className="cursor-pointer select-none py-1">Or paste desktop image URLs manually</summary>
+                  <div className="space-y-2.5 pt-2">
+                    <div>
+                      <label className="block text-[11px] mb-1">Before Repair Photo URL</label>
+                      <input type="url" value={beforeUrl} onChange={(e) => setBeforeUrl(e.target.value)} placeholder="https://.../before-worn-pad.jpg" className="pg-input font-mono text-xs" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] mb-1">After Repair Photo URL</label>
+                      <input type="url" value={afterUrl} onChange={(e) => setAfterUrl(e.target.value)} placeholder="https://.../after-new-pad.jpg" className="pg-input font-mono text-xs" />
+                    </div>
+                  </div>
+                </details>
 
                 {visionResult && (
                   <div

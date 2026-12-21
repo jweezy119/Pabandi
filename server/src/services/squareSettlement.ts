@@ -50,6 +50,46 @@ export type SquareBookingSettlement =
   | { status: 'duplicate'; bookingId: string }
   | { status: 'ignored'; bookingId: string; reason: string };
 
+export type SquareRepairOrderSettlement =
+  | {
+      status: 'settled';
+      repairOrderId: string;
+      stage: 'deposit' | 'balance';
+      amountCents: number;
+      currency: 'USD';
+      nextStatus: string;
+      finalPaid: boolean;
+    }
+  | { status: 'duplicate'; repairOrderId: string }
+  | { status: 'ignored'; repairOrderId: string; reason: string };
+
+export function getRepairOrderAmountDueCents(
+  order: {
+    totalAmount?: number | null;
+    depositAmount?: number | null;
+    depositPaid?: boolean | null;
+    amountPaid?: number | null;
+    finalPaid?: boolean | null;
+  },
+  stage: 'deposit' | 'balance',
+): number {
+  const total = Math.max(0, Number(order.totalAmount) || 0);
+  const configuredDeposit = Number(order.depositAmount) || (total > 0 ? Math.max(25, +(total * 0.25).toFixed(2)) : 25);
+  const paidSoFar = Math.max(0, Number(order.amountPaid) || (order.depositPaid ? configuredDeposit : 0));
+
+  if (stage === 'balance') {
+    if (order.finalPaid) return 0;
+    const remaining = Math.max(0, +(total - paidSoFar).toFixed(2));
+    return Math.round(remaining * 100);
+  }
+
+  // Deposit (or incremental deposit top-up after a Change Order)
+  const deltaDeposit = +(configuredDeposit - paidSoFar).toFixed(2);
+  if (deltaDeposit <= 0 && order.depositPaid) return 0;
+  const due = deltaDeposit > 0 ? deltaDeposit : configuredDeposit;
+  return Math.round(due * 100);
+}
+
 function parseMetadata(raw: string | null | undefined): Record<string, unknown> {
   if (!raw) return {};
   try {
@@ -600,4 +640,168 @@ export async function settleSquareBooking(args: {
   }
 
   return result;
+}
+
+/**
+ * Settle a US Auto Repair Order deposit or final pickup balance via Square.
+ * Locks the upfront deposit into UniversalEscrow (`repair_order_<id>`) and moves
+ * NEEDS_APPROVAL -> IN_PROGRESS; on final pickup balance (`stage === 'balance'`),
+ * releases the UniversalEscrow and records `finalPaid = true`.
+ */
+export async function settleSquareRepairOrder(args: {
+  repairOrderId: string;
+  stage: 'deposit' | 'balance';
+  paymentId: string;
+  amountCents: number | null;
+  currency: string | null;
+  source: string;
+}): Promise<SquareRepairOrderSettlement> {
+  const order = await prisma.repairOrder.findUnique({ where: { id: args.repairOrderId } });
+  if (!order) {
+    return { status: 'ignored', repairOrderId: args.repairOrderId, reason: 'repair_order_not_found' };
+  }
+  if ((args.currency || 'USD').toUpperCase() !== 'USD') {
+    return { status: 'ignored', repairOrderId: order.id, reason: 'currency_not_supported' };
+  }
+  if (order.status === 'PENDING_MANUAL_REVIEW') {
+    return { status: 'ignored', repairOrderId: order.id, reason: 'pending_manual_review' };
+  }
+
+  const existingLog = Array.isArray(order.auditLog) ? (order.auditLog as Array<Record<string, unknown>>) : [];
+  if (existingLog.some((entry) => entry && entry.paymentId === args.paymentId)) {
+    return { status: 'duplicate', repairOrderId: order.id };
+  }
+
+  const expectedCents = getRepairOrderAmountDueCents(order, args.stage);
+  if (expectedCents <= 0) {
+    return { status: 'duplicate', repairOrderId: order.id };
+  }
+  if (args.amountCents == null || args.amountCents !== expectedCents) {
+    return { status: 'ignored', repairOrderId: order.id, reason: 'amount_mismatch' };
+  }
+
+  const escrowRef = `repair_order_${order.id}`;
+  const paidUsd = +(expectedCents / 100).toFixed(2);
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    const fresh = await tx.repairOrder.findUnique({ where: { id: order.id } });
+    if (!fresh) {
+      return { status: 'ignored', repairOrderId: order.id, reason: 'repair_order_not_found' } as const;
+    }
+    const freshLog = Array.isArray(fresh.auditLog) ? (fresh.auditLog as Array<Record<string, unknown>>) : [];
+    if (freshLog.some((entry) => entry && entry.paymentId === args.paymentId)) {
+      return { status: 'duplicate', repairOrderId: order.id } as const;
+    }
+
+    const prevPaid = Math.max(
+      0,
+      Number(fresh.amountPaid) || (fresh.depositPaid ? Number(fresh.depositAmount) || 0 : 0),
+    );
+    const nextAmountPaid = +(prevPaid + paidUsd).toFixed(2);
+    const totalUsd = Math.max(0, Number(fresh.totalAmount) || nextAmountPaid);
+    const isFinalSettled = args.stage === 'balance' || (fresh.status === 'READY' && nextAmountPaid >= totalUsd - 0.01);
+    const nextStatus =
+      args.stage === 'deposit' && ['CHECKED_IN', 'INSPECTING', 'NEEDS_APPROVAL'].includes(fresh.status)
+        ? 'IN_PROGRESS'
+        : fresh.status;
+
+    const now = new Date();
+    await tx.universalEscrow.upsert({
+      where: { referenceId: escrowRef },
+      create: {
+        referenceId: escrowRef,
+        template: 'auto_repair',
+        parties: [
+          { role: 'buyer', name: fresh.clientName || 'Vehicle Owner', phone: fresh.clientPhone || null },
+          { role: 'seller', partyId: fresh.businessId },
+        ] as any,
+        amount: totalUsd > 0 ? totalUsd : paidUsd,
+        currency: 'USD',
+        conditions: {
+          repairOrderId: fresh.id,
+          fairPriceVerified: fresh.fairPriceVerified,
+          requiresVisionProof: true,
+        } as any,
+        status: isFinalSettled ? 'released' : 'funded',
+        rail: 'square',
+        receiptRef: args.paymentId,
+        settledAt: isFinalSettled ? now : null,
+        metadata: {
+          repairOrderId: fresh.id,
+          businessId: fresh.businessId,
+          amountPaidUsd: nextAmountPaid,
+          lastSquarePaymentId: args.paymentId,
+          lastStage: args.stage,
+          source: args.source,
+        } as any,
+      },
+      update: {
+        amount: totalUsd > 0 ? totalUsd : nextAmountPaid,
+        status: isFinalSettled ? 'released' : 'funded',
+        rail: 'square',
+        receiptRef: args.paymentId,
+        ...(isFinalSettled ? { settledAt: now } : {}),
+        metadata: {
+          repairOrderId: fresh.id,
+          businessId: fresh.businessId,
+          amountPaidUsd: nextAmountPaid,
+          lastSquarePaymentId: args.paymentId,
+          lastStage: args.stage,
+          source: args.source,
+        } as any,
+      },
+    });
+
+    const nextLog = [
+      ...freshLog,
+      {
+        action: isFinalSettled ? 'REPAIR_FINAL_BALANCE_SETTLED' : 'REPAIR_DEPOSIT_FUNDED',
+        at: now.toISOString(),
+        stage: args.stage,
+        paymentId: args.paymentId,
+        amountUsd: paidUsd,
+        cumulativePaidUsd: nextAmountPaid,
+        escrowReference: escrowRef,
+        escrowStatus: isFinalSettled ? 'released' : 'funded',
+        source: args.source,
+      },
+    ];
+
+    await tx.repairOrder.update({
+      where: { id: fresh.id },
+      data: {
+        depositPaid: true,
+        amountPaid: nextAmountPaid,
+        finalPaid: isFinalSettled,
+        ...(isFinalSettled ? { pickedUpAt: now } : {}),
+        status: nextStatus as any,
+        auditLog: nextLog as any,
+      },
+    });
+
+    return {
+      status: 'settled' as const,
+      repairOrderId: fresh.id,
+      stage: args.stage,
+      amountCents: expectedCents,
+      currency: 'USD' as const,
+      nextStatus,
+      finalPaid: isFinalSettled,
+    };
+  });
+
+  if (outcome.status === 'settled') {
+    try {
+      await assessFeeSafe({
+        businessId: order.businessId,
+        sourceType: 'booking_deposit',
+        sourceId: `${order.id}:${args.stage}`,
+        chargeCents: expectedCents,
+      });
+    } catch (feeErr) {
+      logger.error(`[SquareSettlement] RepairOrder fee assessment failed for ${order.id}:`, feeErr);
+    }
+  }
+
+  return outcome;
 }

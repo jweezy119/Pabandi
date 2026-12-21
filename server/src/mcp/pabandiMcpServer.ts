@@ -47,6 +47,7 @@ const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
   pabandi_search_auto_repair: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_book_auto_repair: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   pabandi_check_shop_trust: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  pabandi_get_repair_status: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_search_verified_supply: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_get_supply_terms: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   pabandi_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -320,6 +321,18 @@ const RAW_TOOLS: McpTool[] = [
         shopId: { type: 'string', description: 'Auto repair shop Business ID' },
       },
       required: ['shopId'],
+    },
+  },
+  {
+    name: 'pabandi_get_repair_status',
+    description: 'Track live bay status of an auto RepairOrder, including FairPriceVerified badge, Vision Proof-of-Work SHA-256 hash, OBD-II plain-English diagnostics, and escrow deposit/remaining balance.',
+    requiresAuth: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        repairOrderId: { type: 'string', description: 'Pabandi RepairOrder ID' },
+      },
+      required: ['repairOrderId'],
     },
   },
   {

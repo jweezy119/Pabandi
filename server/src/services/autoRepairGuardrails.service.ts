@@ -34,6 +34,7 @@ export interface FairPriceEvaluation {
   badge: 'FairPriceVerified' | 'PENDING_MANUAL_REVIEW';
   recommendedStatus: 'NEEDS_APPROVAL' | 'PENDING_MANUAL_REVIEW';
   maxVariancePct: number;
+  regionalHourlyCeiling?: number;
   flaggedItems: Array<{
     description: string;
     quotedLaborHours: number;
@@ -43,6 +44,12 @@ export interface FairPriceEvaluation {
   }>;
   summary: string;
   evaluatedAt: string;
+}
+
+export interface ObdPlainEnglishSummary {
+  codes: string[];
+  explanation: string;
+  driveSafety: 'safe_short_drive' | 'service_soon' | 'tow_recommended';
 }
 
 export interface VisionProofResult {
@@ -153,18 +160,147 @@ export async function decodeVinWithNhtsa(rawVin: string): Promise<DecodedVinResu
 }
 
 /**
+ * ZIP-adjusted US regional hourly labor rate ceiling ($/hr).
+ * High-COL coastal metros (CA 900-961, NYC 100-119, WA 980-984, MA 021-024) allow up to $215/hr;
+ * major US metros allow $190/hr; national baseline allows $175/hr before 25% markup flagging.
+ */
+export function getRegionalHourlyCeiling(postalCode?: string | null): number {
+  const zip3 = parseInt(String(postalCode || '').trim().slice(0, 3), 10);
+  if (Number.isFinite(zip3)) {
+    if (
+      (zip3 >= 900 && zip3 <= 961) ||
+      (zip3 >= 100 && zip3 <= 119) ||
+      (zip3 >= 980 && zip3 <= 984) ||
+      (zip3 >= 21 && zip3 <= 24)
+    ) {
+      return 215;
+    }
+    if (
+      (zip3 >= 600 && zip3 <= 608) ||
+      (zip3 >= 330 && zip3 <= 334) ||
+      (zip3 >= 750 && zip3 <= 787) ||
+      (zip3 >= 200 && zip3 <= 223)
+    ) {
+      return 190;
+    }
+  }
+  return 175;
+}
+
+const OBD_DICTIONARY: Record<string, { summary: string; safety: ObdPlainEnglishSummary['driveSafety'] }> = {
+  P0420: {
+    summary: 'Catalytic converter efficiency is below threshold — usually an aging converter, exhaust leak, or downstream oxygen sensor.',
+    safety: 'safe_short_drive',
+  },
+  P0300: {
+    summary: 'Random/multiple engine cylinder misfire detected — commonly worn spark plugs, ignition coils, or fuel delivery imbalance.',
+    safety: 'tow_recommended',
+  },
+  P0301: {
+    summary: 'Cylinder #1 misfire detected — typically a worn spark plug or ignition coil pack.',
+    safety: 'service_soon',
+  },
+  P0302: {
+    summary: 'Cylinder #2 misfire detected — typically a worn spark plug or ignition coil pack.',
+    safety: 'service_soon',
+  },
+  P0171: {
+    summary: 'Fuel mixture is running too lean (too much air, not enough fuel) — often a vacuum hose leak or dirty MAF sensor.',
+    safety: 'service_soon',
+  },
+  P0174: {
+    summary: 'Bank 2 fuel mixture is running too lean — often an intake vacuum leak or dirty mass airflow sensor.',
+    safety: 'service_soon',
+  },
+  P0442: {
+    summary: 'Small evaporative emissions (EVAP) vapor leak — frequently a loose/worn gas cap seal or purge valve.',
+    safety: 'safe_short_drive',
+  },
+  P0455: {
+    summary: 'Large EVAP emissions system leak — check gas cap seal or EVAP canister purge valve.',
+    safety: 'safe_short_drive',
+  },
+  P0128: {
+    summary: 'Engine coolant is taking too long to reach operating temperature — almost always a stuck-open thermostat.',
+    safety: 'safe_short_drive',
+  },
+  P0700: {
+    summary: 'Transmission control module logged a fault — prompt transmission fluid & solenoid inspection recommended.',
+    safety: 'tow_recommended',
+  },
+  C0035: {
+    summary: 'Left-front ABS wheel speed sensor circuit fault — anti-lock braking assist may be disabled until serviced.',
+    safety: 'service_soon',
+  },
+};
+
+/**
+ * Translates OBD-II fault codes into calm, plain-English explanations for vehicle owners.
+ */
+export function translateObdCodesPlainEnglish(rawCodes: string[]): ObdPlainEnglishSummary {
+  const codes = Array.from(
+    new Set(
+      (rawCodes || [])
+        .map((c) => String(c || '').trim().toUpperCase())
+        .filter((c) => /^[PCBU][0-9A-F]{4}$/.test(c)),
+    ),
+  );
+  if (codes.length === 0) {
+    return { codes: [], explanation: '', driveSafety: 'safe_short_drive' };
+  }
+
+  let worstSafety: ObdPlainEnglishSummary['driveSafety'] = 'safe_short_drive';
+  const rank = { safe_short_drive: 0, service_soon: 1, tow_recommended: 2 };
+  const parts: string[] = [];
+
+  for (const code of codes) {
+    const known = OBD_DICTIONARY[code];
+    if (known) {
+      parts.push(`${code}: ${known.summary}`);
+      if (rank[known.safety] > rank[worstSafety]) worstSafety = known.safety;
+    } else if (code.startsWith('P030')) {
+      parts.push(`${code}: Specific cylinder ignition/fuel misfire detected (spark plug, coil, or injector).`);
+      if (rank.service_soon > rank[worstSafety]) worstSafety = 'service_soon';
+    } else {
+      const system =
+        code.startsWith('P')
+          ? 'Powertrain / Engine & Emissions'
+          : code.startsWith('C')
+            ? 'Chassis / Brakes & Suspension'
+            : code.startsWith('B')
+              ? 'Body / Cabin & Safety Electronics'
+              : 'Vehicle Network Communication';
+      parts.push(`${code}: ${system} diagnostic trouble code logged for technician inspection.`);
+      if (rank.service_soon > rank[worstSafety]) worstSafety = 'service_soon';
+    }
+  }
+
+  return {
+    codes,
+    explanation: parts.join(' '),
+    driveSafety: worstSafety,
+  };
+}
+
+/**
  * PHASE 4.1 — AI Fair-Price Guardrail
- * Checks every itemized estimate line against US regional labor-hour benchmarks.
+ * Checks every itemized estimate line against US regional labor-hour benchmarks
+ * and ZIP-adjusted hourly rate ceilings.
  * If labor hours exceed the regional average by > 20%, flags PENDING_MANUAL_REVIEW.
  * Otherwise stamps FairPriceVerified for the customer Magic Link.
  */
-export function evaluateEstimateFairPrice(items: EstimateLineItem[]): FairPriceEvaluation {
+export function evaluateEstimateFairPrice(
+  items: EstimateLineItem[],
+  options?: { postalCode?: string | null },
+): FairPriceEvaluation {
   const evaluatedAt = new Date().toISOString();
   const flaggedItems: FairPriceEvaluation['flaggedItems'] = [];
   let maxVariancePct = 0;
+  const regionalHourlyCeiling = getRegionalHourlyCeiling(options?.postalCode);
 
   for (const item of items) {
     const quoted = Number(item.laborHours) || 0;
+    const rate = Number(item.laborRate) || 0;
     if (quoted <= 0) continue;
 
     const regionalAvg = lookupRegionalAvgHours(item);
@@ -181,6 +317,16 @@ export function evaluateEstimateFairPrice(items: EstimateLineItem[]): FairPriceE
         variancePct,
         reason: `Quoted ${quoted}h exceeds US regional average (${regionalAvg}h) by ${variancePct}% (>20% threshold).`,
       });
+    } else if (rate > regionalHourlyCeiling * 1.25) {
+      const rateVarPct = +(((rate - regionalHourlyCeiling) / regionalHourlyCeiling) * 100).toFixed(1);
+      if (rateVarPct > maxVariancePct) maxVariancePct = rateVarPct;
+      flaggedItems.push({
+        description: item.description || item.partName || 'Labor rate line item',
+        quotedLaborHours: quoted,
+        regionalAvgHours: regionalAvg,
+        variancePct: rateVarPct,
+        reason: `Quoted labor rate $${rate}/hr exceeds ZIP regional ceiling ($${regionalHourlyCeiling}/hr) by ${rateVarPct}%.`,
+      });
     }
   }
 
@@ -190,10 +336,11 @@ export function evaluateEstimateFairPrice(items: EstimateLineItem[]): FairPriceE
     badge: passed ? 'FairPriceVerified' : 'PENDING_MANUAL_REVIEW',
     recommendedStatus: passed ? 'NEEDS_APPROVAL' : 'PENDING_MANUAL_REVIEW',
     maxVariancePct,
+    regionalHourlyCeiling,
     flaggedItems,
     summary: passed
-      ? 'All labor hours fall within 20% of US regional auto-repair benchmarks. Fair-Price Verified.'
-      : `${flaggedItems.length} line item(s) exceed US regional labor benchmarks by >20% and require Coordinator review.`,
+      ? `All labor hours and rates fall within US regional auto-repair benchmarks (ceiling $${regionalHourlyCeiling}/hr). Fair-Price Verified.`
+      : `${flaggedItems.length} line item(s) exceed US regional benchmarks and require Coordinator review.`,
     evaluatedAt,
   };
 }
@@ -223,24 +370,53 @@ export async function verifyRepairVisionProof(params: {
     : 'Before and After image references are identical — distinct proof required.';
 
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_KEY;
-  if (apiKey && imagesDistinct && /^https?:\/\//i.test(beforeNorm) && /^https?:\/\//i.test(afterNorm)) {
-    try {
-      const fetchAsInline = async (url: string) => {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const buf = Buffer.from(await res.arrayBuffer());
-        const mimeType = res.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
-        return {
-          bytesHash: crypto.createHash('sha256').update(buf).digest('hex'),
-          inlineData: { data: buf.toString('base64'), mimeType },
-        };
-      };
 
-      const [imgBefore, imgAfter] = await Promise.all([fetchAsInline(beforeNorm), fetchAsInline(afterNorm)]);
-      if (imgBefore.bytesHash === imgAfter.bytesHash) {
+  const loadImageBinary = async (
+    ref: string,
+  ): Promise<{ bytesHash: string; inlineData: { data: string; mimeType: string } } | null> => {
+    const mediaMatch = ref.match(/\/api\/v1\/auto-repair\/media\/([A-Za-z0-9_-]+)/);
+    if (mediaMatch) {
+      const { prisma } = await import('../utils/database');
+      const asset = await prisma.dviMediaAsset.findUnique({ where: { id: mediaMatch[1] } });
+      if (asset) {
+        return {
+          bytesHash: asset.sha256,
+          inlineData: { data: asset.bytesBase64, mimeType: asset.mimeType || 'image/jpeg' },
+        };
+      }
+    }
+    const dataUriMatch = ref.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (dataUriMatch) {
+      const buf = Buffer.from(dataUriMatch[2], 'base64');
+      return {
+        bytesHash: crypto.createHash('sha256').update(buf).digest('hex'),
+        inlineData: { data: dataUriMatch[2], mimeType: dataUriMatch[1] },
+      };
+    }
+    if (/^https?:\/\//i.test(ref)) {
+      const res = await fetch(ref);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      const mimeType = res.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
+      return {
+        bytesHash: crypto.createHash('sha256').update(buf).digest('hex'),
+        inlineData: { data: buf.toString('base64'), mimeType },
+      };
+    }
+    return null;
+  };
+
+  if (imagesDistinct) {
+    try {
+      const [imgBefore, imgAfter] = await Promise.all([
+        loadImageBinary(beforeNorm).catch(() => null),
+        loadImageBinary(afterNorm).catch(() => null),
+      ]);
+
+      if (imgBefore && imgAfter && imgBefore.bytesHash === imgAfter.bytesHash) {
         imagesDistinct = false;
         summary = 'Duplicate binary image detected for Before and After photos.';
-      } else {
+      } else if (apiKey && imgBefore && imgAfter) {
         const { GoogleGenerativeAI } = await import('@google/generative-ai');
         const { sanitizeUntrusted } = await import('../security/aiGuard');
         const safeServiceType = sanitizeUntrusted(String(serviceType || ''), {

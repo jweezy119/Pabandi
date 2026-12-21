@@ -2432,6 +2432,17 @@ model RepairOrder {
   totalAmount       Float             @default(0)
   depositAmount     Float             @default(0)
   depositPaid       Boolean           @default(false)
+  amountPaid        Float             @default(0)
+  finalPaid         Boolean           @default(false)
+  pickedUpAt        DateTime?
+  odometerIn        Int?
+  odometerOut       Int?
+  obdCodes          String[]          @default([])
+  obdExplanation    String?
+  taxRatePct        Float             @default(0)
+  shopSuppliesFee   Float             @default(0)
+  returnOldParts    Boolean           @default(false)
+  customerConsent   Json?
   isBookedByAgent   Boolean           @default(false)
   fairPriceVerified Boolean           @default(false)
   fairPriceReport   Json?
@@ -2448,6 +2459,21 @@ model RepairOrder {
   @@index([businessId])
   @@index([vehicleId])
   @@index([status])
+}
+
+model DviMediaAsset {
+  id            String   @id @default(cuid())
+  repairOrderId String
+  businessId    String
+  kind          String   @default("inspection")
+  mimeType      String   @default("image/jpeg")
+  bytesBase64   String
+  sha256        String
+  byteSize      Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@index([repairOrderId])
+  @@index([businessId])
 }
 
 // ─── Property OS ──────────────────────────────────────────────────────────

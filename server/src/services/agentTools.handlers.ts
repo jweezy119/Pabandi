@@ -97,6 +97,10 @@ export const agentToolHandlers: Record<string, Handler> = {
     autoRepairService.checkShopTrust({
       shopId: String(args.shopId || ''),
     }),
+  pabandi_get_repair_status: (args) =>
+    autoRepairService.getRepairStatus({
+      repairOrderId: String(args.repairOrderId || ''),
+    }),
   pabandi_search_verified_supply: (args) =>
     verifiedSupplyService.searchVerifiedSupply({
       vertical: args.vertical ? String(args.vertical) : 'auto_repair',

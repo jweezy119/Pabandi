@@ -1116,14 +1116,21 @@ export const autoRepairService = {
     clientName: string;
     clientPhone: string;
     serviceType: string;
+    odometerIn?: number | null;
+    obdCodes?: string | string[];
   }) => apiClient.post('/auto-repair/orders', payload),
-  updateStatus: (id: string, payload: { status: string; note?: string }) =>
+  updateStatus: (id: string, payload: { status: string; note?: string; odometerOut?: number | null }) =>
     apiClient.patch(`/auto-repair/orders/${id}/status`, payload),
   submitEstimate: (
     id: string,
     payload: {
       items: Array<{ serviceKey?: string; description: string; partName?: string; partCost: number; laborHours: number; laborRate: number }>;
       depositPercent?: number;
+      taxRatePct?: number;
+      shopSuppliesFee?: number;
+      odometerIn?: number | null;
+      odometerOut?: number | null;
+      obdCodes?: string[];
     }
   ) => apiClient.post(`/auto-repair/orders/${id}/estimate`, payload),
   addChangeOrder: (
@@ -1138,6 +1145,10 @@ export const autoRepairService = {
     id: string,
     photos: Array<{ kind: 'before' | 'after' | 'inspection'; url: string; label?: string }>
   ) => apiClient.post(`/auto-repair/orders/${id}/photos`, { photos }),
+  uploadCameraPhoto: (
+    id: string,
+    payload: { kind: 'before' | 'after' | 'inspection'; label?: string; base64Data: string; mimeType?: string }
+  ) => apiClient.post(`/auto-repair/orders/${id}/upload-photo`, payload),
 };
 
 /**

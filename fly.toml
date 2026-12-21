@@ -9,11 +9,9 @@ primary_region = "iad"
   dockerfile = "Dockerfile.fly"
 
 [deploy]
-  # Safe once the Neon runbook (docs/production-cutover.md) has baselined the
-  # migration history. If it has not, this fails closed and blocks the release
-  # instead of applying an unbaselined history. Run the backup/apply/baseline
-  # sequence before the first deploy with this command active.
-  release_command = "npx --yes prisma@5.22.0 migrate deploy"
+  # Safely clears recoverable P3009 records on idempotent migrations, then runs
+  # `prisma@5.22.0 migrate deploy`.
+  release_command = "node scripts/fly-release-migrate.cjs"
 
 [processes]
   app = "node dist/src/server.js"

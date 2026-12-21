@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   evaluateEstimateFairPrice,
+  getRegionalHourlyCeiling,
+  translateObdCodesPlainEnglish,
   verifyRepairVisionProof,
 } from '../src/services/autoRepairGuardrails.service';
+import { parseRepairOrderNote, repairOrderNote } from '../src/services/square-connection.service';
+import { getRepairOrderAmountDueCents } from '../src/services/squareSettlement';
+import { smsService } from '../src/services/sms.service';
 import { handleRpc, TOOLS } from '../src/mcp/pabandiMcpServer';
 import { prisma } from '../src/utils/database';
 
@@ -148,5 +153,60 @@ describe('Sprint 1 — Agentic US Auto Repair (MCP + AI Trust Guardrails)', () =
     expect(payload.vehicle.year).toBe(2021);
     expect(payload.vehicle.make).toBe('HONDA');
     expect(payload.magicLinkUrl).toContain('/b/ro_agent_001');
+  });
+
+  it('Sprint 3 — exposes pabandi_get_repair_status and normalizes US (+1) & PK (+92) SMS numbers', async () => {
+    const res: any = await handleRpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const names = res.result.tools.map((t: any) => t.name);
+    expect(names).toContain('pabandi_get_repair_status');
+
+    expect(smsService.formatPhone('(312) 555-0199')).toBe('+13125550199');
+    expect(smsService.formatPhone('1-312-555-0199')).toBe('+13125550199');
+    expect(smsService.formatPhone('+13125550199')).toBe('+13125550199');
+    expect(smsService.formatPhone('03001234567')).toBe('+923001234567');
+  });
+
+  it('Sprint 3 — parses Square repair_order deposit/balance notes and calculates escrow cents due', () => {
+    const depNote = repairOrderNote('ro_abc123', 'deposit');
+    const balNote = repairOrderNote('ro_abc123', 'balance');
+    expect(parseRepairOrderNote(depNote)).toEqual({ repairOrderId: 'ro_abc123', stage: 'deposit' });
+    expect(parseRepairOrderNote(balNote)).toEqual({ repairOrderId: 'ro_abc123', stage: 'balance' });
+
+    const unpaidOrder = { totalAmount: 400, depositAmount: 100, depositPaid: false, amountPaid: 0, finalPaid: false };
+    expect(getRepairOrderAmountDueCents(unpaidOrder, 'deposit')).toBe(10000);
+
+    const fundedOrder = { totalAmount: 400, depositAmount: 100, depositPaid: true, amountPaid: 100, finalPaid: false };
+    expect(getRepairOrderAmountDueCents(fundedOrder, 'deposit')).toBe(0);
+    expect(getRepairOrderAmountDueCents(fundedOrder, 'balance')).toBe(30000);
+  });
+
+  it('Sprint 3 — ZIP-adjusted labor ceilings, plain-English OBD-II translation, and binary camera data-URI proof', async () => {
+    expect(getRegionalHourlyCeiling('90210')).toBe(215);
+    expect(getRegionalHourlyCeiling('60601')).toBe(190);
+    expect(getRegionalHourlyCeiling('43001')).toBe(175);
+
+    const obd = translateObdCodesPlainEnglish(['p0420', 'P0300']);
+    expect(obd.codes).toEqual(['P0420', 'P0300']);
+    expect(obd.driveSafety).toBe('tow_recommended');
+    expect(obd.explanation).toContain('Catalytic converter');
+
+    const imgA = 'data:image/jpeg;base64,' + Buffer.from('before-brake-rotor-bytes').toString('base64');
+    const imgB = 'data:image/jpeg;base64,' + Buffer.from('after-new-ceramic-rotor-bytes').toString('base64');
+    const distinctProof = await verifyRepairVisionProof({
+      repairOrderId: 'ro_cam_1',
+      beforeUrl: imgA,
+      afterUrl: imgB,
+      serviceType: 'brakes',
+    });
+    expect(distinctProof.verified).toBe(true);
+
+    const sameBytesProof = await verifyRepairVisionProof({
+      repairOrderId: 'ro_cam_1',
+      beforeUrl: imgA,
+      afterUrl: 'data:image/png;base64,' + Buffer.from('before-brake-rotor-bytes').toString('base64'),
+      serviceType: 'brakes',
+    });
+    expect(sameBytesProof.verified).toBe(false);
+    expect(sameBytesProof.imagesDistinct).toBe(false);
   });
 });

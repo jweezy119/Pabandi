@@ -21,7 +21,7 @@
   ],
   "_meta": {
     "io.modelcontextprotocol.registry/publisher-provided": {
-      "toolCount": 75,
+      "toolCount": 76,
       "tools": [
         "pabandi_list_businesses",
         "pabandi_get_business",
@@ -40,6 +40,7 @@
         "pabandi_search_auto_repair",
         "pabandi_book_auto_repair",
         "pabandi_check_shop_trust",
+        "pabandi_get_repair_status",
         "pabandi_search_verified_supply",
         "pabandi_get_supply_terms",
         "pabandi_search",

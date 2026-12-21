@@ -1,6 +1,14 @@
 import { SquareClient, SquareEnvironment } from 'square';
 import { logger } from '../utils/logger';
-import { squareEnvironment, squareBaseUrl, parseInvoiceNote, parseBookingNote, parseAgentEscrowNote, parseUniversalEscrowNote } from './square-connection.service';
+import {
+  squareEnvironment,
+  squareBaseUrl,
+  parseInvoiceNote,
+  parseBookingNote,
+  parseAgentEscrowNote,
+  parseUniversalEscrowNote,
+  parseRepairOrderNote,
+} from './square-connection.service';
 
 const accessToken = process.env.SQUARE_ACCESS_TOKEN || '';
 
@@ -48,6 +56,9 @@ export type SquareWebhookResult =
       escrowId: string | null;
       /** Set when the payment funded a UniversalEscrow (e.g., Project Simulator). */
       universalEscrowRef: string | null;
+      /** Set when the payment funded a US Auto Repair order deposit or final balance. */
+      repairOrderId?: string | null;
+      repairOrderStage?: 'deposit' | 'balance' | null;
       reconciliation?: SquareReconciliationNote;
     }
   | {
@@ -266,6 +277,7 @@ export class SquareService {
         const booking = parseBookingNote(note);
         const agentEscrow = parseAgentEscrowNote(note);
         const universalEscrow = parseUniversalEscrowNote(note);
+        const repairOrder = parseRepairOrderNote(note);
 
         return {
           type: 'PAYMENT_UPDATED',
@@ -286,6 +298,8 @@ export class SquareService {
           escrowId: agentEscrow?.escrowId ?? null,
           /** Set when the payment funded a UniversalEscrow. */
           universalEscrowRef: universalEscrow?.referenceId ?? null,
+          repairOrderId: repairOrder?.repairOrderId ?? null,
+          repairOrderStage: repairOrder?.stage ?? null,
         };
       }
       case 'invoice.payment_made':

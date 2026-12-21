@@ -6,6 +6,60 @@ const router = Router();
 const GUARANTEED_RATE = Number(process.env.PLATFORM_FX_RATE_USD_PKR) || 280.00;
 
 /**
+ * POST /api/v1/public/magic/:id/consent
+ * Records immutable US State BAR electronic authorization (timestamp, IP, returnOldParts, approved total)
+ * before the customer pays their repair deposit.
+ */
+router.post('/:id/consent', async (req: Request, res: Response) => {
+  try {
+    const rawId = req.params.id?.trim();
+    if (!rawId || /^\d+$/.test(rawId)) {
+      return res.status(400).json({ success: false, error: 'Valid repair order ID required' });
+    }
+    const { autoRepairService } = await import('../services/autoRepair.service');
+    const ip =
+      (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+      req.socket?.remoteAddress ||
+      'unknown';
+    const result = await autoRepairService.recordCustomerConsent(rawId, {
+      returnOldParts: Boolean(req.body?.returnOldParts),
+      customerSignatureName: req.body?.customerSignatureName ? String(req.body.customerSignatureName) : undefined,
+      ip,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err?.message || 'Could not record authorization' });
+  }
+});
+
+/**
+ * POST /api/v1/public/magic/:id/confirm-pickup
+ * Zero-login vehicle pickup confirmation & escrow release once repair is READY and balance is $0.
+ */
+router.post('/:id/confirm-pickup', async (req: Request, res: Response) => {
+  try {
+    const rawId = req.params.id?.trim();
+    if (!rawId || /^\d+$/.test(rawId)) {
+      return res.status(400).json({ success: false, error: 'Valid repair order ID required' });
+    }
+    const { autoRepairService } = await import('../services/autoRepair.service');
+    const ip =
+      (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+      req.socket?.remoteAddress ||
+      'unknown';
+    const result = await autoRepairService.confirmCustomerPickup(rawId, {
+      ip,
+      userAgent: String(req.headers['user-agent'] || ''),
+      note: req.body?.note ? String(req.body.note) : undefined,
+    });
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err?.message || 'Could not confirm vehicle pickup' });
+  }
+});
+
+/**
  * GET /api/v1/public/magic/:id
  * Resolves a public booking or invoice magic link without requiring authentication.
  */
@@ -50,7 +104,19 @@ router.get('/:id', async (req: Request, res: Response) => {
     if (repairOrder) {
       const depositUsd = Number(repairOrder.depositAmount) || Math.max(25, +(Number(repairOrder.totalAmount) * 0.25).toFixed(2));
       const totalUsd = Number(repairOrder.totalAmount) || depositUsd;
-      const pkrAmount = Math.round(depositUsd * GUARANTEED_RATE);
+      const amountPaidUsd = Math.max(
+        0,
+        Number(repairOrder.amountPaid) || (repairOrder.depositPaid ? depositUsd : 0),
+      );
+      const remainingBalanceUsd = Math.max(0, +(totalUsd - amountPaidUsd).toFixed(2));
+      const depositDueNowUsd = Math.max(0, +(depositUsd - amountPaidUsd).toFixed(2));
+      const activeDueUsd =
+        repairOrder.status === 'READY' && !repairOrder.finalPaid && remainingBalanceUsd > 0
+          ? remainingBalanceUsd
+          : depositDueNowUsd > 0
+          ? depositDueNowUsd
+          : depositUsd;
+      const pkrAmount = Math.round(activeDueUsd * GUARANTEED_RATE);
       const clientName = repairOrder.clientName || 'Vehicle Owner';
       const bizName = repairOrder.business?.name || 'Pabandi Verified Auto Shop';
       const vehicleLabel = [repairOrder.vehicle?.year, repairOrder.vehicle?.make, repairOrder.vehicle?.model]
@@ -66,15 +132,30 @@ router.get('/:id', async (req: Request, res: Response) => {
           id: repairOrder.id,
           title: repairOrder.serviceType || 'Auto Repair Service',
           description: `${vehicleLabel}${repairOrder.vehicle?.vin ? ` · VIN ${repairOrder.vehicle.vin}` : ''}`,
-          amount: depositUsd,
+          amount: activeDueUsd,
           totalAmount: totalUsd,
           depositAmount: depositUsd,
+          amountPaid: amountPaidUsd,
+          remainingBalanceUsd,
+          finalPaid: Boolean(repairOrder.finalPaid),
+          pickedUpAt: repairOrder.pickedUpAt ? repairOrder.pickedUpAt.toISOString() : null,
+          odometerIn: repairOrder.odometerIn ?? null,
+          odometerOut: repairOrder.odometerOut ?? null,
+          obdCodes: repairOrder.obdCodes ?? [],
+          obdExplanation: repairOrder.obdExplanation ?? null,
+          taxRatePct: Number(repairOrder.taxRatePct) || 0,
+          shopSuppliesFee: Number(repairOrder.shopSuppliesFee) || 0,
+          returnOldParts: Boolean(repairOrder.returnOldParts),
+          customerConsent: repairOrder.customerConsent ?? null,
           currency: repairOrder.business?.currency || 'USD',
-          usdAmount: depositUsd,
+          usdAmount: activeDueUsd,
           pkrAmount,
           rate: GUARANTEED_RATE,
           status: repairOrder.status,
-          isPaid: repairOrder.depositPaid || repairOrder.status === 'IN_PROGRESS' || repairOrder.status === 'READY',
+          isPaid:
+            (repairOrder.depositPaid && depositDueNowUsd <= 0) ||
+            repairOrder.status === 'IN_PROGRESS' ||
+            repairOrder.status === 'READY',
           isBookedByAgent: repairOrder.isBookedByAgent,
           fairPriceVerified: repairOrder.fairPriceVerified,
           fairPriceReport: repairOrder.fairPriceReport ?? null,

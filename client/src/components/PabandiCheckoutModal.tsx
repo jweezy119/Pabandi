@@ -404,7 +404,10 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
       }
 
       const token = getAuthToken();
-      const res = await fetch(`${API_HOST}/api/v1/square-checkout/checkout`, {
+      const checkoutEndpoint = token
+        ? `${API_HOST}/api/v1/square-checkout/checkout`
+        : `${API_HOST}/api/v1/square-checkout/public-checkout`;
+      const res = await fetch(checkoutEndpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
