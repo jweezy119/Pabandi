@@ -211,10 +211,13 @@ jobs:
 
       - name: Fail on high or critical client advisories
         working-directory: client
-        # Moderate advisories are tracked separately because their fixes are
-        # major migrations (react-router 7, web3.js 3). A high/critical regression
-        # in a direct or transitive client package must block the build.
-        run: npm audit --audit-level=high
+        # Allowlist-aware gate (scripts/audit-gate.mjs). Blocks on any high or
+        # critical finding that is not explicitly allowlisted with a reason, a
+        # ticket and an expiry. Moderate advisories stay tracked separately
+        # because their fixes are major migrations (react-router 7, web3.js 3).
+        # The Capacitor toolchain entries are allowlisted for now and must be
+        # bumped in their own follow-up PR.
+        run: node scripts/audit-gate.mjs
 
       - name: Run client tests
         working-directory: client

@@ -71,6 +71,50 @@ export function formatArweaveUrl(txId?: string | null): string | null {
  * Non-blocking and fault-tolerant: returns `{ arweaveTxId: null, proofHash }` if disabled,
  * unconfigured, or temporarily unreachable so escrow settlement never fails.
  */
+export interface ArweaveUploadResult {
+  arweaveTxId: string | null;
+  proofHash: string | null;
+  skippedReason?: string;
+}
+
+/**
+ * Generic JSON upload used by both the paid-proof path and the repair outbox.
+ *
+ * Same guarantees as anchorPaidProofToArweave: flag-gated, key-free safe,
+ * never throws — callers that need a hard failure check skippedReason.
+ */
+export async function uploadJsonToArweave(args: {
+  json: string;
+  tags: Array<{ name: string; value: string }>;
+}): Promise<ArweaveUploadResult> {
+  const proofHash = crypto.createHash('sha256').update(args.json, 'utf8').digest('hex');
+
+  if (process.env.ARWEAVE_ANCHOR_ENABLED !== 'true') {
+    return { arweaveTxId: null, proofHash, skippedReason: 'disabled' };
+  }
+
+  const privateKey = process.env.ARWEAVE_SOLANA_PRIVATE_KEY?.trim();
+  if (!privateKey) {
+    logger.warn('[ArweaveAnchor] ARWEAVE_ANCHOR_ENABLED=true but ARWEAVE_SOLANA_PRIVATE_KEY is unset; skipping.');
+    return { arweaveTxId: null, proofHash, skippedReason: 'missing_solana_signer_key' };
+  }
+
+  try {
+    const { TurboFactory } = await import('@ardrive/turbo-sdk');
+    const turbo = TurboFactory.authenticated({ privateKey, token: 'solana' });
+    const uploadResult = await turbo.upload({
+      data: Buffer.from(args.json, 'utf8'),
+      dataItemOpts: { tags: args.tags },
+    });
+    const arweaveTxId = uploadResult?.id ? String(uploadResult.id) : null;
+    if (arweaveTxId) logger.info(`[ArweaveAnchor] Anchored payload -> https://arweave.net/${arweaveTxId}`);
+    return { arweaveTxId, proofHash };
+  } catch (err: any) {
+    logger.warn(`[ArweaveAnchor] Upload failed (non-blocking): ${err?.message || err}`);
+    return { arweaveTxId: null, proofHash, skippedReason: 'upload_error' };
+  }
+}
+
 export async function anchorPaidProofToArweave(
   input: PaidProofAnchorInput
 ): Promise<ArweaveAnchorResult> {

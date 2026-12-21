@@ -25,6 +25,12 @@ import { applyFeeSettlementPolicy } from './fee-settlement-policy.service';
 import { recordSquareAnomalyInTx } from './square-anomaly.service';
 import { bookingEscrowReference } from './booking-escrow.service';
 import { canTransition, type EscrowStatus } from './booking-escrow.rules';
+import { appendRepairAudit } from './repairAuditChain.service';
+import {
+  enqueueOutbox,
+  anchorsEnabled,
+  OUTBOX_EVENT_TYPES,
+} from './outbox.service';
 
 export type SquareInvoiceSettlement =
   | {
@@ -684,6 +690,11 @@ export async function settleSquareRepairOrder(args: {
   const paidUsd = +(expectedCents / 100).toFixed(2);
 
   const outcome = await prisma.$transaction(async (tx) => {
+    // Serialize per repair order. Without this, two concurrent settlements
+    // could both read sequence N and fork the audit chain. The unique
+    // (repairOrderId, sequence) constraint is the backstop, not the mechanism.
+    await tx.$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${order.id} FOR UPDATE`;
+
     const fresh = await tx.repairOrder.findUnique({ where: { id: order.id } });
     if (!fresh) {
       return { status: 'ignored', repairOrderId: order.id, reason: 'repair_order_not_found' } as const;
@@ -777,6 +788,48 @@ export async function settleSquareRepairOrder(args: {
         status: nextStatus as any,
         auditLog: nextLog as any,
       },
+    });
+
+    // Audit chain and outbox commit with the state change. If this transaction
+    // rolls back, neither the entry nor the anchor intent survives — there is
+    // never an anchor for a settlement that did not happen.
+    const audit = await appendRepairAudit({
+      tx,
+      repairOrderId: fresh.id,
+      action: isFinalSettled ? 'REPAIR_FINAL_BALANCE_SETTLED' : 'REPAIR_DEPOSIT_FUNDED',
+      payload: {
+        stage: args.stage,
+        paymentId: args.paymentId,
+        amountUsd: paidUsd,
+        cumulativePaidUsd: nextAmountPaid,
+        escrowReference: escrowRef,
+        escrowStatus: isFinalSettled ? 'released' : 'funded',
+        source: args.source,
+        orderStatus: nextStatus,
+      },
+      actorType: 'system',
+    });
+
+    // Square money is fiat. Anchor a proof hash on Arweave only: this order must
+    // never be represented as a Solana USDC escrow deposit.
+    await enqueueOutbox({
+      tx,
+      eventType: OUTBOX_EVENT_TYPES.REPAIR_ARWEAVE_ANCHOR,
+      aggregateType: 'RepairOrder',
+      aggregateId: fresh.id,
+      payload: {
+        repairOrderId: fresh.id,
+        stage: args.stage,
+        paymentId: args.paymentId,
+        amountUsd: paidUsd,
+        finalPaid: isFinalSettled,
+        orderStatus: nextStatus,
+        auditSequence: audit.sequence,
+        auditEntryHash: audit.entryHash,
+        rail: 'square_fiat',
+        escrowPda: null,
+      },
+      anchorEnabled: anchorsEnabled().arweave,
     });
 
     return {

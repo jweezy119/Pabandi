@@ -39,7 +39,7 @@ export function parseSolanaKeypair(rawSecret: string): Keypair {
   return Keypair.fromSecretKey(bs58.decode(trimmed));
 }
 
-async function sendMemoTransaction(memo: string): Promise<string> {
+export async function sendMemoTransaction(memo: string): Promise<string> {
   const secret = (process.env.SOLANA_ORACLE_SECRET_KEY || process.env.SOLANA_PRIVATE_KEY || '').trim();
   if (!secret) {
     throw new Error('SOLANA_ORACLE_SECRET_KEY or SOLANA_PRIVATE_KEY is required to anchor receipt batches');
