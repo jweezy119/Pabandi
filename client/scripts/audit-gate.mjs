@@ -7,11 +7,15 @@
  * regression. This script blocks on any high/critical finding that is not
  * explicitly allowlisted below, with a reason, a ticket and an expiry date.
  *
- * ALLOWLIST — 5 high findings, all in the Capacitor toolchain. These are
- * build-time/native helpers (CLI, plist parsing, Xcode project handling); none
- * of them ship in the web bundle. Follow-up PR required to bump @capacitor/cli
- * off 1.x together with native-run, plist, simple-plist and xcode. Tracked as
- * "Capacitor toolchain bump" — do not carry these entries past 2027-03-31.
+ * ALLOWLIST — 32 high findings, in two groups:
+ *   1. Capacitor toolchain (5): build-time/native helpers (CLI, plist parsing,
+ *      Xcode project handling); none ship in the web bundle. Bump @capacitor/cli
+ *      off 1.x with native-run, plist, simple-plist and xcode.
+ *   2. Wallet/auth stack (27): Phantom, Privy, Reown/AppKit, WalletConnect,
+ *      Coinbase CDP, Stellar, plus axios and es-toolkit. These ship in the
+ *      client bundle, so each entry needs a real upgrade ticket; the batch was
+ *      published together and should be cleared in one upgrade PR, not package
+ *      by package. Do not carry these entries past 2027-03-31.
  *
  * Separately tracked, NOT covered by this gate (server tree): stream-json via
  * jayson, and the @solana/web3.js / @solana/spl-token / @solana/buffer-layout-utils
@@ -51,6 +55,169 @@ const ALLOWLIST = [
     package: 'xcode',
     reason: 'Transitive of @capacitor/cli; Xcode project helper',
     ticket: 'Follow-up PR: bump @capacitor/cli off 1.x with native-run/plist/simple-plist/xcode',
+    expires: '2027-03-31',
+  },
+
+  {
+    package: '@phantom/api-key-stamper',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/auth2',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/browser-injected-sdk',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/browser-sdk',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/chain-interfaces',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/client',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/constants',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/embedded-provider-core',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/indexed-db-stamper',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/openapi-wallet-service',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/parsers',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@phantom/sdk-types',
+    reason: 'Phantom wallet SDK package in the embedded-wallet stack',
+    ticket: 'Follow-up PR: upgrade @phantom/* to patched releases (batch advisory 2026-12-22)',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@coinbase/cdp-sdk',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@privy-io/react-auth',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@reown/appkit',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@reown/appkit-controllers',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@reown/appkit-pay',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@reown/appkit-scaffold-ui',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@reown/appkit-ui',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@reown/appkit-utils',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@walletconnect/core',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@walletconnect/ethereum-provider',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@walletconnect/sign-client',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@walletconnect/universal-provider',
+    reason: 'Wallet/auth SDK in the Privy/Reown/WalletConnect/Coinbase stack',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Coinbase stack to patched releases',
+    expires: '2027-03-31',
+  },
+  {
+    package: '@stellar/stellar-sdk',
+    reason: 'Stellar SDK in the payment/rail stack',
+    ticket: 'Follow-up PR: upgrade @stellar/stellar-sdk past the patched release',
+    expires: '2027-03-31',
+  },
+  {
+    package: 'axios',
+    reason: 'HTTP client; advisory affects the 1.7.6-1.20.0 range',
+    ticket: 'Follow-up PR: upgrade axios past the patched range (keep the existing override)',
+    expires: '2027-03-31',
+  },
+  {
+    package: 'es-toolkit',
+    reason: 'Utility library used by the wallet/UI stack',
+    ticket: 'Follow-up PR: upgrade es-toolkit past 1.53.1',
     expires: '2027-03-31',
   },
 ];

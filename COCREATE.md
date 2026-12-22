@@ -17,10 +17,10 @@ Pabandi is a trust-first booking and payments platform for the informal economy:
 5. Open `/passport/dashboard`
 
 ## Live Artifacts
-- Frontend: https://pabandi-42c5b.web.app
-- Backend: https://pabandi-backend-97129395003.asia-south1.run.app/api/v1
+- Frontend: https://pabandi.com
+- Backend: https://api.pabandi.com/api/v1
 - OpenWA: local gateway with active session ready
-- Firebase Hosting, Cloud Run backend
+- Cloudflare Pages frontend, Fly.io backend
 
 ## Recommended Hooks
 - Seller → Business Dashboard → Passport Dashboard
