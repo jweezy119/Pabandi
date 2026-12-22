@@ -7,14 +7,19 @@ name: deploy-pages
 #   CLOUDFLARE_API_TOKEN   Cloudflare API token with Pages: Edit
 #   CLOUDFLARE_ACCOUNT_ID  Your Cloudflare account ID
 #
-# Manual-only until those secrets exist: a push must not fail CI on a missing
-# credential. Add the secrets, then run this workflow (optionally with a smoke
-# URL) to publish.
+# Runs on every push to main that touches client/** (or this workflow), so a
+# frontend change publishes automatically. Dispatch manually to redeploy or to
+# smoke a specific URL.
 
 permissions:
   contents: read
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
     inputs:
       smoke_url:
@@ -104,7 +109,7 @@ jobs:
 
       - name: Smoke the deployed site
         env:
-          SMOKE_URL: ${{ inputs.smoke_url }}
+          SMOKE_URL: ${{ inputs.smoke_url || 'https://pabandi.com' }}
         run: |
           set -euo pipefail
           for path in / /contact; do

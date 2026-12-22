@@ -96,7 +96,7 @@ Or sign in at **[pabandi.com/agents](https://pabandi.com/agents)** (or **Contact
 
 ## Technology Stack
 
-- **Client:** React 18, Vite, Tailwind CSS (Hosted on Firebase)
+- **Client:** React 18, Vite, Tailwind CSS (Hosted on Cloudflare Pages)
 - **API & Engine:** Node.js, Express, TypeScript, Prisma ORM, PostgreSQL (Hosted on Fly.io + Neon)
 - **Smart Contracts:** Solana Anchor Escrow program (Devnet / Mainnet)
 - **Agent Integration:** Model Context Protocol (70 tools, 6 resources, 6 workflow prompts), OAuth 2.1 + OIDC, OpenAPI 3.1 Actions, Google A2A Agent Card, x402 HTTP 402 micro-settlement
