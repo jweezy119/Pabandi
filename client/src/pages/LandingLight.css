@@ -60,8 +60,18 @@
 }
 
 .pg-root.light .pg-grad {
-  background: linear-gradient(92deg, #B45309 0%, #A95136 40%, #4F46E5 100%);
+  background-image: linear-gradient(92deg, #B45309 0%, #A95136 40%, #4F46E5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
+
+/* Keep the decorative auroras subtle on the light landing surface. */
+.pg-root.light .pg-aurora { opacity: 0.42; }
+.pg-root.light .pg-aurora.a1 { background: rgba(224, 138, 99, 0.24); }
+.pg-root.light .pg-aurora.a2 { background: rgba(124, 140, 255, 0.20); }
+.pg-root.light .pg-aurora.a3 { background: rgba(79, 209, 197, 0.12); }
 
 .pg-root.light .pg-quote p,
 .pg-root.light .pg-price li {
@@ -103,10 +113,16 @@
   color: #C9D1E0;
 }
 
+.pg-root.light .pg-product .pg-endpoint em { color: #5EEAD4; }
+
 .pg-root.light .pg-term {
   background: #0A1118;
   color: #C9D1E0;
 }
+
+.pg-root.light .pg-term b { color: #6EE7B7; }
+
+.pg-root.light .pg-qs-step.active .n { color: #FFF7F2; }
 
 /* Hero trajectory console: light panel, light chrome. */
 .pg-root.light .pg-console-bar {
