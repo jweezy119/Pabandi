@@ -26,7 +26,7 @@ vi.mock('../services/api', () => ({
   cryptoService: {},
 }));
 
-const { useAuthStore } = await import('./authStore');
+const { useAuthStore, getSessionEpoch } = await import('./authStore');
 const { authService } = await import('../services/api');
 
 const refreshMock = vi.mocked(authService.refreshToken);
@@ -116,5 +116,18 @@ describe('authStore session bookkeeping', () => {
     expect(state.isAuthenticated).toBe(false);
     expect(state.token).toBeNull();
     expect(state.refreshToken).toBeNull();
+  });
+
+  it('logout drops legacy token keys and bumps the session epoch', () => {
+    localStorage.setItem('pabandi_token', 'legacy-access');
+    localStorage.setItem('pabandi_user', '{}');
+    useAuthStore.setState(loggedIn());
+    const epoch = getSessionEpoch();
+
+    useAuthStore.getState().logout();
+
+    expect(localStorage.getItem('pabandi_token')).toBeNull();
+    expect(localStorage.getItem('pabandi_user')).toBeNull();
+    expect(getSessionEpoch()).toBe(epoch + 1);
   });
 });

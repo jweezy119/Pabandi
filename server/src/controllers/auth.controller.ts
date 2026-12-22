@@ -300,6 +300,7 @@ export const register = async (
         },
         select: {
           id: true,
+          tokenVersion: true,
           email: true,
           firstName: true,
           lastName: true,
@@ -329,7 +330,7 @@ export const register = async (
     );
 
     const codeRefreshToken = jwt.sign(
-      { id: updatedUser.id } as JwtPayload,
+      { id: updatedUser.id, tv: updatedUser.tokenVersion } as JwtPayload,
       JWT_REFRESH_SECRET as Secret,
       { expiresIn: JWT_REFRESH_EXPIRES_IN as any }
     );
@@ -465,6 +466,7 @@ export const register = async (
         createdAt: true,
         business: true,
         activeMode: true,
+        tokenVersion: true,
       },
     });
 
@@ -501,7 +503,7 @@ export const register = async (
     );
 
     const refreshToken = jwt.sign(
-      { id: user.id } as JwtPayload,
+      { id: user.id, tv: user.tokenVersion } as JwtPayload,
       JWT_REFRESH_SECRET as Secret,
       { expiresIn: JWT_REFRESH_EXPIRES_IN as any }
     );
@@ -630,7 +632,7 @@ export const login = async (
     );
 
     const refreshToken = jwt.sign(
-      { id: user.id } as JwtPayload,
+      { id: user.id, tv: user.tokenVersion } as JwtPayload,
       JWT_REFRESH_SECRET as Secret,
       { expiresIn: JWT_REFRESH_EXPIRES_IN as any }
     );
@@ -676,6 +678,38 @@ export const login = async (
   }
 };
 
+export const logout = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const { refreshToken: presented } = (req.body ?? {}) as { refreshToken?: string };
+    let userId = req.user?.id;
+    if (!userId && presented) {
+      try {
+        const decoded = jwt.verify(presented, JWT_REFRESH_SECRET) as { id: string };
+        userId = decoded.id;
+      } catch {
+        // Already invalid: nothing live to revoke.
+      }
+    }
+    if (!userId) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+    // Bumping the version kills this device's refresh token and every other
+    // device's, since they all carry the previous value.
+    await prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const refreshToken = async (
   req: AuthRequest,
   res: Response,
@@ -690,12 +724,14 @@ export const refreshToken = async (
 
     const decoded = jwt.verify(refreshToken, JWT_REFRESH_SECRET) as {
       id: string;
+      tv?: number;
     };
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
       select: {
         id: true,
+        tokenVersion: true,
         email: true,
         role: true,
         activeMode: true,
@@ -706,6 +742,12 @@ export const refreshToken = async (
 
     if (!user) {
       throw new CustomError('User not found', 404);
+    }
+
+    // Minted before this version bump (logout or password change): refuse it
+    // instead of handing back a fresh access token.
+    if ((decoded.tv ?? 0) !== user.tokenVersion) {
+      throw new CustomError('Session expired', 401);
     }
 
     const activeBusinessId = getActiveBusinessId(user);
@@ -948,7 +990,7 @@ export const verifyLoginCode = async (
     );
 
     const refreshToken = jwt.sign(
-      { id: user.id } as JwtPayload,
+      { id: user.id, tv: user.tokenVersion } as JwtPayload,
       JWT_REFRESH_SECRET as Secret,
       { expiresIn: JWT_EXPIRES_IN as any }
     );
@@ -1351,7 +1393,7 @@ export const verifyWallet = async (req: AuthRequest, res: Response, next: NextFu
     let refreshToken: string | undefined;
     try {
       refreshToken = jwt.sign(
-        { id: user.id },
+        { id: user.id, tv: user.tokenVersion },
         JWT_REFRESH_SECRET as Secret,
         { expiresIn: JWT_REFRESH_EXPIRES_IN as any },
       );
@@ -1553,7 +1595,7 @@ export const loginWithPrivy = async (req: AuthRequest, res: Response, next: Next
     let refreshToken: string | undefined;
     try {
       refreshToken = jwt.sign(
-        { id: user.id },
+        { id: user.id, tv: user.tokenVersion },
         JWT_REFRESH_SECRET as Secret,
         { expiresIn: JWT_REFRESH_EXPIRES_IN as any }
       );
@@ -1643,6 +1685,7 @@ export const toggleUserMode = async (req: AuthRequest, res: Response, next: Next
         data: { preferredMode: mode },
         select: {
           id: true,
+          tokenVersion: true,
           email: true,
           firstName: true,
           lastName: true,
@@ -1657,6 +1700,7 @@ export const toggleUserMode = async (req: AuthRequest, res: Response, next: Next
         where: { id: req.user!.id },
         select: {
           id: true,
+          tokenVersion: true,
           email: true,
           firstName: true,
           lastName: true,
@@ -1978,7 +2022,7 @@ export const telegramAuth = async (
     );
 
     const refreshToken = jwt.sign(
-      { id: user.id } as JwtPayload,
+      { id: user.id, tv: user.tokenVersion } as JwtPayload,
       JWT_REFRESH_SECRET as Secret,
       { expiresIn: JWT_REFRESH_EXPIRES_IN as any }
     );

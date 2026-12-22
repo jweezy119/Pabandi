@@ -60,6 +60,7 @@ interface AuthState {
   loginWithWallet: (walletAddress: string, signature: string) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => void;
+  clearSession: () => void;
   setUser: (user: User) => void;
   setToken: (token: string) => void;
   setAuth: (user: User, token: string, refreshToken?: string) => void;
@@ -102,6 +103,22 @@ interface RegisterData {
   upworkUrl?: string;
   refCode?: string;
 }
+
+/**
+ * Monotonic session counter, kept outside the store so it is not persisted and
+ * so the fixture objects in tests do not have to carry it.
+ *
+ * logout() bumps it. Any refresh that captured the old value discards its
+ * result when it resolves, which is what stops a slow /auth/refresh from
+ * writing a new access token back after the user has signed out — the
+ * "logged back in immediately" failure.
+ */
+let sessionEpoch = 0;
+export const getSessionEpoch = () => sessionEpoch;
+const bumpSessionEpoch = () => {
+  sessionEpoch += 1;
+  return sessionEpoch;
+};
 
 const defaultWallet: WalletState = {
   address: null,
@@ -153,8 +170,16 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: true,
         });
       },
-      logout: () => {
-        syncBusinessId(null);
+      // Drops every credential the app uses to consider itself signed in. No
+      // network call: the caller decides whether the server should also revoke
+      // (logoutUser does), and this must work when the refresh token is dead.
+      clearSession: () => {
+        bumpSessionEpoch();
+        if (typeof localStorage !== 'undefined') {
+          // Older builds wrote these and App.tsx reads them on mount.
+          localStorage.removeItem('pabandi_token');
+          localStorage.removeItem('pabandi_user');
+        }
         set({
           user: null,
           token: null,
@@ -162,6 +187,10 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: false,
           wallet: { ...defaultWallet },
         });
+        syncBusinessId(null);
+      },
+      logout: () => {
+        get().clearSession();
       },
       // Every caller that replaces the user (onboarding, OTP verification,
       // enrollment, mode switches) goes through here. Mirroring the tenant at
@@ -184,9 +213,13 @@ export const useAuthStore = create<AuthState>()(
 
       refreshSession: async () => {
         const { refreshToken: current } = get();
+        const epoch = getSessionEpoch();
         if (!current) return false;
         try {
           const response = await authService.refreshToken(current);
+          // Logged out (or a new session started) while the request was in
+          // flight: discard the result instead of logging the user back in.
+          if (getSessionEpoch() !== epoch) return false;
           const payload = response.data?.data ?? response.data;
           if (!payload?.token) return false;
           set({ token: payload.token, isAuthenticated: true });

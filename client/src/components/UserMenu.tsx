@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../store/authStore';
+import { logoutUser } from '../lib/authActions';
 import { useWalletModal } from '../hooks/useWalletModal';
 
 export function UserMenu() {
   const [isOpen, setIsOpen] = useState(false);
-  const { user, logout, toggleMode } = useAuthStore();
+  const { user, toggleMode } = useAuthStore();
   const { openModal } = useWalletModal();
   const navigate = useNavigate();
 
@@ -16,7 +17,7 @@ export function UserMenu() {
     : (user?.email?.[0] ?? 'U').toUpperCase();
 
   const handleLogout = () => {
-    logout();
+    void logoutUser();
     navigate('/login');
   };
 
