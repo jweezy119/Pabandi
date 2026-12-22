@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useAuthStore } from '../store/authStore';
+import { getSessionEpoch, useAuthStore } from '../store/authStore';
 import { installOfflineBridge } from '../lib/offlineBridge';
 // import { getToken } from 'firebase/app-check';
 // import { appCheck } from '../lib/firebase';
@@ -62,16 +62,32 @@ apiClient.interceptors.request.use(async (config) => {
  */
 let refreshInFlight: Promise<string | null> | null = null;
 
+const isUnauthorized = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  (error as { response?: { status?: number } }).response?.status === 401;
+
 async function refreshAccessToken(): Promise<string | null> {
   const store = useAuthStore.getState();
   if (!store.refreshToken) return null;
+  // Capture the epoch: if the user logs out while this is in flight, the
+  // result must not be written back — that is the "logged back in immediately"
+  // failure.
+  const epoch = getSessionEpoch();
   try {
     const response = await authService.refreshToken(store.refreshToken);
+    if (getSessionEpoch() !== epoch) return null;
     const payload = response.data?.data ?? response.data;
     if (!payload?.token) return null;
     useAuthStore.setState({ token: payload.token, isAuthenticated: true });
     return payload.token;
-  } catch {
+  } catch (error: unknown) {
+    if (isUnauthorized(error)) {
+      // Refresh rejected (logged out on another device, password changed, or
+      // expired): the local session is dead, so drop it rather than retrying
+      // against a token the server will refuse forever.
+      useAuthStore.getState().clearSession();
+    }
     return null;
   }
 }

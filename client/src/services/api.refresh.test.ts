@@ -19,14 +19,19 @@ import type { AddressInfo } from 'node:net';
 
 const { apiClient } = await import('./api');
 const { useAuthStore } = await import('../store/authStore');
+const { logoutUser } = await import('../lib/authActions');
 
 let server: http.Server;
 let baseUrl: string;
+let refreshDelay = 0;
+let refreshStatus = 200;
+let logoutCalls: Array<{ refreshToken?: string }> = [];
+let logoutFails = false;
 const authHeaders: string[] = [];
 let refreshCalls = 0;
 
 beforeAll(async () => {
-  server = http.createServer((req, res) => {
+  server = http.createServer(async (req, res) => {
     // jsdom runs XHR under CORS, and the test document's origin is not this
     // server — so the preflight has to be answered or every call fails with a
     // network error that says nothing about the code under test.
@@ -38,9 +43,22 @@ beforeAll(async () => {
       return;
     }
     const auth = String(req.headers.authorization || '');
+    if (req.url?.includes('/auth/logout')) {
+      const body = await new Promise<string>((resolve) => {
+        let data = '';
+        req.on('data', (chunk) => (data += chunk));
+        req.on('end', () => resolve(data));
+      });
+      logoutCalls.push(JSON.parse(body || '{}'));
+      res.writeHead(logoutFails ? 500 : 200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: !logoutFails }));
+      return;
+    }
     if (req.url?.includes('/auth/refresh')) {
       refreshCalls += 1;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      // Test hook: hold the refresh open so a test can log out mid-flight.
+      if (refreshDelay) await new Promise((r) => setTimeout(r, refreshDelay));
+      res.writeHead(refreshStatus, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: true, data: { token: 'FRESH-ACCESS-TOKEN' } }));
       return;
     }
@@ -81,6 +99,79 @@ describe('apiClient 401 handling', () => {
     // the stale one that was refused.
     expect(authHeaders).toContain('Bearer FRESH-ACCESS-TOKEN');
     expect(useAuthStore.getState().token).toBe('FRESH-ACCESS-TOKEN');
+  });
+
+  it('clears the local session when the refresh token is rejected', async () => {
+    useAuthStore.setState({
+      token: 'stale-token',
+      refreshToken: 'dead-refresh-token',
+      isAuthenticated: true,
+      user: { id: 'u1', email: 't@example.com', role: 'BUSINESS_OWNER' },
+    });
+
+    refreshStatus = 401;
+    await expect(apiClient.get('/protected/thing')).rejects.toBeTruthy();
+    refreshStatus = 200;
+
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().refreshToken).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it('does not restore the session when logout races a refresh', async () => {
+    useAuthStore.setState({
+      token: 'stale-token',
+      refreshToken: 'good-refresh-token',
+      isAuthenticated: true,
+      user: { id: 'u1', email: 't@example.com', role: 'BUSINESS_OWNER', firstName: 'T', lastName: 'User' },
+    });
+
+    // Let the request 401 and the refresh start, then sign out while the
+    // refresh is still in flight. The refreshed token must be discarded.
+    refreshDelay = 250;
+    const pending = apiClient.get('/protected/thing');
+    await new Promise((r) => setTimeout(r, 80));
+    useAuthStore.getState().logout();
+    refreshDelay = 0;
+
+    await expect(pending).rejects.toBeTruthy();
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it('revokes the refresh token server-side when the user logs out', async () => {
+    logoutCalls = [];
+    useAuthStore.setState({
+      token: 'any-token',
+      refreshToken: 'rt-123',
+      isAuthenticated: true,
+      user: { id: 'u1', email: 't@example.com', role: 'BUSINESS_OWNER' },
+    });
+
+    await logoutUser();
+
+    expect(logoutCalls).toEqual([{ refreshToken: 'rt-123' }]);
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().refreshToken).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it('still clears locally when the revoke call fails', async () => {
+    logoutCalls = [];
+    logoutFails = true;
+    useAuthStore.setState({
+      token: 'any-token',
+      refreshToken: 'rt-456',
+      isAuthenticated: true,
+      user: { id: 'u1', email: 't@example.com', role: 'BUSINESS_OWNER' },
+    });
+
+    await logoutUser();
+
+    expect(logoutCalls).toEqual([{ refreshToken: 'rt-456' }]);
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    logoutFails = false;
   });
 
   it('surfaces a 401 when there is no refresh token to trade', async () => {

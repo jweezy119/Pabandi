@@ -139,6 +139,7 @@ enum DisputeOutcome {
 
 model User {
   id                      String        @id @default(cuid())
+  tokenVersion            Int           @default(0)
   email                   String        @unique
   phone                   String?       @unique
   passwordHash            String

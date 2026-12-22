@@ -6,6 +6,7 @@ import { NotificationBell } from './NotificationBell';
 import { ModeToggle } from './ModeToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { useAuthStore } from '../store/authStore';
+import { logoutUser } from '../lib/authActions';
 import { useEffect, useState, useRef } from 'react';
 
 function useScrolled(threshold = 12) {
@@ -249,7 +250,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
 }
 
 export default function Layout() {
-  const { isAuthenticated, user, logout, fetchWalletData } = useAuthStore();
+  const { isAuthenticated, user, fetchWalletData } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const navType = useNavigationType();
@@ -333,7 +334,7 @@ export default function Layout() {
     deferredInstall.current = null;
   };
 
-  const handleLogout = () => { logout(); navigate('/'); };
+  const handleLogout = () => { void logoutUser(); navigate('/'); };
 
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register' || location.pathname === '/forgot-password' || location.pathname.startsWith('/reset-password');
   // /booking, /freight, /property, /contact, /capital bring their own chrome
