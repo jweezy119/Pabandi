@@ -1,9 +1,9 @@
 # CoCreate 2026 — Deploy & Runbook
 
 ## Live Services
-- Frontend: `https://pabandi-42c5b.web.app`
-- Backend API: `https://pabandi-backend-97129395003.asia-south1.run.app/api/v1`
-- OpenWA: local gateway session ready
+- Frontend: `https://pabandi.com` — Cloudflare Pages (project `pabandi`), served from `client/dist`
+- Backend API: `https://api.pabandi.com/api/v1` — Fly.io (`pabandi.fly.dev`)
+- Database: production Postgres, credentials in the `DATABASE_URL` / `DIRECT_URL` secrets
 
 ## Judge Demo Path
 1. Open `/business/2a3b4c5d-1111-2222-3333-444455556666`
@@ -12,27 +12,28 @@
 4. Open `/passport/dashboard`
 
 ## Deploy Architecture (IMPORTANT)
-- **`pabandi.com` is served by Firebase Hosting** (project `pabandi-42c5b`, `public: client/dist`).
-- **Render (`pabandi.onrender.com`) serves ONLY the API.** Deploying the SPA to Render does NOT update `pabandi.com`.
-- To update the live site, deploy `client/dist` to Firebase (see below). This was the root cause of the "stale site" bug.
+- `pabandi.com` and `www.pabandi.com` are CNAME'd to `pabandi.pages.dev` — Cloudflare Pages, project `pabandi`. The SPA is built from `client/dist` and published by `.github/workflows/deploy-pages.yml`, which runs on every push to `main` touching `client/**` (manual dispatch also available, optional smoke URL).
+- `api.pabandi.com` is CNAME'd to `pabandi.fly.dev` — Fly.io. `.github/workflows/deploy-fly.yml` deploys on pushes touching `server/**`; the Fly release command runs `prisma migrate deploy` before the new version starts.
+- Firebase Hosting is not used: there is no `firebase.json`, no Firebase workflow, and no GCP key. The `firebase` npm package in the client is App Check only (it sends an `X-Firebase-AppCheck` header), not hosting.
+- There is no `deploy.sh`. Deploys are push-triggered or manual workflow dispatches.
 
-## Deploy (local, one command)
-```bash
-./deploy.sh            # build client + deploy SPA to Firebase Hosting (updates pabandi.com)
-./deploy.sh --push     # also git push origin main (triggers Render API rebuild)
-```
+## Deploying
+- Frontend: push to `main` with changes under `client/`, or run Actions → deploy-pages → Run workflow (optionally with a smoke URL). The workflow builds, asserts the emitted assets exist, publishes to Pages, then smokes `/` and `/contact` expecting 200.
+- API: push to `main` with changes under `server/`, or run Actions → Deploy API to Fly.io. Migrations apply as part of the Fly release.
+- Local build check: `cd client && npm ci && npm run build`.
 
 ## CI/CD
-- Push to `main` triggers `.github/workflows/deploy.yml`
-  - Builds Docker image from `server/Dockerfile` (API on Render/Cloud Run)
-  - Deploys frontend to Firebase Hosting (`pabandi-42c5b`)
-- Requires GitHub secrets for GCP + Firebase + DB
+- `ci.yml` — server build and tests.
+- `verify.yml` — full server suite against Postgres, client build + audit gate, migration check.
+- `deploy-fly.yml` — API to Fly.io.
+- `deploy-pages.yml` — SPA to Cloudflare Pages.
+- `manual-migrate.yml` — ad-hoc Prisma migrations.
+- Required secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (Pages), `FLY_API_TOKEN` (Fly), `DATABASE_URL`, `DIRECT_URL` (database).
 
 ## Database Migration
-- New risk-engine tables: `marketing/add_passport_risk_signals.sql`
-- Run via `.github/workflows/manual-migrate.yml`:
-  - Go to GitHub Actions → Manual Prisma Migration to Supabase → Run workflow
-- Required secrets: `DATABASE_URL`, `DIRECT_URL`
+- Schema changes are additive SQL under `server/prisma/migrations/` and apply automatically on each Fly release (`prisma migrate deploy`). Do not use `db push` in production.
+- Ad-hoc/manual runs: `.github/workflows/manual-migrate.yml`.
+- Required secrets: `DATABASE_URL`, `DIRECT_URL`.
 
 ## Risk Engine Artifacts
 - Backend: `server/src/services/passport-risk.service.ts`

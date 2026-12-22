@@ -67,26 +67,24 @@ npm run dev
 ```
 
 The application will be available at:
-- **Public site (Firebase)**: [https://pabandi-42c5b.web.app/](https://pabandi-42c5b.web.app/)
+- **Public site**: [https://pabandi.com](https://pabandi.com/)
 - Frontend app (local dev): http://localhost:3000
 - Backend API: http://localhost:5000
 
-### Deploy the public marketing site
+### Deploying the app
 
-The live site is hosted on Firebase project **pabandi-42c5b** from the `site/` folder:
+The live app is built from `client/dist` and published to Cloudflare Pages (project `pabandi`) by
+`.github/workflows/deploy-pages.yml`, which runs on pushes to `main` touching `client/**` (manual
+dispatch also available, with an optional smoke URL). There is no `site/` folder and no Firebase
+deployment step; older Firebase instructions are obsolete.
 
-```bash
-npm run deploy
-```
-
-This builds the dashboard app into `site/app/` and deploys the marketing site + app to Firebase.
-
-**Required on Cloud Run** (API server): set `FRONTEND_URL=https://pabandi-42c5b.web.app/app` so Google/Facebook OAuth redirects back correctly.
+The API reads `FRONTEND_URL` so OAuth redirects return to the correct origin — set it to
+`https://pabandi.com`.
 
 Preview locally before deploying:
 
 ```bash
-npm run site
+cd client && npm run build
 ```
 
 ## 📁 Project Structure
