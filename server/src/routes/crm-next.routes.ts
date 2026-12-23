@@ -40,6 +40,11 @@ function actorFrom(req: any): Actor {
   return { id: String(user.id), role: role as Actor['role'], businessId };
 }
 
+function fail(res: any, e: any) {
+  if (e instanceof PipelineError) return res.status(e.status).json({ success: false, message: e.message });
+  return res.status(500).json({ success: false, message: 'Internal error' });
+}
+
 function requireDate(value: unknown): Date {
   const d = value instanceof Date ? value : new Date(String(value ?? ''));
   if (Number.isNaN(d.getTime())) throw new CustomError('Invalid nextStepDate', 400);
@@ -63,7 +68,7 @@ router.get('/timeline/:subjectType/:id', async (req: AuthRequest, res, next) => 
     });
     res.json({ success: true, data: items });
   } catch (e) {
-    next(e);
+    return fail(res, e);
   }
 });
 
@@ -122,7 +127,7 @@ router.put('/next-step', async (req: AuthRequest, res, next) => {
 
     res.json({ success: true, data: { nextStepId: row.id, nextStepDate: dueAt.toISOString(), nextStepOwnerId, nextStepText, reminderId: reminder.id } });
   } catch (e) {
-    next(e);
+    return fail(res, e);
   }
 });
 
@@ -152,7 +157,7 @@ router.post('/deals/:id/stage', async (req: AuthRequest, res, next) => {
     });
     res.json({ success: true, data: { id: updated.id, stage: updated.stage } });
   } catch (e) {
-    next(e);
+    return fail(res, e);
   }
 });
 
@@ -179,7 +184,7 @@ router.post('/actions/:action', async (req: AuthRequest, res, next) => {
     const result = await runAction(prisma, input);
     res.status(result.status).json({ success: true, idempotent: result.idempotent, data: result.body });
   } catch (e) {
-    next(e);
+    return fail(res, e);
   }
 });
 
