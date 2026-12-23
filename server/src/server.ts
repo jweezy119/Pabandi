@@ -109,6 +109,17 @@ httpServer.listen(parsedPort, '0.0.0.0', async () => {
       }
     });
 
+    // CRM next-step reminders (every 5 minutes). Idempotent, in-app/email only.
+    cron.schedule('*/5 * * * *', async () => {
+      try {
+        const { drainDueReminders } = await import('./services/crm/crmNext.service');
+        const { prisma } = await import('./utils/database');
+        await drainDueReminders(prisma);
+      } catch (e: any) {
+        logger.warn(`[ReminderCron] Error: ${e.message}`);
+      }
+    });
+
     // Invoice overdue check
     cron.schedule('0 9 * * *', async () => {
       try {

@@ -1719,6 +1719,9 @@ model CrmDeal {
   stage             String    @default("LEAD")
   probability       Int       @default(10)
   expectedCloseDate DateTime?
+  nextStepDate      DateTime?
+  nextStepOwnerId   String?
+  nextStepText      String?
   closedAt          DateTime?
   lostReason        String?
   notes             String?
@@ -2893,4 +2896,51 @@ model RepairOrderAuditEntry {
   @@unique([repairOrderId, sequence])
   @@index([repairOrderId, sequence])
   @@index([repairOrderId])
+}
+
+
+model Reminder {
+  id              String   @id @default(cuid())
+  businessId      String
+  userId          String?
+  subjectType     String
+  subjectId       String
+  kind            String
+  channel         String   // IN_APP | EMAIL (no SMS without opt-in)
+  idempotencyKey  String   @unique
+  dueAt           DateTime
+  status          String   @default("PENDING") // PENDING | SENT | DISMISSED
+  sentAt          DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([dueAt, status])
+  @@index([businessId])
+  @@map("Reminder")
+}
+
+model IdempotencyRecord {
+  key             String   @id
+  route           String
+  requestHash     String
+  responseStatus  Int?
+  responseBody    Json?
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("IdempotencyRecord")
+}
+
+model CrmAuditEntry {
+  id          String   @id @default(cuid())
+  businessId  String
+  actorId     String?
+  action      String
+  subjectType String
+  subjectId   String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([subjectType, subjectId, createdAt])
+  @@index([businessId, createdAt])
+  @@map("CrmAuditEntry")
 }

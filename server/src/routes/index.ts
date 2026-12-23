@@ -145,6 +145,8 @@ const domainRoutes: [string, string][] = [
 
   // 8b. Contact OS CRM
   ['/crm', './crm.routes'],
+  // Next-step / unified timeline / object actions (draft slice)
+  ['/crm/next', './crm-next.routes'],
   // Guided metadata builder: custom objects, fields, records and the game layer.
   ['/crm/builder', './crmBuilder.routes'],
   ['/crm/taxonomy', './crmTaxonomy.routes'],
