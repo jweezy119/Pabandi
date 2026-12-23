@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from 'react-query';
+import CommandCenter from './CommandCenter';
 import {
   Handshake,
   Lock,
@@ -226,7 +227,8 @@ export default function ContactOSPage() {
       </Helmet>
       <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay">
         <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-          {/* ── Greeting + Personalized Quick Actions ────────────────── */}
+                  <CommandCenter />
+                  {/* ── Greeting + Personalized Quick Actions ────────────────── */}
           <div className="clay-fade mb-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
               <div>
