@@ -1208,9 +1208,10 @@ router.post('/deals', async (req: AuthRequest, res: Response, next: NextFunction
         clientId: clientId ? String(clientId) : null,
         ownerName: ownerName ? String(ownerName) : null,
         lostReason: lostReason ? String(lostReason) : null,
-        ...(customData && typeof customData === 'object' ? { customData: customData as any } : {}),
-        serviceBusinessId: businessId,
-        ...(stage === 'WON' || stage === 'LOST' ? { closedAt: new Date() } : {}),
+                ...(customData && typeof customData === 'object' ? { customData: customData as any } : {}),
+                businessId,
+                serviceBusinessId: businessId,
+                ...(stage === 'WON' || stage === 'LOST' ? { closedAt: new Date() } : {}),
       },
     });
     emitCrmEvent(businessId, 'deal', 'created', deal as unknown as Record<string, any>);
