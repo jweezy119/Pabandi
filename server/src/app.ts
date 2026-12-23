@@ -16,6 +16,7 @@ import type { SchemaCheckResult } from './services/schema-check.service';
 import { rateLimiter } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId.middleware';
 import { apiRouter } from './routes/index';
+import crmNextRoutes from './routes/crm-next.routes';
 import mcpRouter from './routes/mcp.routes';
 import mcpOAuthRouter from './routes/mcpOAuth.routes';
 import wellknownRouter from './routes/wellknown.routes';
@@ -569,6 +570,8 @@ try {
 app.use('/mcp', mcpRouter);
 
 // Mount Central Domain Router
+// Direct mount so the next-step/timeline/actions routes are reachable before any lazy domain router.
+app.use('/api/v1/crm/next', crmNextRoutes);
 app.use(`/api/${API_VERSION}`, apiRouter);
 if (API_VERSION !== 'v1') {
   app.use('/api/v1', apiRouter);
