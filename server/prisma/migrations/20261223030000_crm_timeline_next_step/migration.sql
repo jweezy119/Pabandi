@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS "Reminder" (
 CREATE UNIQUE INDEX IF NOT EXISTS "Reminder_idempotencyKey_key" ON "Reminder"("idempotencyKey");
 CREATE INDEX IF NOT EXISTS "Reminder_dueAt_status_idx" ON "Reminder"("dueAt", "status");
 CREATE INDEX IF NOT EXISTS "Reminder_businessId_idx" ON "Reminder"("businessId");
+CREATE INDEX IF NOT EXISTS "Reminder_businessId_dueAt_idx" ON "Reminder"("businessId", "dueAt");
 
 -- 4. Idempotency records, scoped to a tenant + route + key.
 CREATE TABLE IF NOT EXISTS "IdempotencyRecord" (

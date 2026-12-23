@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS "Reminder" (
 CREATE UNIQUE INDEX IF NOT EXISTS "Reminder_idempotencyKey_key" ON "Reminder"("idempotencyKey");
 CREATE INDEX IF NOT EXISTS "Reminder_dueAt_status_idx" ON "Reminder"("dueAt", "status");
 CREATE INDEX IF NOT EXISTS "Reminder_businessId_idx" ON "Reminder"("businessId");
+CREATE INDEX IF NOT EXISTS "Reminder_businessId_dueAt_idx" ON "Reminder"("businessId", "dueAt");
 
 CREATE TABLE IF NOT EXISTS "IdempotencyRecord" (
   "id"              TEXT NOT NULL,
