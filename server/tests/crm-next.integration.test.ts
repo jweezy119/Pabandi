@@ -96,15 +96,20 @@ async function seedBusiness(slug: string) {
   });
   expect(enroll.status, `enroll ${slug}: ${JSON.stringify(enroll.json)}`).toBe(201);
 
-  const client = await api(token, 'POST', '/api/v1/crm/clients', {
+  const businessId: string = enroll.json.data.business.id;
+  businessIds.push(businessId);
+  // Use the enroll token for every CRM write so the client, deal and timeline
+  // all resolve to the same businessId (the register token can sit on the
+  // pre-enroll business and produce the deal/timeline businessId mismatch).
+  const crmToken = (enroll.json.token as string) || token;
+
+  const client = await api(crmToken, 'POST', '/api/v1/crm/clients', {
     name: `Client ${slug}`,
     email: `client${slug}${MARKER}`,
   });
   expect(client.status, `client ${slug}: ${JSON.stringify(client.json)}`).toBe(201);
 
-  const businessId: string = enroll.json.data.business.id;
-  businessIds.push(businessId);
-  return { token: (enroll.json.token as string) || token, clientId: client.json.data.id as string, businessId };
+  return { token: crmToken, clientId: client.json.data.id as string, businessId };
 }
 
 async function createDeal(token: string, body: Record<string, unknown>) {
