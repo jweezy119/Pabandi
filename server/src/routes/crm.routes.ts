@@ -231,7 +231,9 @@ router.post('/clients', async (req: AuthRequest, res: Response, next: NextFuncti
     const client = await prisma.crmClient.create({
       data: {
         businessId,
-        serviceBusinessId: businessId,
+                serviceBusinessId: businessId,
+                // CrmDeal is queried by businessId in the timeline/next-step routes;
+                // set both so the deal resolves under the caller's tenant.
         name: String(name).trim(),
         email: email ? String(email).trim().toLowerCase() : '',
         phone: phone ? String(phone) : '',
@@ -1205,9 +1207,10 @@ router.post('/deals', async (req: AuthRequest, res: Response, next: NextFunction
         clientId: clientId ? String(clientId) : null,
         ownerName: ownerName ? String(ownerName) : null,
         lostReason: lostReason ? String(lostReason) : null,
-        ...(customData && typeof customData === 'object' ? { customData: customData as any } : {}),
-        serviceBusinessId: businessId,
-        ...(stage === 'WON' || stage === 'LOST' ? { closedAt: new Date() } : {}),
+                ...(customData && typeof customData === 'object' ? { customData: customData as any } : {}),
+                businessId,
+                serviceBusinessId: businessId,
+                ...(stage === 'WON' || stage === 'LOST' ? { closedAt: new Date() } : {}),
       },
     });
     emitCrmEvent(businessId, 'deal', 'created', deal as unknown as Record<string, any>);

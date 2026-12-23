@@ -8,6 +8,7 @@ import { InlineEdit } from '../../components/primitives/InlineEdit';
 import { getAuthToken } from '../../utils/authToken';
 import { DEAL_STAGES, DEAL_STAGE_LABELS, options } from '@shared/crm';
 import { readList } from '../../utils/crmResponse';
+import CrmRecordPanel from '../../components/CrmRecordPanel';
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -65,7 +66,8 @@ export default function ContactDealDetailPage() {
     }
   }
 
-  if (loading) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" ><div className="p-8 text-center text-[var(--soft-stone)]">Loading...</div></DashboardLayout>;
+  if (loading) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" >
+      <CrmRecordPanel subjectType="deal" id={id ?? ''} /><div className="p-8 text-center text-[var(--soft-stone)]">Loading...</div></DashboardLayout>;
   if (!deal) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" ><EmptyState icon="handshake" title="Deal Not Found" description="This deal does not exist." actionLabel="Go Back" onAction={() => window.location.href = '/contact/deals'} /></DashboardLayout>;
 
   const handleDealUpdate = async (field: string, value: any) => {

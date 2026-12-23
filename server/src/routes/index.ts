@@ -16,6 +16,7 @@ apiRouter.use('/auth/social', microsoftAuthRoutes);
 // Static ESM import also works under Vitest, where a CommonJS require of a .ts
 // route file fails and takes every integration suite down before it starts.
 import openapiRoutes from './openapi.routes';
+import crmNextRoutes from './crm-next.routes';
 apiRouter.use(openapiRoutes);
 
 // Helper for lazy loading domain routes to keep startup memory low (Render 512MB RAM constraint)
@@ -145,6 +146,7 @@ const domainRoutes: [string, string][] = [
 
   // 8b. Contact OS CRM
   ['/crm', './crm.routes'],
+  // Next-step / unified timeline / object actions (draft slice)
   // Guided metadata builder: custom objects, fields, records and the game layer.
   ['/crm/builder', './crmBuilder.routes'],
   ['/crm/taxonomy', './crmTaxonomy.routes'],
@@ -187,6 +189,9 @@ const domainRoutes: [string, string][] = [
   // 12. Headless Verified Supply Registry (x402 metered external agent API)
   ['/supply', './supply.routes'],
 ];
+
+// Static mount: avoids the lazy-loader ESM/CJS interop that returned 503/500.
+apiRouter.use('/crm/next', crmNextRoutes);
 
 for (const [subPath, target] of domainRoutes) {
   lazyRoute(apiRouter, subPath, target);

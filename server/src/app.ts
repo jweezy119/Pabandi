@@ -16,6 +16,7 @@ import type { SchemaCheckResult } from './services/schema-check.service';
 import { rateLimiter } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId.middleware';
 import { apiRouter } from './routes/index';
+import crmNextRoutes from './routes/crm-next.routes';
 import mcpRouter from './routes/mcp.routes';
 import mcpOAuthRouter from './routes/mcpOAuth.routes';
 import wellknownRouter from './routes/wellknown.routes';
@@ -381,6 +382,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Request tracing & logging
 app.use(requestIdMiddleware);
+// Direct mount early: nothing downstream may 404 these paths first.
+app.use('/api/v1/crm/next', crmNextRoutes);
 app.use((req, _res, next) => {
   logger.info(`${req.method} ${req.path}`);
   next();

@@ -1719,6 +1719,9 @@ model CrmDeal {
   stage             String    @default("LEAD")
   probability       Int       @default(10)
   expectedCloseDate DateTime?
+  nextStepDate      DateTime?
+  nextStepOwnerId   String?
+  nextStepText      String?
   closedAt          DateTime?
   lostReason        String?
   notes             String?
@@ -2893,4 +2896,71 @@ model RepairOrderAuditEntry {
   @@unique([repairOrderId, sequence])
   @@index([repairOrderId, sequence])
   @@index([repairOrderId])
+}
+
+
+model Reminder {
+  id              String   @id @default(cuid())
+  businessId      String
+  userId          String?
+  subjectType     String
+  subjectId       String
+  kind            String
+  channel         String   // IN_APP | EMAIL (no SMS without opt-in)
+  idempotencyKey  String   @unique
+  dueAt           DateTime
+  status          String   @default("PENDING") // PENDING | SENT | DISMISSED
+  sentAt          DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([dueAt, status])
+  @@index([businessId])
+  @@index([businessId, dueAt])
+  @@map("Reminder")
+}
+
+model IdempotencyRecord {
+  id              String   @id @default(cuid())
+  businessId      String
+  route           String
+  key             String
+  requestHash     String
+  responseStatus  Int?
+  responseBody    Json?
+  createdAt       DateTime @default(now())
+
+  @@unique([businessId, route, key])
+  @@index([createdAt])
+  @@map("IdempotencyRecord")
+}
+
+model NextStep {
+  id           String   @id @default(cuid())
+  businessId   String
+  subjectType  String
+  subjectId    String
+  text         String?
+  ownerId      String?
+  dueAt        DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([businessId, subjectType, subjectId])
+  @@index([businessId, dueAt])
+  @@map("NextStep")
+}
+
+model CrmAuditEntry {
+  id          String   @id @default(cuid())
+  businessId  String
+  actorId     String?
+  action      String
+  subjectType String
+  subjectId   String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([subjectType, subjectId, createdAt])
+  @@index([businessId, createdAt])
+  @@map("CrmAuditEntry")
 }
