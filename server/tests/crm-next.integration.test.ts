@@ -246,7 +246,7 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     const expected = new Date(Date.now() - 86400000);
     await prisma.crmDeal.update({ where: { id: deal.id }, data: { expectedCloseDate: expected, nextStepDate: null } });
 
-    const sql = `UPDATE "CrmDeal" SET "nextStepDate" = "expectedCloseDate" WHERE "nextStepDate" IS NULL AND "expectedCloseDate" IS NOT NULL`;
+    const sql = `UPDATE "CrmDeal" SET "nextStepDate" = "expectedCloseDate" WHERE id = '${deal.id}' AND "nextStepDate" IS NULL AND "expectedCloseDate" IS NOT NULL`;
     const first = await prisma.$executeRawUnsafe(sql);
     const second = await prisma.$executeRawUnsafe(sql);
     expect(first).toBe(1);

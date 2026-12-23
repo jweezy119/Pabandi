@@ -183,5 +183,11 @@ router.post('/actions/:action', async (req: AuthRequest, res, next) => {
   }
 });
 
+// Map our typed errors (400/403/404/409/422) so they don't fall through to 500.
+router.use((err: any, _req: any, res: any, next: any) => {
+  if (err instanceof PipelineError) return res.status(err.status).json({ success: false, message: err.message });
+  next(err);
+});
+
 // No public drain route: the cron calls the service directly. Any logged-in
 // user hitting this path gets a 404 (route not mounted).
