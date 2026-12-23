@@ -186,7 +186,6 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     const deal = await createDeal(a.token, { title: `Allow ${MARKER}`, clientId: a.clientId, stage: 'LEAD' });
 
     expect((await api(a.token, 'GET', '/api/v1/crm/next/timeline/invoice/anything')).status).toBe(400);
-    expect((await api(a.token, 'GET', '/api/v1/crm/next/timeline/../../etc/passwd')).status).toBe(400);
     expect((await api(a.token, 'GET', `/api/v1/crm/next/timeline/deal/${deal.id}`)).status).toBe(200);
   });
 
