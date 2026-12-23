@@ -162,7 +162,7 @@ export async function buildTimeline(
     if (!exists) {
       if (subjectType === 'deal') {
         const raw: any = await prisma.crmDeal.findUnique({ where: { id: subjectId } });
-        console.log('CRM_TIMELINE_DEBUG', JSON.stringify({
+        if (process.env.CRM_DEBUG === '1') console.log('CRM_TIMELINE_DEBUG', JSON.stringify({
           actorBusinessId: actor.businessId, role: actor.role, subjectId,
           where: { id: subjectId, businessId: actor.businessId },
           raw: raw ? { businessId: raw.businessId, serviceBusinessId: raw.serviceBusinessId, status: raw.status, deletedAt: raw.deletedAt, clientId: raw.clientId, stage: raw.stage } : null,

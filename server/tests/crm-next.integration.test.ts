@@ -192,7 +192,7 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
   it('control: same fixture reaches a known-good CRM route, then the timeline', async () => {
     const a = await seedBusiness('ctrl');
     const deal = await createDeal(a.token, { title: `Ctrl ${MARKER}`, clientId: a.clientId, stage: 'LEAD' });
-    console.log('CONTROL_DEAL_ROW', JSON.stringify({
+    if (process.env.CRM_DEBUG === '1') console.log('CONTROL_DEAL_ROW', JSON.stringify({
       id: deal.id,
       businessId: (deal as any).businessId,
       serviceBusinessId: (deal as any).serviceBusinessId,
@@ -205,6 +205,35 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     expect(control.status).toBe(200);
     const tl = await api(a.token, 'GET', `/api/v1/crm/next/timeline/deal/${deal.id}`);
     console.log('CONTROL_TIMELINE', tl.status, JSON.stringify(tl.json).slice(0, 300));
+  });
+
+  it('404s a cross-tenant deal even when serviceBusinessId points to another tenant', async () => {
+    const a = await seedBusiness('xa');
+    const b = await seedBusiness('xb');
+    const bDeal = await createDeal(b.token, { title: `XTenant ${MARKER}`, clientId: b.clientId, stage: 'LEAD' });
+    // The OR lookup must not leak B's deal to A just because serviceBusinessId is set.
+    expect((await api(a.token, 'GET', `/api/v1/crm/next/timeline/deal/${bDeal.id}`)).status).toBe(404);
+    expect(
+      (
+        await api(a.token, 'PUT', '/api/v1/crm/next/next-step', {
+          subjectType: 'deal',
+          subjectId: bDeal.id,
+          nextStepDate: new Date().toISOString(),
+        })
+      ).status,
+    ).toBe(404);
+    expect((await api(a.token, 'POST', `/api/v1/crm/next/deals/${bDeal.id}/stage`, { stage: 'QUALIFIED' })).status).toBe(404);
+    expect(
+      (
+        await api(
+          a.token,
+          'POST',
+          '/api/v1/crm/next/actions/logCall',
+          { subjectType: 'deal', subjectId: bDeal.id, note: 'cross-tenant' },
+          { 'Idempotency-Key': 'cross-tenant-key' },
+        )
+      ).status,
+    ).toBe(404);
   });
 
   it('orders the timeline newest-first and filters by type/date', async () => {
