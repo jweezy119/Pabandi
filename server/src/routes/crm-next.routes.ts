@@ -195,4 +195,6 @@ router.use((err: any, _req: any, res: any, next: any) => {
 });
 
 // No public drain route: the cron calls the service directly. Any logged-in
-// user hitting this path gets a 404 (route not mounted).
+// user hitting this path gets a 404 (route not mounted).
+
+export default router;
