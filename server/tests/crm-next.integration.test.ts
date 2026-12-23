@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { prisma } from '../src/lib/prisma';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 
@@ -211,6 +212,26 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     const a = await seedBusiness('xa');
     const b = await seedBusiness('xb');
     const bDeal = await createDeal(b.token, { title: `XTenant ${MARKER}`, clientId: b.clientId, stage: 'LEAD' });
+    const sideEffects = async () => ({
+      deal: await prisma.crmDeal.findUnique({ where: { id: bDeal.id } }),
+      audit: await prisma.crmAuditEntry.count({ where: { dealId: bDeal.id } }),
+      activity: await prisma.crmActivity.count({ where: { dealId: bDeal.id } }),
+      reminder: await prisma.reminder.count({ where: { dealId: bDeal.id } as any }),
+      quote: await prisma.quote.count({ where: { dealId: bDeal.id } as any }),
+      invoice: await prisma.invoice.count({ where: { dealId: bDeal.id } as any }),
+    });
+    const before = await sideEffects();
+    const log = async (label: string, p: Promise<any>) => {
+      const r = await p;
+      console.log(`CT_${label}`, r.status, JSON.stringify(r.json).slice(0, 200));
+      return r;
+    };
+    await log('timeline', api(a.token, 'GET', `/api/v1/crm/next/timeline/deal/${bDeal.id}`));
+    await log('next-step', api(a.token, 'PUT', '/api/v1/crm/next/next-step', { subjectType: 'deal', subjectId: bDeal.id, nextStepDate: new Date().toISOString() }));
+    await log('stage', api(a.token, 'POST', `/api/v1/crm/next/deals/${bDeal.id}/stage`, { stage: 'QUALIFIED' }));
+    await log('logCall', api(a.token, 'POST', '/api/v1/crm/next/actions/logCall', { subjectType: 'deal', subjectId: bDeal.id, note: 'cross-tenant' }, { 'Idempotency-Key': 'cross-tenant-key' }));
+    const after = await sideEffects();
+    console.log('CT_SIDE_EFFECTS', JSON.stringify({ before: { audit: before.audit, activity: before.activity, reminder: before.reminder, quote: before.quote, invoice: before.invoice, dealUpdatedAt: before.deal?.updatedAt, dealBusinessId: before.deal?.businessId, dealServiceBusinessId: before.deal?.serviceBusinessId }, after: { audit: after.audit, activity: after.activity, reminder: after.reminder, quote: after.quote, invoice: after.invoice, dealUpdatedAt: after.deal?.updatedAt, dealBusinessId: after.deal?.businessId, dealServiceBusinessId: after.deal?.serviceBusinessId } }));
     // The OR lookup must not leak B's deal to A just because serviceBusinessId is set.
     expect((await api(a.token, 'GET', `/api/v1/crm/next/timeline/deal/${bDeal.id}`)).status).toBe(404);
     expect(
@@ -234,6 +255,13 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
         )
       ).status,
     ).toBe(404);
+    const after2 = await sideEffects();
+    expect(after2.audit).toBe(before.audit);
+    expect(after2.activity).toBe(before.activity);
+    expect(after2.reminder).toBe(before.reminder);
+    expect(after2.quote).toBe(before.quote);
+    expect(after2.invoice).toBe(before.invoice);
+    expect(after2.deal?.updatedAt).toBe(before.deal?.updatedAt);
   });
 
   it('orders the timeline newest-first and filters by type/date', async () => {
