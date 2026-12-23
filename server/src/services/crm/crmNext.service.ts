@@ -438,21 +438,34 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
   let result: any;
   switch (action) {
     case 'logCall': {
-      // Tenant guard for the referenced deal/client; a foreign id 404s.
-      if (body?.dealId) {
-        const d = await prisma.crmDeal.findFirst({ where: { id: body.dealId, businessId: actor.businessId } });
-        if (!d) throw new PipelineError('Deal not found', 404);
-      }
-      if (body?.clientId) {
-        const c = await prisma.crmClient.findFirst({ where: { id: body.clientId, businessId: actor.businessId } });
-        if (!c) throw new PipelineError('Client not found', 404);
-      }
-      const activity = await prisma.crmActivity.create({
+          // Strict tenant guard on the subject AND any body ids; a foreign target 404s
+          // before any activity/audit row is written.
+          let dealId = body?.dealId ?? null;
+          let clientId = body?.clientId ?? null;
+          if (subjectType === 'deal') {
+            const d = await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } });
+            if (!d) throw new PipelineError('Deal not found', 404);
+            dealId = subjectId;
+            clientId = clientId ?? d.clientId;
+          } else if (subjectType === 'client') {
+            const c = await prisma.crmClient.findFirst({ where: { id: subjectId, businessId: actor.businessId } });
+            if (!c) throw new PipelineError('Client not found', 404);
+            clientId = subjectId;
+          }
+          if (dealId) {
+            const d = await prisma.crmDeal.findFirst({ where: { id: dealId, businessId: actor.businessId } });
+            if (!d) throw new PipelineError('Deal not found', 404);
+          }
+          if (clientId) {
+            const c = await prisma.crmClient.findFirst({ where: { id: clientId, businessId: actor.businessId } });
+            if (!c) throw new PipelineError('Client not found', 404);
+          }
+          const activity = await prisma.crmActivity.create({
         data: {
           type: 'CALL',
           description: String(body?.note ?? 'Call logged'),
-          clientId: body?.clientId ?? null,
-          dealId: body?.dealId ?? (subjectType === 'deal' ? subjectId : null),
+                    clientId: clientId ?? null,
+                    dealId: dealId ?? (subjectType === 'deal' ? subjectId : null),
           businessId: actor.businessId,
         },
       });
