@@ -149,7 +149,9 @@ export async function buildTimeline(
   if (subjectType !== 'task') {
     const exists =
       subjectType === 'deal'
-        ? await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+          ? await prisma.crmDeal.findFirst({
+              where: { id: subjectId, OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }] },
+            })
         : subjectType === 'client'
           ? await prisma.crmClient.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
           : subjectType === 'workOrder'
@@ -157,7 +159,17 @@ export async function buildTimeline(
             : subjectType === 'company'
               ? await prisma.crmCompany.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
               : null;
-    if (!exists) throw new PipelineError('Not found', 404);
+    if (!exists) {
+      if (subjectType === 'deal') {
+        const raw: any = await prisma.crmDeal.findUnique({ where: { id: subjectId } });
+        console.log('CRM_TIMELINE_DEBUG', JSON.stringify({
+          actorBusinessId: actor.businessId, role: actor.role, subjectId,
+          where: { id: subjectId, businessId: actor.businessId },
+          raw: raw ? { businessId: raw.businessId, serviceBusinessId: raw.serviceBusinessId, status: raw.status, deletedAt: raw.deletedAt, clientId: raw.clientId, stage: raw.stage } : null,
+        }));
+      }
+      throw new PipelineError('Not found', 404);
+    }
   }
   const technician = actor.role === 'TECHNICIAN';
 
