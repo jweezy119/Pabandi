@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createHash } from 'crypto';
 import {
   canTransition,
+  assertWriteRole,
   assertTransition,
   PipelineError,
   drainDueReminders,
@@ -16,7 +17,8 @@ function makePrisma(overrides: Record<string, any> = {}) {
     idempotencyRecord: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}) },
     crmActivity: { create: vi.fn().mockResolvedValue({ id: 'a1' }) },
     crmAuditEntry: { create: vi.fn().mockResolvedValue({ id: 'e1' }) },
-    crmDeal: { findFirst: vi.fn().mockResolvedValue(null), update: vi.fn() },
+    crmDeal: { findFirst: vi.fn().mockResolvedValue({ id: 'd1' }), update: vi.fn() },
+    crmClient: { findFirst: vi.fn().mockResolvedValue({ id: 'c1' }) },
     workOrder: { create: vi.fn(), findFirst: vi.fn() },
     invoice: { create: vi.fn() },
     ...overrides,
@@ -142,5 +144,23 @@ describe('runAction idempotency and audit', () => {
     expect(prisma.crmActivity.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ type: 'CALL' }) }));
     expect(prisma.crmAuditEntry.create).toHaveBeenCalled();
     expect(prisma.idempotencyRecord.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ key: 'k2' }) }));
+  });
+});
+describe('write role enforcement', () => {
+  const base = { id: 'u1', businessId: 'b1' };
+
+  it('allows owners and coordinators to write', () => {
+    expect(() => assertWriteRole({ ...base, role: 'OWNER' })).not.toThrow();
+    expect(() => assertWriteRole({ ...base, role: 'COORDINATOR' })).not.toThrow();
+  });
+
+  it('rejects technicians with a 403', () => {
+    try {
+      assertWriteRole({ ...base, role: 'TECHNICIAN' });
+      throw new Error('expected 403');
+    } catch (e: any) {
+      expect(e).toBeInstanceOf(PipelineError);
+      expect(e.status).toBe(403);
+    }
   });
 });

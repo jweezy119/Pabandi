@@ -2915,19 +2915,39 @@ model Reminder {
 
   @@index([dueAt, status])
   @@index([businessId])
+  @@index([businessId, dueAt])
   @@map("Reminder")
 }
 
 model IdempotencyRecord {
-  key             String   @id
+  id              String   @id @default(cuid())
+  businessId      String
   route           String
+  key             String
   requestHash     String
   responseStatus  Int?
   responseBody    Json?
   createdAt       DateTime @default(now())
 
+  @@unique([businessId, route, key])
   @@index([createdAt])
   @@map("IdempotencyRecord")
+}
+
+model NextStep {
+  id           String   @id @default(cuid())
+  businessId   String
+  subjectType  String
+  subjectId    String
+  text         String?
+  ownerId      String?
+  dueAt        DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([businessId, subjectType, subjectId])
+  @@index([businessId, dueAt])
+  @@map("NextStep")
 }
 
 model CrmAuditEntry {

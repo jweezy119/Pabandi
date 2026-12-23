@@ -6,14 +6,19 @@ import { CustomError } from '../middleware/errorHandler';
 import {
   Actor,
   SubjectType,
-  PipelineError,
   ActionInput,
+  Actor as ActorType,
+  SUBJECT_TYPES,
+  assertSubject,
+  assertWriteRole,
   buildTimeline,
   createReminder,
   drainDueReminders,
   runAction,
+  setNextStep,
   assertTransition,
   normalizeStage,
+  PipelineError,
 } from '../services/crm/crmNext.service';
 
 const router = Router();
@@ -32,13 +37,13 @@ function actorFrom(req: any): Actor {
   if (!role) throw new CustomError('Business role required', 403);
   const businessId = getActiveBusinessId(user);
   if (!businessId) throw new CustomError('No active business', 400);
-  return { id: String(user.id), role, businessId };
+  return { id: String(user.id), role: role as Actor['role'], businessId };
 }
 
-const SUBJECTS = new Set(['client', 'company', 'deal', 'workOrder', 'task']);
-
-function assertSubject(subjectType: string) {
-  if (!SUBJECTS.has(subjectType)) throw new CustomError('Unknown subject type', 400);
+function requireDate(value: unknown): Date {
+  const d = value instanceof Date ? value : new Date(String(value ?? ''));
+  if (Number.isNaN(d.getTime())) throw new CustomError('Invalid nextStepDate', 400);
+  return d;
 }
 
 // Unified timeline from existing sources, tenant/role scoped.
@@ -47,31 +52,52 @@ router.get('/timeline/:subjectType/:id', async (req: AuthRequest, res, next) => 
     const actor = actorFrom(req);
     const { subjectType, id } = req.params;
     assertSubject(subjectType);
-    const items = await buildTimeline(prisma, { actor, subjectType: subjectType as SubjectType, subjectId: id, limit: req.query.limit ? Number(req.query.limit) : 50 });
+    const items = await buildTimeline(prisma, {
+      actor,
+      subjectType: subjectType as SubjectType,
+      subjectId: id,
+      limit: req.query.limit ? Number(req.query.limit) : 50,
+      type: req.query.type ? String(req.query.type) : undefined,
+      from: req.query.from ? new Date(String(req.query.from)) : undefined,
+      to: req.query.to ? new Date(String(req.query.to)) : undefined,
+    });
     res.json({ success: true, data: items });
   } catch (e) {
     next(e);
   }
 });
 
-// Next step on any subject; deals store the fields, all subjects get a reminder.
+// Next step on any subject (OWNER/COORDINATOR only); in-app/email reminders only.
 router.put('/next-step', async (req: AuthRequest, res, next) => {
   try {
     const actor = actorFrom(req);
+    assertWriteRole(actor);
     const { subjectType, subjectId, nextStepDate, nextStepOwnerId, nextStepText } = req.body ?? {};
     assertSubject(subjectType);
-    if (!subjectId || !nextStepDate) throw new CustomError('subjectId and nextStepDate are required', 400);
+    // Tenant guard before writing: a foreign subject id must 404, not create a row.
+    const owned =
+      subjectType === 'deal'
+        ? await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+        : subjectType === 'client'
+          ? await prisma.crmClient.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+          : subjectType === 'workOrder'
+            ? await prisma.workOrder.findFirst({ where: { id: subjectId, businessId: actor.businessId } as any })
+            : subjectType === 'company'
+              ? await prisma.crmCompany.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+              : null; // tasks are tenant-scoped by the caller's business
+    if (subjectType !== 'task' && !owned) throw new CustomError('Subject not found', 404);
+    if (!subjectId) throw new CustomError('subjectId is required', 400);
 
-    if (subjectType === 'deal') {
-      const deal = await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } });
-      if (!deal) throw new CustomError('Deal not found', 404);
-      await prisma.crmDeal.update({
-        where: { id: deal.id },
-        data: { nextStepDate: new Date(nextStepDate), nextStepOwnerId: nextStepOwnerId ?? null, nextStepText: nextStepText ?? null },
-      });
-    }
+    const dueAt = requireDate(nextStepDate);
+    const row = await setNextStep(prisma, actor, {
+      subjectType: subjectType as SubjectType,
+      subjectId,
+      text: nextStepText ?? null,
+      ownerId: nextStepOwnerId ?? null,
+      dueAt,
+    });
 
-    const key = `next-step:${subjectType}:${subjectId}:${new Date(nextStepDate).toISOString()}:${nextStepOwnerId ?? 'me'}`;
+    const key = `next-step:${subjectType}:${subjectId}:${dueAt.toISOString()}:${nextStepOwnerId ?? 'me'}`;
     const reminder = await createReminder(prisma, {
       businessId: actor.businessId,
       userId: nextStepOwnerId ?? actor.id,
@@ -79,7 +105,7 @@ router.put('/next-step', async (req: AuthRequest, res, next) => {
       subjectId,
       kind: 'NEXT_STEP',
       channel: 'IN_APP',
-      dueAt: new Date(nextStepDate),
+      dueAt,
       idempotencyKey: key,
     });
 
@@ -90,26 +116,30 @@ router.put('/next-step', async (req: AuthRequest, res, next) => {
         action: 'NEXT_STEP_SET',
         subjectType,
         subjectId,
-        metadata: { nextStepDate, nextStepOwnerId, nextStepText, reminderId: reminder.id },
+        metadata: { nextStepDate: dueAt.toISOString(), nextStepOwnerId, nextStepText, nextStepId: row.id, reminderId: reminder.id },
       },
     });
 
-    res.json({ success: true, data: { nextStepDate, nextStepOwnerId, nextStepText, reminderId: reminder.id } });
+    res.json({ success: true, data: { nextStepId: row.id, nextStepDate: dueAt.toISOString(), nextStepOwnerId, nextStepText, reminderId: reminder.id } });
   } catch (e) {
     next(e);
   }
 });
 
-// Pipeline transition with explicit validation.
+// Pipeline transition with explicit validation (OWNER/COORDINATOR only).
 router.post('/deals/:id/stage', async (req: AuthRequest, res, next) => {
   try {
     const actor = actorFrom(req);
+    assertWriteRole(actor);
     const { id } = req.params;
     const { stage } = req.body ?? {};
     const deal = await prisma.crmDeal.findFirst({ where: { id, businessId: actor.businessId } });
     if (!deal) throw new CustomError('Deal not found', 404);
     assertTransition(deal.stage, String(stage ?? ''));
-    const updated = await prisma.crmDeal.update({ where: { id: deal.id }, data: { stage: normalizeStage(stage) } });
+    const updated = await prisma.crmDeal.update({
+      where: { id: deal.id, businessId: actor.businessId },
+      data: { stage: normalizeStage(stage) },
+    });
     await prisma.crmAuditEntry.create({
       data: {
         businessId: actor.businessId,
@@ -126,10 +156,11 @@ router.post('/deals/:id/stage', async (req: AuthRequest, res, next) => {
   }
 });
 
-// Object actions with an Idempotency-Key.
+// Object actions with an Idempotency-Key (OWNER/COORDINATOR only).
 router.post('/actions/:action', async (req: AuthRequest, res, next) => {
   try {
     const actor = actorFrom(req);
+    assertWriteRole(actor);
     const action = req.params.action;
     if (!['logCall', 'book', 'quote', 'invoice'].includes(action)) throw new CustomError('Unknown action', 400);
     const key = req.header('Idempotency-Key');
@@ -152,14 +183,5 @@ router.post('/actions/:action', async (req: AuthRequest, res, next) => {
   }
 });
 
-// Manual/ops drain; the scheduled job calls the service directly in production.
-router.post('/reminders/drain', async (_req: AuthRequest, res, next) => {
-  try {
-    const result = await drainDueReminders(prisma);
-    res.json({ success: true, data: result });
-  } catch (e) {
-    next(e);
-  }
-});
-
-export default router;
+// No public drain route: the cron calls the service directly. Any logged-in
+// user hitting this path gets a 404 (route not mounted).

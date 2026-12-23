@@ -1,8 +1,11 @@
+import { createHash } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 
 export type BusinessRole = 'OWNER' | 'COORDINATOR' | 'TECHNICIAN';
 
 export type SubjectType = 'client' | 'company' | 'deal' | 'workOrder' | 'task';
+
+export const SUBJECT_TYPES: readonly SubjectType[] = ['client', 'company', 'deal', 'workOrder', 'task'];
 
 export interface Actor {
   id: string;
@@ -46,9 +49,86 @@ export function assertTransition(from: string, to: string): void {
   }
 }
 
+/** Writes require OWNER/COORDINATOR; technicians read-only. */
+export function assertWriteRole(actor: Actor): void {
+  if (actor.role !== 'OWNER' && actor.role !== 'COORDINATOR') {
+    throw new PipelineError('Only owners and coordinators can change this', 403);
+  }
+}
+
+/** Explicit allowlist: no arbitrary model access from a subjectType string. */
+export function assertSubject(subjectType: string): asserts subjectType is SubjectType {
+  if (!SUBJECT_TYPES.includes(subjectType as SubjectType)) {
+    throw new PipelineError('Unknown subject type', 400);
+  }
+}
+
+function parseDate(value: unknown): Date {
+  const d = value instanceof Date ? value : new Date(String(value ?? ''));
+  if (Number.isNaN(d.getTime())) throw new PipelineError('Invalid date', 400);
+  return d;
+}
+
 /**
- * Unified timeline derived from existing sources. No new write path for history.
- * Tenant-scoped by businessId; technicians see only work assigned to them.
+ * Next step on any subject. Deals also sync their nullable deal fields so the
+ * existing deal screens keep working; every subject gets a tenant-scoped NextStep.
+ */
+export async function setNextStep(
+  prisma: PrismaClient,
+  actor: Actor,
+  input: { subjectType: SubjectType; subjectId: string; text?: string | null; ownerId?: string | null; dueAt: Date },
+) {
+  const row = await prisma.nextStep.upsert({
+    where: {
+      businessId_subjectType_subjectId: {
+        businessId: actor.businessId,
+        subjectType: input.subjectType,
+        subjectId: input.subjectId,
+      },
+    },
+    update: {
+      text: input.text ?? null,
+      ownerId: input.ownerId ?? null,
+      dueAt: input.dueAt,
+    },
+    create: {
+      businessId: actor.businessId,
+      subjectType: input.subjectType,
+      subjectId: input.subjectId,
+      text: input.text ?? null,
+      ownerId: input.ownerId ?? null,
+      dueAt: input.dueAt,
+    },
+  });
+
+  if (input.subjectType === 'deal') {
+    await prisma.crmDeal.update({
+      where: { id: input.subjectId, businessId: actor.businessId },
+      data: {
+        nextStepText: input.text ?? null,
+        nextStepOwnerId: input.ownerId ?? null,
+        nextStepDate: input.dueAt,
+      },
+    });
+  }
+
+  return row;
+}
+
+export async function listNextSteps(
+  prisma: PrismaClient,
+  actor: Actor,
+  opts: { subjectType?: string; subjectId?: string; includeDone?: boolean } = {},
+) {
+  const where: any = { businessId: actor.businessId };
+  if (opts.subjectType) where.subjectType = opts.subjectType;
+  if (opts.subjectId) where.subjectId = opts.subjectId;
+  return prisma.nextStep.findMany({ where, orderBy: { dueAt: 'asc' } });
+}
+
+/**
+ * Unified timeline derived from existing sources. Tenant-scoped by businessId;
+ * technicians see only work assigned to them (and the clients/deals attached).
  */
 export async function buildTimeline(
   prisma: PrismaClient,
@@ -57,44 +137,137 @@ export async function buildTimeline(
     subjectType: SubjectType;
     subjectId: string;
     limit?: number;
+    type?: string;
+    from?: Date;
+    to?: Date;
   },
 ) {
   const { actor, subjectType, subjectId } = args;
-  const limit = args.limit ?? 50;
-  const isTechnician = actor.role === 'TECHNICIAN';
+  const limit = Math.min(Math.max(args.limit ?? 50, 1), 200);
+  // A subject that isn't in this tenant must 404 (not silently return another
+  // tenant's business-wide timeline). Tasks have no dedicated model here.
+  if (subjectType !== 'task') {
+    const exists =
+      subjectType === 'deal'
+        ? await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+        : subjectType === 'client'
+          ? await prisma.crmClient.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+          : subjectType === 'workOrder'
+            ? await prisma.workOrder.findFirst({ where: { id: subjectId, businessId: actor.businessId } as any })
+            : subjectType === 'company'
+              ? await prisma.crmCompany.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+              : null;
+    if (!exists) throw new PipelineError('Not found', 404);
+  }
+  const technician = actor.role === 'TECHNICIAN';
 
-  const activityWhere: any = { businessId: actor.businessId };
-  if (subjectType === 'deal') activityWhere.dealId = subjectId;
-  else if (subjectType === 'client') activityWhere.clientId = subjectId;
+  let customerIds: string[] = [];
+  let workOrderIds: string[] = [];
+  let dealIds: string[] = [];
 
-  const activities = await prisma.crmActivity.findMany({ where: activityWhere, orderBy: { createdAt: 'desc' }, take: limit });
+  if (technician) {
+    const assigned = await prisma.workOrder.findMany({
+      where: { businessId: actor.businessId, assignments: { some: { technicianId: actor.id } } },
+      select: { id: true, customerId: true },
+    });
+    workOrderIds = assigned.map((w) => w.id);
+    customerIds = [...new Set(assigned.map((w) => w.customerId))];
+    dealIds = (
+      await prisma.crmDeal.findMany({ where: { clientId: { in: customerIds } }, select: { id: true } })
+    ).map((d) => d.id);
+
+    if (subjectType === 'workOrder' && !workOrderIds.includes(subjectId)) throw new PipelineError('Not found', 404);
+    if (subjectType === 'deal' && !dealIds.includes(subjectId)) throw new PipelineError('Not found', 404);
+    if ((subjectType === 'client' || subjectType === 'company') && !customerIds.includes(subjectId)) {
+      throw new PipelineError('Not found', 404);
+    }
+  }
+
+  const subjectFilter: any = {};
+  if (subjectType === 'deal') subjectFilter.dealId = subjectId;
+  else if (subjectType === 'client') subjectFilter.clientId = subjectId;
+
+  const scope: any = technician
+    ? { OR: [{ clientId: { in: customerIds } }, { dealId: { in: dealIds } }] }
+    : {};
+
+  const activities = await prisma.crmActivity.findMany({
+    where: { businessId: actor.businessId, ...subjectFilter, ...scope },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
 
   const workOrders = await prisma.workOrder.findMany({
     where: {
       businessId: actor.businessId,
-      ...(isTechnician ? ({ assignments: { some: { userId: actor.id } } } as any) : {}),
+      ...(technician ? { id: { in: workOrderIds } } : {}),
     },
     orderBy: { createdAt: 'desc' },
     take: limit,
   });
 
   const invoices = await prisma.invoice.findMany({
-    where: { businessId: actor.businessId },
+    where: {
+      businessId: actor.businessId,
+      ...(technician ? { clientId: { in: customerIds } } : {}),
+    },
     orderBy: { createdAt: 'desc' },
     take: limit,
   });
 
   const deals = await prisma.crmDeal.findMany({
-    where: { businessId: actor.businessId },
+    where: {
+      businessId: actor.businessId,
+      ...(technician ? { id: { in: dealIds } } : {}),
+    },
     orderBy: { updatedAt: 'desc' },
     take: limit,
   });
 
   const audit = await prisma.crmAuditEntry.findMany({
-    where: { businessId: actor.businessId },
+    where: {
+      businessId: actor.businessId,
+      ...(technician
+        ? {
+            OR: [
+              { subjectType: 'workOrder', subjectId: { in: workOrderIds } },
+              { subjectType: 'deal', subjectId: { in: dealIds } },
+              { subjectType: 'client', subjectId: { in: customerIds } },
+            ],
+          }
+        : {}),
+    },
     orderBy: { createdAt: 'desc' },
     take: limit,
   });
+
+  const nextSteps = await prisma.nextStep.findMany({
+    where: {
+      businessId: actor.businessId,
+      ...(technician
+        ? {
+            OR: [
+              { subjectType: 'workOrder', subjectId: { in: workOrderIds } },
+              { subjectType: 'deal', subjectId: { in: dealIds } },
+              { subjectType: 'client', subjectId: { in: customerIds } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: { dueAt: 'asc' },
+    take: limit,
+  });
+
+  const typeFilter = args.type
+    ? new Set(
+        args.type
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+      )
+    : null;
+  const inRange = (d: Date) =>
+    (!args.from || d >= args.from) && (!args.to || d <= args.to);
 
   const items = [
     ...activities.map((a) => ({
@@ -125,6 +298,13 @@ export async function buildTimeline(
       occurredAt: d.updatedAt,
       href: `/contact/deals/${d.id}`,
     })),
+    ...nextSteps.map((n) => ({
+      id: n.id,
+      type: 'next_step' as const,
+      title: n.text ?? 'Next step',
+      occurredAt: n.dueAt,
+      href: '/contact/activities',
+    })),
     ...audit.map((e) => ({
       id: e.id,
       type: 'audit' as const,
@@ -132,7 +312,10 @@ export async function buildTimeline(
       occurredAt: e.createdAt,
       href: '/contact/activities',
     })),
-  ].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+  ]
+    .filter((i) => !typeFilter || typeFilter.has(i.type))
+    .filter((i) => inRange(i.occurredAt))
+    .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
 
   return items.slice(0, limit);
 }
@@ -175,17 +358,10 @@ export async function drainDueReminders(
     take: limit,
   });
 
-  const send = deps.send ?? (async (r: any) => {
-    if (r.channel === 'EMAIL') {
-      // Email is the only outbound channel here; no SMS is sent from this job.
-      // The caller wires the existing email provider.
-      return;
-    }
-  });
+  const send = deps.send ?? (async () => undefined);
 
   let sent = 0;
   for (const reminder of due) {
-    // Conditional transition: only this run's claim moves it to SENT.
     const claimed = await prisma.reminder.updateMany({
       where: { id: reminder.id, status: 'PENDING' },
       data: { status: 'SENT', sentAt: now },
@@ -200,7 +376,7 @@ export async function drainDueReminders(
 export interface ActionInput {
   actor: Actor;
   action: 'logCall' | 'book' | 'quote' | 'invoice';
-  subjectType: SubjectType;
+  subjectType: string;
   subjectId: string;
   body: any;
   idempotencyKey: string;
@@ -221,15 +397,21 @@ function audit(prisma: PrismaClient, actor: Actor, action: string, subjectType: 
 
 /**
  * Object actions: reuse existing models, enforce tenant/role, dedupe on the
- * Idempotency-Key, and append an audit entry. Returns the stored response for
- * repeated keys (no duplicate side effects).
+ * (businessId, route, key) idempotency record, and append an audit entry.
+ * Returns the stored response for repeated keys (no duplicate side effects).
  */
 export async function runAction(prisma: PrismaClient, input: ActionInput) {
   const { actor, action, subjectType, subjectId, body, idempotencyKey } = input;
-  const route = `/crm/actions/${action}`;
-  const requestHash = require('crypto').createHash('sha256').update(JSON.stringify({ action, subjectType, subjectId, body })).digest('hex');
+  const route = `/crm/next/actions/${action}`;
+  const requestHash = createHash('sha256')
+    .update(JSON.stringify({ action, subjectType, subjectId, body }))
+    .digest('hex');
 
-  const existing = await prisma.idempotencyRecord.findUnique({ where: { key: idempotencyKey } });
+  const existing = await prisma.idempotencyRecord.findUnique({
+    where: {
+      businessId_route_key: { businessId: actor.businessId, route, key: idempotencyKey },
+    },
+  });
   if (existing) {
     if (existing.requestHash !== requestHash) {
       throw new PipelineError('Idempotency key reused with a different payload', 422);
@@ -240,6 +422,15 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
   let result: any;
   switch (action) {
     case 'logCall': {
+      // Tenant guard for the referenced deal/client; a foreign id 404s.
+      if (body?.dealId) {
+        const d = await prisma.crmDeal.findFirst({ where: { id: body.dealId, businessId: actor.businessId } });
+        if (!d) throw new PipelineError('Deal not found', 404);
+      }
+      if (body?.clientId) {
+        const c = await prisma.crmClient.findFirst({ where: { id: body.clientId, businessId: actor.businessId } });
+        if (!c) throw new PipelineError('Client not found', 404);
+      }
       const activity = await prisma.crmActivity.create({
         data: {
           type: 'CALL',
@@ -278,11 +469,11 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
       if (!deal) throw new PipelineError('Deal not found', 404);
       assertTransition(deal.stage, 'PROPOSAL');
       const updated = await prisma.crmDeal.update({
-        where: { id: deal.id },
+        where: { id: deal.id, businessId: actor.businessId },
         data: {
           stage: 'PROPOSAL',
           probability: 50,
-          nextStepDate: body?.nextStepDate ? new Date(body.nextStepDate) : deal.nextStepDate,
+          nextStepDate: body?.nextStepDate ? parseDate(body.nextStepDate) : deal.nextStepDate,
           nextStepOwnerId: body?.nextStepOwnerId ?? deal.nextStepOwnerId,
           nextStepText: body?.nextStepText ?? deal.nextStepText,
         },
@@ -292,7 +483,9 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
     }
     case 'invoice': {
       if (subjectType !== 'workOrder') throw new PipelineError('Invoicing targets a work order', 400);
-      const workOrder = await prisma.workOrder.findFirst({ where: { id: subjectId, businessId: actor.businessId } as any });
+      const workOrder = await prisma.workOrder.findFirst({
+        where: { id: subjectId, businessId: actor.businessId } as any,
+      });
       if (!workOrder) throw new PipelineError('Work order not found', 404);
       const number = `INV-${Date.now().toString(36).toUpperCase()}`;
       const invoice = await prisma.invoice.create({
@@ -300,7 +493,7 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
           number,
           businessId: actor.businessId,
           clientId: workOrder.customerId,
-          dateDue: body?.dueDate ? new Date(body.dueDate) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+          dateDue: body?.dueDate ? parseDate(body.dueDate) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
           lineItems: [{ description: workOrder.description, quantity: 1, amount: Number(body?.amount ?? 0) }],
           subtotal: Number(body?.amount ?? 0),
           grandTotal: Number(body?.amount ?? 0),
@@ -317,8 +510,10 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
   await audit(prisma, actor, action, subjectType, subjectId, { body });
   await prisma.idempotencyRecord.create({
     data: {
-      key: idempotencyKey,
+      id: `imm_${createHash('sha1').update(`${actor.businessId}:${route}:${idempotencyKey}`).digest('hex').slice(0, 24)}`,
+      businessId: actor.businessId,
       route,
+      key: idempotencyKey,
       requestHash,
       responseStatus: 201,
       responseBody: result,
