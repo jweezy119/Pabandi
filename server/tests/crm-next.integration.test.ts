@@ -214,7 +214,7 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     const bDeal = await createDeal(b.token, { title: `XTenant ${MARKER}`, clientId: b.clientId, stage: 'LEAD' });
     const sideEffects = async () => ({
       deal: await prisma.crmDeal.findUnique({ where: { id: bDeal.id } }),
-      audit: await prisma.crmAuditEntry.count({ where: { dealId: bDeal.id } }),
+      audit: await prisma.crmAuditEntry.count({ where: { subjectType: 'deal', subjectId: bDeal.id } }),
       activity: await prisma.crmActivity.count({ where: { dealId: bDeal.id } }),
       reminder: await prisma.reminder.count({ where: { dealId: bDeal.id } as any }),
       quote: await prisma.quote.count({ where: { dealId: bDeal.id } as any }),
