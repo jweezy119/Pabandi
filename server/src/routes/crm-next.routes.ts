@@ -83,7 +83,7 @@ router.put('/next-step', async (req: AuthRequest, res, next) => {
     // Tenant guard before writing: a foreign subject id must 404, not create a row.
     const owned =
       subjectType === 'deal'
-        ? await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
+        ? await prisma.crmDeal.findFirst({ where: { id: subjectId, OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }] } })
         : subjectType === 'client'
           ? await prisma.crmClient.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
           : subjectType === 'workOrder'
@@ -139,7 +139,7 @@ router.post('/deals/:id/stage', async (req: AuthRequest, res, next) => {
     assertWriteRole(actor);
     const { id } = req.params;
     const { stage } = req.body ?? {};
-    const deal = await prisma.crmDeal.findFirst({ where: { id, businessId: actor.businessId } });
+    const deal = await prisma.crmDeal.findFirst({ where: { id, OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }] } });
     if (!deal) throw new CustomError('Deal not found', 404);
     assertTransition(deal.stage, String(stage ?? ''));
     const updated = await prisma.crmDeal.update({
