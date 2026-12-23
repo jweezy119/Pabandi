@@ -231,10 +231,9 @@ router.post('/clients', async (req: AuthRequest, res: Response, next: NextFuncti
     const client = await prisma.crmClient.create({
       data: {
         businessId,
-        serviceBusinessId: businessId,
-        businessId,
-        // CrmDeal is queried by businessId in the timeline/next-step routes;
-        // set both so the deal resolves under the caller's tenant.
+                serviceBusinessId: businessId,
+                // CrmDeal is queried by businessId in the timeline/next-step routes;
+                // set both so the deal resolves under the caller's tenant.
         name: String(name).trim(),
         email: email ? String(email).trim().toLowerCase() : '',
         phone: phone ? String(phone) : '',
