@@ -72,6 +72,9 @@ async function api(
     // Surface the server's error body/stack in the CI log instead of a bare code.
     console.error(`API_5XX ${method} ${path} -> ${res.status}`, JSON.stringify(json));
   }
+  if (res.status === 404) {
+    console.log(`API_404 ${method} ${path}`, JSON.stringify(json));
+  }
   return { status: res.status, json };
 }
 
