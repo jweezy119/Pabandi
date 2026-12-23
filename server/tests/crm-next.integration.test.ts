@@ -262,7 +262,7 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     expect(after2.reminder).toBe(before.reminder);
     expect(after2.quote).toBe(before.quote);
     expect(after2.invoice).toBe(before.invoice);
-    expect(after2.deal?.updatedAt).toBe(before.deal?.updatedAt);
+    expect(new Date(after2.deal!.updatedAt).getTime()).toBe(new Date(before.deal!.updatedAt).getTime());
   });
 
   it('orders the timeline newest-first and filters by type/date', async () => {
