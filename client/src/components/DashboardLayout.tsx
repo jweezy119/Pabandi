@@ -1,7 +1,9 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { CommandPalette } from './CommandPalette';
+import NewRecordMenu from './NewRecordMenu';
+import { buildContactNavGroups } from '../config/contactNav';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { PageTransition } from './PageTransition';
 import { Moon, Sun } from 'lucide-react';
@@ -40,6 +42,8 @@ export interface NavItem {
   label: string;
   icon: string;
   end?: boolean;
+  /** Rendered with a pinned marker (used for Service Dispatch for dispatch-heavy users). */
+  pinned?: boolean;
 }
 
 export interface NavGroup {
@@ -229,38 +233,80 @@ function DashboardLayoutShell({
   // Owner-built objects become first-class CRM navigation items, just like
   // clients or deals. The More drawer and mobile bar pick them up automatically.
   const customObjects = useCustomObjects();
-  const navItems = useMemo(() => {
-    const base = buildNavFromSettings(settings, osName, defaultNavItems);
-    if (osName !== 'Contact OS' && osName !== 'ContactOS') return base;
-    const custom = customObjects.map((object) => ({
-      path: `/contact/objects/${object.id}`,
-      label: object.pluralName || object.name,
-      icon: 'deployed_code',
-    }));
-    return [...base, ...custom];
-  }, [settings, osName, defaultNavItems, customObjects]);
-  // The bottom bar is the primary CRM navigation on a phone. The sidebar's
-  // first five entries were alphabetical-ish and buried Tasks and Invoices
-  // behind the hamburger on every screen. Keep the four daily-driver actions
-  // visible; everything else lives behind the "More" tile / drawer.
-  const mobileNav = useMemo(() => {
-    const isCRM = osName === 'Contact OS' || osName === 'ContactOS';
-    const priority = isCRM
-      ? ['/contact', '/contact/clients', '/contact/tasks', '/contact/invoices']
-      : [];
-    const chosen = priority
-      .map((path) => navItems.find((item) => item.path === path))
-      .filter((item): item is NavItem => Boolean(item));
-    for (const item of navItems) {
-      if (chosen.length >= 4) break;
-      if (!chosen.some((c) => c.path === item.path)) chosen.push(item);
-    }
-    return chosen.slice(0, 4);
-  }, [navItems, osName]);
+  const isContactOS = osName === 'Contact OS' || osName === 'ContactOS';
+
+    // Contact OS uses grouped navigation (Workspace / Money / Grow / Build) with
+    // persona labels and feature+role filtering. Other OSs keep their flat list.
+    const contactGroups = useMemo(() => {
+      if (!isContactOS) return [] as NavGroup[];
+      const groups = buildContactNavGroups(settings as any, undefined);
+      if (customObjects.length > 0) {
+        const build = groups.find((group) => group.label === 'Build');
+        if (build) {
+          build.items.push(
+            ...customObjects.map((object) => ({
+              path: `/contact/objects/${object.id}`,
+              label: object.pluralName || object.name,
+              icon: 'deployed_code',
+            })),
+          );
+        }
+      }
+      return groups;
+    }, [isContactOS, settings, customObjects]);
+
+    const navItems = useMemo(() => {
+      if (isContactOS) return [];
+      return buildNavFromSettings(settings, osName, defaultNavItems);
+    }, [isContactOS, settings, osName, defaultNavItems]);
+
+    const primaryGroups = isContactOS ? contactGroups : navGroups;
+    const flattenedNav = useMemo(
+      () => (isContactOS ? contactGroups.flatMap((group) => group.items) : navItems),
+      [isContactOS, contactGroups, navItems],
+    );
+
+    // The bottom bar is the primary CRM navigation on a phone. Keep the four
+    // daily-driver actions visible; everything else lives behind "More"/drawer.
+    const mobileNav = useMemo(() => {
+      const priority = isContactOS
+        ? ['/contact', '/contact/clients', '/contact/tasks', '/contact/invoices']
+        : [];
+      const source = isContactOS ? flattenedNav : navItems;
+      const chosen = priority
+        .map((path) => source.find((item) => item.path === path))
+        .filter((item): item is NavItem => Boolean(item));
+      for (const item of source) {
+        if (chosen.length >= 4) break;
+        if (!chosen.some((c) => c.path === item.path)) chosen.push(item);
+      }
+      return chosen.slice(0, 4);
+    }, [flattenedNav, navItems, isContactOS]);
   const { isOnline } = useOfflineMode();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+    const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+    const [newMenuOpen, setNewMenuOpen] = useState(false);
+
+    // Groups start expanded; the effect re-runs only when the section set changes
+      // (settings loading, feature toggles), not on every render, so it cannot loop.
+      const groupKey = primaryGroups.map((group) => group.label).join('|');
+      useEffect(() => {
+        setExpandedGroups(new Set(primaryGroups.map((group) => group.label)));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [groupKey]);
+
+    // "N" opens the New menu outside of text fields.
+    useEffect(() => {
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;
+        const target = event.target as HTMLElement | null;
+        if (target && (/^(INPUT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable)) return;
+        setNewMenuOpen(true);
+      };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }, []);
 
   // ⌘K and the g-then-key navigation. Both lived in files that were written and
   // never mounted, so the CRM had no keyboard affordances at all despite having the
@@ -371,7 +417,7 @@ function DashboardLayoutShell({
           {/* Standalone items (not in a group) */}
           <div className="space-y-1">
             {navItems
-              .filter(item => !navGroups.some(g => g.items.some(i => i.path === item.path)))
+                          .filter(item => !primaryGroups.some(g => g.items.some(i => i.path === item.path)))
               .map((item, index) => {
                 const active = isActive(item);
                 return (
@@ -412,16 +458,25 @@ function DashboardLayoutShell({
                       />
                     )}
                     <span className="material-symbols-outlined text-[18px] flex-shrink-0" aria-hidden="true">
-                      {item.icon}
-                    </span>
-                    {item.label}
+                                          {item.icon}
+                                        </span>
+                                        {item.pinned && (
+                                          <span
+                                            className="material-symbols-outlined text-[14px] ml-auto"
+                                            aria-hidden="true"
+                                            style={{ color: 'var(--clay)' }}
+                                          >
+                                            push_pin
+                                          </span>
+                                        )}
+                                        {item.label}
                   </MotionLink>
                 );
               })}
           </div>
 
           {/* Collapsible groups */}
-          {navGroups.map(group => {
+          {primaryGroups.map(group => {
             const isExpanded = expandedGroups.has(group.label);
             return (
               <div key={group.label}>
@@ -512,9 +567,18 @@ function DashboardLayoutShell({
                                   />
                                 )}
                                 <span className="material-symbols-outlined text-[18px] flex-shrink-0" aria-hidden="true">
-                                  {item.icon}
-                                </span>
-                                {item.label}
+                                                      {item.icon}
+                                                    </span>
+                                                    {item.pinned && (
+                                                      <span
+                                                        className="material-symbols-outlined text-[14px] ml-auto"
+                                                        aria-hidden="true"
+                                                        style={{ color: 'var(--clay)' }}
+                                                      >
+                                                        push_pin
+                                                      </span>
+                                                    )}
+                                                    {item.label}
                               </MotionLink>
                             );
                           })}
@@ -527,6 +591,16 @@ function DashboardLayoutShell({
             );
           })}
         </nav>
+
+        {/* Global create */}
+        <div className="px-3 pb-2">
+          <NewRecordMenu
+            open={newMenuOpen}
+            onOpenChange={setNewMenuOpen}
+            variant="sidebar"
+            isLight={isLight}
+          />
+        </div>
 
         {/* Support & Theme card */}
         <div className="p-4 space-y-2.5" style={{ borderTop: '1px solid rgba(191,179,163,0.2)' }}>
@@ -595,8 +669,16 @@ function DashboardLayoutShell({
               aria-label="Quick search"
             >
               <span className="material-symbols-outlined text-[20px]">search</span>
-            </button>
-            <DashboardThemeToggle
+                          </button>
+                          <div className="lg:hidden">
+                            <NewRecordMenu
+                              open={newMenuOpen}
+                              onOpenChange={setNewMenuOpen}
+                              variant="mobile"
+                              isLight={isLight}
+                            />
+                          </div>
+                          <DashboardThemeToggle
               theme={resolvedTheme}
               onToggle={() => setResolvedTheme(t => (t === 'light' ? 'dark' : 'light'))}
             />

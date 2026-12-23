@@ -1,27 +1,40 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import DashboardLayout from './DashboardLayout';
 
+const { mockSettings } = vi.hoisted(() => ({
+  mockSettings: {
+    vertical: 'auto_repair',
+    role: 'OWNER',
+    enabledFeatures: { contact: ['clients', 'deals', 'jobs', 'activities', 'tasks', 'invoices', 'team'] },
+  },
+}));
+
+vi.mock('../hooks/useBusinessSettings', () => ({
+  useBusinessSettings: () => ({ settings: mockSettings }),
+}));
+
 /**
- * The regression these exist for.
- *
- * Reported as: signed in, clicking "Contact OS" in the in-app nav lands on the
- * pabandi.com marketing homepage — read as "there is no way to get to the CRM".
- *
- * The sidebar brand block (OS icon + OS name + "by Pabandi") is the loudest
- * affordance in every OS sidebar, and it read `to="/"`. For a signed-in user
- * inside the CRM, clicking the thing labelled "Contact OS" therefore navigated
- * to the landing page, which has no way back into the app except a nav item.
- *
- * Each OS now points at its own root, so the brand returns you to that OS's
- * dashboard rather than ejecting you to the marketing site.
+ * Regression coverage for the Contact OS information architecture:
+ * grouped nav with persona labels, feature/role filtering, and the global
+ * "New" menu (trigger + N shortcut).
  */
 
 function renderSidebar(osName: string) {
   return render(
     <MemoryRouter>
       <DashboardLayout osName={osName} osIcon="C" osColor="clay">
+        <div>page</div>
+      </DashboardLayout>
+    </MemoryRouter>,
+  );
+}
+
+function renderContact() {
+  return render(
+    <MemoryRouter>
+      <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay">
         <div>page</div>
       </DashboardLayout>
     </MemoryRouter>,
@@ -56,5 +69,30 @@ describe('DashboardLayout sidebar brand', () => {
   it('keeps the marketing page for dashboards with no OS root of their own', () => {
     renderSidebar('Pabandi Pay');
     expect(screen.getByRole('link', { name: /pabandi pay/i }).getAttribute('href')).toBe('/');
+  });
+});
+
+describe('Contact OS grouped navigation', () => {
+  it('renders grouped sections with the persona term for Work', () => {
+    renderContact();
+    expect(screen.getByText('Workspace')).toBeTruthy();
+        expect(screen.getByText('Money')).toBeTruthy();
+        expect(screen.getByText('Grow')).toBeTruthy();
+        expect(screen.getByText('Build')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /Repair Orders/i }).length).toBeGreaterThan(0);
+  });
+
+  it('opens the New menu from the trigger', () => {
+    renderContact();
+    const triggers = screen.getAllByLabelText('New record');
+    expect(triggers.length).toBeGreaterThan(0);
+    fireEvent.click(triggers[0]);
+    expect(screen.getAllByRole('menuitem', { name: 'Work Order / Job' }).length).toBeGreaterThan(0);
+  });
+
+  it('opens the New menu with the N shortcut', () => {
+    renderContact();
+    fireEvent.keyDown(document, { key: 'n' });
+    expect(screen.getAllByRole('menuitem', { name: 'Invoice' }).length).toBeGreaterThan(0);
   });
 });
