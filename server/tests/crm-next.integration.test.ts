@@ -193,19 +193,10 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
   it('control: same fixture reaches a known-good CRM route, then the timeline', async () => {
     const a = await seedBusiness('ctrl');
     const deal = await createDeal(a.token, { title: `Ctrl ${MARKER}`, clientId: a.clientId, stage: 'LEAD' });
-    if (process.env.CRM_DEBUG === '1') console.log('CONTROL_DEAL_ROW', JSON.stringify({
-      id: deal.id,
-      businessId: (deal as any).businessId,
-      serviceBusinessId: (deal as any).serviceBusinessId,
-      status: (deal as any).status,
-      deletedAt: (deal as any).deletedAt,
-      clientId: deal.clientId,
-    }));
     const control = await api(a.token, 'GET', `/api/v1/crm/deals/${deal.id}`);
-    console.log('CONTROL_KNOWN_GOOD', control.status, JSON.stringify(control.json).slice(0, 300));
     expect(control.status).toBe(200);
     const tl = await api(a.token, 'GET', `/api/v1/crm/next/timeline/deal/${deal.id}`);
-    console.log('CONTROL_TIMELINE', tl.status, JSON.stringify(tl.json).slice(0, 300));
+    expect(tl.status).toBe(200);
   });
 
   it('404s a cross-tenant deal even when serviceBusinessId points to another tenant', async () => {
