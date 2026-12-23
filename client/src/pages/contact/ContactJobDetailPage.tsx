@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import DashboardLayout from '../../components/DashboardLayout';
 import { TrustPanel } from '../../components/TrustPanel';
 import { getAuthToken } from '../../utils/authToken';
+import CrmRecordPanel from '../../components/CrmRecordPanel';
 
 function ClayCard({ children, className = '', hover = true, ...props }: any) {
   return (
@@ -136,7 +137,8 @@ export default function ContactJobDetailPage() {
     navigate('/contact/jobs');
   };
 
-  if (loading) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="#C97B5A" ><div className="p-8 text-center text-[var(--soft-stone)]">Loading job details...</div></DashboardLayout>;
+  if (loading) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="#C97B5A" >
+      <CrmRecordPanel subjectType="workOrder" id={id ?? ''} /><div className="p-8 text-center text-[var(--soft-stone)]">Loading job details...</div></DashboardLayout>;
   
   if (id === 'new') {
     return (

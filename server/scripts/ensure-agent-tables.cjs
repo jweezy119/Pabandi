@@ -17,7 +17,8 @@ const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 
-const SQL_FILES = ['agent-tables.sql', 'reconciliation-tables.sql', 'fee-tables.sql', 'payment-anomaly-fee-statements.sql', 'sms-provider-tables.sql', 'crm-deal-tenant.sql', 'availability-tables.sql', 'customfields-canonical.sql', 'crm-file-tenant.sql', 'service-coordinator.sql', 'auto-repair-tables.sql', 'crm-task-tenant.sql', 'crm-outreach-tenant.sql', 'shipped-migrations.sql', 'mcp-oauth-tables.sql', 'square-refunds.sql'];
+const SQL_FILES = ['agent-tables.sql', 'reconciliation-tables.sql', 'fee-tables.sql', 'payment-anomaly-fee-statements.sql', 'sms-provider-tables.sql', 'crm-deal-tenant.sql', 'availability-tables.sql', 'customfields-canonical.sql', 'crm-file-tenant.sql', 'service-coordinator.sql', 'auto-repair-tables.sql', 'crm-task-tenant.sql', 'crm-outreach-tenant.sql', 'shipped-migrations.sql', 'mcp-oauth-tables.sql', 'square-refunds.sql',
+  'crm-timeline-next-step.sql'];
 const SQL_DIR_CANDIDATES = [
   path.join(__dirname, '..', 'sql'),
   path.join(__dirname, '..', 'dist', 'sql'),

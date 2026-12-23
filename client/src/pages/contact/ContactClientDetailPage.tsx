@@ -23,6 +23,7 @@ import { ClientTermsSuggestion } from './components/ClientTermsSuggestion';
 import { TrustProofButton } from './components/TrustProofButton';
 import { QuickFriendlyMessageCard } from './components/QuickFriendlyMessageCard';
 import { useVerticalPersona } from '../../config/verticalPersonas';
+import CrmRecordPanel from '../../components/CrmRecordPanel';
 
 // 'Property' is the tenancy half of this person. It was absent because a tenant and
 // a CRM client were unrelated records; they are now linked by a real foreign key
@@ -156,7 +157,8 @@ export default function ContactClientDetailPage() {
     }
   }
 
-  if (loading) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" ><div className="p-8 text-center text-[var(--soft-stone)]">Loading...</div></DashboardLayout>;
+  if (loading) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" >
+      <CrmRecordPanel subjectType="client" id={id ?? ''} /><div className="p-8 text-center text-[var(--soft-stone)]">Loading...</div></DashboardLayout>;
   if (!client) return <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" ><EmptyState icon="person_off" title="Not Found" description="Client does not exist." actionLabel="Go Back" onAction={() => window.location.href = '/contact/clients'} /></DashboardLayout>;
 
   const totalBilled = invoices.reduce((s, inv) => s + (inv.subtotal || 0), 0);
