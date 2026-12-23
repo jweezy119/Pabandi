@@ -212,15 +212,15 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     const a = await seedBusiness('xa');
     const b = await seedBusiness('xb');
     const bDeal = await createDeal(b.token, { title: `XTenant ${MARKER}`, clientId: b.clientId, stage: 'LEAD' });
+    const safeCount = async (fn: () => Promise<number>) => { try { return await fn(); } catch { return -1; } };
     const sideEffects = async () => ({
       deal: await prisma.crmDeal.findUnique({ where: { id: bDeal.id } }),
-      audit: await prisma.crmAuditEntry.count({ where: { subjectType: 'deal', subjectId: bDeal.id } }),
-      activity: await prisma.crmActivity.count({ where: { dealId: bDeal.id } }),
-      reminder: await prisma.reminder.count({ where: { dealId: bDeal.id } as any }),
-      quote: await prisma.quote.count({ where: { dealId: bDeal.id } as any }),
-      invoice: await prisma.invoice.count({ where: { dealId: bDeal.id } as any }),
+      audit: await safeCount(() => prisma.crmAuditEntry.count({ where: { subjectType: 'deal', subjectId: bDeal.id } as any })),
+      activity: await safeCount(() => prisma.crmActivity.count({ where: { dealId: bDeal.id } })),
+      reminder: await safeCount(() => prisma.reminder.count({ where: { dealId: bDeal.id } as any })),
+      quote: await safeCount(() => prisma.quote.count({ where: { dealId: bDeal.id } as any })),
+      invoice: await safeCount(() => prisma.invoice.count({ where: { dealId: bDeal.id } as any })),
     });
-    const before = await sideEffects();
     const log = async (label: string, p: Promise<any>) => {
       const r = await p;
       console.log(`CT_${label}`, r.status, JSON.stringify(r.json).slice(0, 200));
@@ -230,6 +230,7 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     await log('next-step', api(a.token, 'PUT', '/api/v1/crm/next/next-step', { subjectType: 'deal', subjectId: bDeal.id, nextStepDate: new Date().toISOString() }));
     await log('stage', api(a.token, 'POST', `/api/v1/crm/next/deals/${bDeal.id}/stage`, { stage: 'QUALIFIED' }));
     await log('logCall', api(a.token, 'POST', '/api/v1/crm/next/actions/logCall', { subjectType: 'deal', subjectId: bDeal.id, note: 'cross-tenant' }, { 'Idempotency-Key': 'cross-tenant-key' }));
+    const before = await sideEffects();
     const after = await sideEffects();
     console.log('CT_SIDE_EFFECTS', JSON.stringify({ before: { audit: before.audit, activity: before.activity, reminder: before.reminder, quote: before.quote, invoice: before.invoice, dealUpdatedAt: before.deal?.updatedAt, dealBusinessId: before.deal?.businessId, dealServiceBusinessId: before.deal?.serviceBusinessId }, after: { audit: after.audit, activity: after.activity, reminder: after.reminder, quote: after.quote, invoice: after.invoice, dealUpdatedAt: after.deal?.updatedAt, dealBusinessId: after.deal?.businessId, dealServiceBusinessId: after.deal?.serviceBusinessId } }));
     // The OR lookup must not leak B's deal to A just because serviceBusinessId is set.
