@@ -68,6 +68,10 @@ async function api(
   } catch {
     /* keep null */
   }
+  if (res.status >= 500) {
+    // Surface the server's error body/stack in the CI log instead of a bare code.
+    console.error(`API_5XX ${method} ${path} -> ${res.status}`, JSON.stringify(json));
+  }
   return { status: res.status, json };
 }
 
@@ -237,6 +241,41 @@ describe('crm next slice: HTTP auth/tenant/allowlist/ordering/idempotency/backfi
     await api(a.token, 'POST', '/api/v1/crm/next/actions/logCall', { subjectType: 'deal', subjectId: deal.id, dealId: deal.id, note: 'a' }, { 'Idempotency-Key': 'conflict' });
     const conflict = await api(a.token, 'POST', '/api/v1/crm/next/actions/logCall', { subjectType: 'deal', subjectId: deal.id, dealId: deal.id, note: 'b' }, { 'Idempotency-Key': 'conflict' });
     expect(conflict.status).toBe(422);
+  });
+
+  it('rejects a non-business customer token on write routes with 403', async () => {
+    const customer = await seedBusiness('cust');
+    // Register a plain CUSTOMER user and use its token directly.
+    const reg = await api('', 'POST', '/api/v1/auth/register', {
+      email: `customer${MARKER}`,
+      password: 'Integration1!',
+      firstName: 'Cust',
+      lastName: 'Omer',
+    });
+    expect(reg.status).toBe(201);
+    const customerToken = reg.json.data.token;
+
+    expect(
+      (await api(customerToken, 'PUT', '/api/v1/crm/next/next-step', {
+        subjectType: 'deal',
+        subjectId: customer.clientId,
+        nextStepDate: new Date().toISOString(),
+      })).status,
+    ).toBe(403);
+    expect(
+      (await api(customerToken, 'POST', '/api/v1/crm/next/deals/x/stage', { stage: 'QUALIFIED' })).status,
+    ).toBe(403);
+    expect(
+      (
+        await api(
+          customerToken,
+          'POST',
+          '/api/v1/crm/next/actions/logCall',
+          { subjectType: 'deal', subjectId: customer.clientId, note: 'x' },
+          { 'Idempotency-Key': 'customer-key' },
+        )
+      ).status,
+    ).toBe(403);
   });
 
   it('runs the deal next-step backfill twice without rewriting values', async () => {
