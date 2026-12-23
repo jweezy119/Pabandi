@@ -382,6 +382,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Request tracing & logging
 app.use(requestIdMiddleware);
+// Direct mount early: nothing downstream may 404 these paths first.
+app.use('/api/v1/crm/next', crmNextRoutes);
 app.use((req, _res, next) => {
   logger.info(`${req.method} ${req.path}`);
   next();
@@ -570,8 +572,6 @@ try {
 app.use('/mcp', mcpRouter);
 
 // Mount Central Domain Router
-// Direct mount so the next-step/timeline/actions routes are reachable before any lazy domain router.
-app.use('/api/v1/crm/next', crmNextRoutes);
 app.use(`/api/${API_VERSION}`, apiRouter);
 if (API_VERSION !== 'v1') {
   app.use('/api/v1', apiRouter);
