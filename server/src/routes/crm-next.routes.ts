@@ -42,6 +42,7 @@ function actorFrom(req: any): Actor {
 
 function fail(res: any, e: any) {
   if (e instanceof PipelineError) return res.status(e.status).json({ success: false, message: e.message });
+  if (e instanceof CustomError) return res.status(e.statusCode || 500).json({ success: false, message: e.message });
   return res.status(500).json({ success: false, message: 'Internal error' });
 }
 
