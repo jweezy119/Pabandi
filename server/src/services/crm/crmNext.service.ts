@@ -150,7 +150,7 @@ export async function buildTimeline(
     const exists =
       subjectType === 'deal'
           ? await prisma.crmDeal.findFirst({
-              where: { id: subjectId, OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }] },
+              where: { id: subjectId, businessId: actor.businessId },
             })
         : subjectType === 'client'
           ? await prisma.crmClient.findFirst({ where: { id: subjectId, businessId: actor.businessId } })
@@ -205,7 +205,7 @@ export async function buildTimeline(
 
   const activities = await prisma.crmActivity.findMany({
     where: {
-      OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }],
+      businessId: actor.businessId,
       ...subjectFilter,
       ...scope,
     },
@@ -233,7 +233,7 @@ export async function buildTimeline(
 
   const deals = await prisma.crmDeal.findMany({
       where: {
-        OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }],
+        businessId: actor.businessId,
         ...(technician ? { id: { in: dealIds } } : {}),
       },
     orderBy: { updatedAt: 'desc' },
@@ -463,7 +463,7 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
       if (subjectType !== 'deal' && subjectType !== 'client') {
         throw new PipelineError('Booking targets a deal or client', 400);
       }
-      const deal = subjectType === 'deal' ? await prisma.crmDeal.findFirst({ where: { id: subjectId, OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }] } }) : null;
+      const deal = subjectType === 'deal' ? await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } }) : null;
       const clientId = body?.clientId ?? deal?.clientId ?? null;
       if (!clientId) throw new PipelineError('A client is required to book work', 400);
       const workOrder = await prisma.workOrder.create({
@@ -481,7 +481,7 @@ export async function runAction(prisma: PrismaClient, input: ActionInput) {
     }
     case 'quote': {
       if (subjectType !== 'deal') throw new PipelineError('Quoting targets a deal', 400);
-      const deal = await prisma.crmDeal.findFirst({ where: { id: subjectId, OR: [{ businessId: actor.businessId }, { serviceBusinessId: actor.businessId }] } });
+      const deal = await prisma.crmDeal.findFirst({ where: { id: subjectId, businessId: actor.businessId } });
       if (!deal) throw new PipelineError('Deal not found', 404);
       assertTransition(deal.stage, 'PROPOSAL');
       const updated = await prisma.crmDeal.update({
