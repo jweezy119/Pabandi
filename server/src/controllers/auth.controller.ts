@@ -685,23 +685,47 @@ export const logout = async (
 ) => {
   try {
     const { refreshToken: presented } = (req.body ?? {}) as { refreshToken?: string };
-    let userId = req.user?.id;
-    if (!userId && presented) {
-      try {
-        const decoded = jwt.verify(presented, JWT_REFRESH_SECRET) as { id: string };
-        userId = decoded.id;
-      } catch {
-        // Already invalid: nothing live to revoke.
-      }
-    }
-    if (!userId) {
-      res.status(401).json({ error: 'Not authenticated' });
+    if (!presented) {
+      next(new CustomError('Refresh token required', 400));
       return;
     }
+
+    // The session is identified ONLY by a verified refresh token. There is no
+    // unauthenticated path that names a user id: a forged or tampered token
+    // fails the signature check here and never reaches the update.
+    let decoded: { id: string; tv?: number };
+    try {
+      decoded = jwt.verify(presented, JWT_REFRESH_SECRET) as { id: string; tv?: number };
+    } catch {
+      next(new CustomError('Invalid refresh token', 401));
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, tokenVersion: true },
+    });
+    if (!user) {
+      next(new CustomError('User not found', 401));
+      return;
+    }
+
+    // Legacy refresh tokens minted before the `tv` claim existed carry none.
+    // Missing is treated as 0, which is the tokenVersion every pre-existing user
+    // starts at, so they keep working until they next sign out (which bumps to
+    // 1). Forcing re-login here would sign everyone out on a security-only
+    // deploy. The same rule is applied by /auth/refresh.
+    if ((decoded.tv ?? 0) < user.tokenVersion) {
+      // Already revoked (this device signed out, or a password change). Report
+      // success without bumping again, so repeat calls cannot keep bumping.
+      res.json({ success: true, alreadyRevoked: true });
+      return;
+    }
+
     // Bumping the version kills this device's refresh token and every other
     // device's, since they all carry the previous value.
     await prisma.user.update({
-      where: { id: userId },
+      where: { id: user.id },
       data: { tokenVersion: { increment: 1 } },
     });
     res.json({ success: true });
@@ -744,6 +768,11 @@ export const refreshToken = async (
       throw new CustomError('User not found', 404);
     }
 
+    // Legacy refresh tokens minted before the `tv` claim existed carry none;
+    // a missing claim is treated as 0, which matches the tokenVersion every
+    // pre-existing user starts at. They keep working until the next sign-out
+    // (or password change), which bumps the version to 1 and rejects them.
+    //
     // Minted before this version bump (logout or password change): refuse it
     // instead of handing back a fresh access token.
     if ((decoded.tv ?? 0) !== user.tokenVersion) {
@@ -1179,6 +1208,9 @@ export const resetPassword = async (
         passwordHash,
         resetToken: null,
         resetTokenExpires: null,
+        // A password change is a credential change: kill every refresh token
+        // issued before it (this device and every other device).
+        tokenVersion: { increment: 1 },
       },
     });
 
@@ -1220,7 +1252,11 @@ export const updatePassword = async (
 
     await prisma.user.update({
       where: { id: userId },
-      data: { passwordHash },
+      data: {
+        passwordHash,
+        // Same as reset: revoke refresh tokens issued before the change.
+        tokenVersion: { increment: 1 },
+      },
     });
 
     res.json({

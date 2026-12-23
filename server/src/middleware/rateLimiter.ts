@@ -77,6 +77,22 @@ export const authRateLimiter = rateLimit({
  * for real signups — including shared office and campus IPs — while making bulk
  * account creation impractical.
  */
+/**
+ * Sign-out.
+ *
+ * Logout is a credential-revocation endpoint: anyone who can hammer it can force
+ * repeated tokenVersion bumps (harmless but noisy) and probe whether a token is
+ * live. Generous relative to login, because real users occasionally have two
+ * tabs and a mobile app retrying, but low enough to stop scripting.
+ */
+export const logoutRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 50,
+  message: 'Too many sign-out attempts from this network, please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 export const registrationRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 10,

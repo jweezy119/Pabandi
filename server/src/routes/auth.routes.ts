@@ -26,7 +26,7 @@ import {
   loginWithPrivy,
 } from '../controllers/auth.controller';
 import { authenticate } from '../middleware/auth.middleware';
-import { authRateLimiter, emailCodeRateLimiter, registrationRateLimiter } from '../middleware/rateLimiter';
+import { authRateLimiter, emailCodeRateLimiter, logoutRateLimiter, registrationRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
@@ -40,7 +40,7 @@ const router = Router();
 router.post('/register', registrationRateLimiter, register);
 router.post('/login', authRateLimiter, login);
 router.post('/refresh', refreshToken);
-router.post('/logout', logout);
+router.post('/logout', logoutRateLimiter, logout);
 router.post('/forgot-password', authRateLimiter, forgotPassword);
 router.post('/reset-password', authRateLimiter, resetPassword);
 
