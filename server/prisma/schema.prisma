@@ -2964,3 +2964,83 @@ model CrmAuditEntry {
   @@index([businessId, createdAt])
   @@map("CrmAuditEntry")
 }
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Passport verification evidence (Slice 1). Additive/nullable only.
+// ══════════════════════════════════════════════════════════════════════════════
+
+enum VerificationHolderType {
+  BUSINESS
+  USER
+  WORKER
+}
+
+enum VerificationType {
+  BUSINESS_REGISTRATION
+  TRADE_LICENSE
+  STATE_LICENSE
+  INSURANCE_COI
+  IDENTITY_KYB
+  IDENTITY_DOCUMENT
+  SANCTIONS_DEBARMENT
+  PUBLIC_DOCKET_LIEN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  EXPIRED
+  REVOKED
+  REJECTED
+}
+
+enum VerificationMethod {
+  MANUAL_REGISTRY_LOOKUP
+  DOCUMENT_REVIEW
+  PLATFORM_SIGNAL
+  OSINT_PUBLIC_RECORD
+}
+
+model VerificationEvidence {
+  id                   String                   @id @default(cuid())
+  holderType           VerificationHolderType
+  holderId             String
+  type                 VerificationType
+  issuer               String?
+  jurisdiction         String?
+  identifierNumber     String?
+  issuedAt             DateTime?
+  expiresAt            DateTime?
+  status               VerificationStatus       @default(UNVERIFIED)
+  method               VerificationMethod?
+  sourceUrl            String?
+  sourceSnapshotHash   String?
+  sourceStorageKey     String?
+  checkedBy            String?
+  checkedAt            DateTime?
+  notes                String?
+  metadataJson         Json?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  @@index([holderType, holderId, type, status])
+  @@index([holderId, createdAt])
+  @@map("VerificationEvidence")
+}
+
+model VerificationAudit {
+  id          String                   @id @default(cuid())
+  evidenceId  String
+  action      String
+  fromStatus  VerificationStatus?
+  toStatus    VerificationStatus
+  method      VerificationMethod?
+  reviewerId  String?
+  notes       String?
+  metadataJson Json?
+  createdAt   DateTime                 @default(now())
+
+  @@index([evidenceId, createdAt])
+  @@map("VerificationAudit")
+}

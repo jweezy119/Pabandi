@@ -191,6 +191,7 @@ function buildNavFromSettings(settings: any, osName: string, defaultNav?: NavIte
       { path: '/trust-os/passport', label: 'ZK Trust Passport', icon: 'badge', feature: null },
       { path: '/trust-os/ledger', label: 'Escrow & Ledger', icon: 'account_balance', feature: null },
       { path: '/trust-os/verify', label: 'Counterparty Verifier', icon: 'verified', feature: null },
+      { path: '/verification/review', label: 'Verification Review', icon: 'fact_check', feature: null },
       { path: '/gigs', label: 'Escrow Gig Board', icon: 'handshake', feature: null },
     ],
   };

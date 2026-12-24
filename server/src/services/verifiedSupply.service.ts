@@ -9,6 +9,9 @@
  */
 
 import { prisma } from '../utils/database';
+import { VerificationEvidence } from '@prisma/client';
+import { getRequirements } from './passport/requirements';
+import { EligibilityReason, RequirementStatus, evaluateEligibility } from './passport/eligibility';
 import { evaluateBookingDepositPolicy, normalizeTrustScore } from './bookingDepositPolicy.service';
 
 export type TrustBand = 'A' | 'B' | 'C' | 'D' | 'E';
@@ -64,19 +67,74 @@ export interface VerifiedSupplierCandidate {
 }
 
 /**
- * Strict KYB + TrustPassport verification gate.
- * A supplier is eligible ONLY when:
- * 1. Business is active and marked verified (KYB approved)
- * 2. Both licenseOrRegHash and insuranceProofHash are present
- * 3. Owner has an active, verified TrustPassport without fraudFlag
+ * Result of the authoritative supplier eligibility check.
+ *
+ * Eligibility requires the vertical/jurisdiction evidence rows to be VERIFIED
+ * and unexpired, plus an active, KYB-verified business with a verified owner
+ * passport and no fraud flag. Legacy licenseOrRegHash/insuranceProofHash values
+ * are not sufficient on their own.
  */
-export function isVerifiedSupplier(shop: VerifiedSupplierCandidate): boolean {
-  if (!shop || !shop.isActive || !shop.isVerified) return false;
-  if (!shop.licenseOrRegHash || !String(shop.licenseOrRegHash).trim()) return false;
-  if (!shop.insuranceProofHash || !String(shop.insuranceProofHash).trim()) return false;
-  const passport = shop.owner?.trustPassport;
-  if (!passport || passport.verified !== true || passport.fraudFlag === true) return false;
-  return true;
+export interface SupplierEligibilityResult {
+  eligible: boolean;
+  reasons: EligibilityReason[];
+  requirements: RequirementStatus[];
+}
+
+/**
+ * Authoritative supplier gate. Requires the vertical/jurisdiction evidence rows
+ * to be VERIFIED and unexpired, with no fraud flag. Legacy hash-only suppliers
+ * have no evidence rows and therefore do not pass.
+ */
+export async function evaluateSuppliers(
+  shops: VerifiedSupplierCandidate[],
+): Promise<Map<string, SupplierEligibilityResult>> {
+  const ids = shops.map((s) => s.id);
+  const evidenceRows = ids.length
+    ? await prisma.verificationEvidence.findMany({
+        where: { holderType: 'BUSINESS', holderId: { in: ids } },
+      })
+    : ([] as VerificationEvidence[]);
+
+  const byHolder = new Map<string, VerificationEvidence[]>();
+  for (const row of evidenceRows) {
+    const list = byHolder.get(row.holderId) ?? [];
+    list.push(row);
+    byHolder.set(row.holderId, list);
+  }
+
+  const result = new Map<string, SupplierEligibilityResult>();
+  for (const shop of shops) {
+    const requirements = getRequirements('auto_repair', shop.state, {
+      services: (shop.services ?? []).map((service) => service.name),
+    });
+    const reasons: EligibilityReason[] = [];
+    if (!shop.isActive) {
+      reasons.push({ code: 'SUPPLIER_NOT_ACTIVE', message: 'The business is inactive.' });
+    }
+    if (!shop.isVerified) {
+      reasons.push({ code: 'SUPPLIER_NOT_VERIFIED', message: 'The business is not KYB verified.' });
+    }
+    if (shop.owner?.trustPassport?.verified !== true) {
+      reasons.push({
+        code: 'PASSPORT_NOT_VERIFIED',
+        message: 'The owner TrustPassport is not verified.',
+      });
+    }
+
+    const evaluation = evaluateEligibility({
+      requirements,
+      evidence: byHolder.get(shop.id) ?? [],
+      fraudFlag: shop.owner?.trustPassport?.fraudFlag === true,
+    });
+
+    const allReasons = [...reasons, ...evaluation.reasons];
+    result.set(shop.id, {
+      eligible: allReasons.length === 0,
+      reasons: allReasons,
+      requirements: evaluation.requirements,
+    });
+  }
+  return result;
 }
 
 function buildAcceptedRails(shop: VerifiedSupplierCandidate): string[] {
@@ -262,9 +320,10 @@ export const verifiedSupplyService = {
       take: 25,
     })) as unknown as VerifiedSupplierCandidate[];
 
-    // Defense-in-depth in-memory filter (also protects when Prisma is mocked in unit tests)
+    // One batched eligibility query for the whole page, then an in-memory filter.
+    const eligibilityById = await evaluateSuppliers(rawShops);
     const verified = rawShops.filter((shop) => {
-      if (!isVerifiedSupplier(shop)) return false;
+      if (!eligibilityById.get(shop.id)?.eligible) return false;
       if (zip) {
         const postal = String(shop.postalCode || '').toLowerCase();
         const city = String(shop.city || '').toLowerCase();
@@ -343,7 +402,8 @@ export const verifiedSupplyService = {
       throw new Error(`Supplier "${cleanId}" not found`);
     }
 
-    const kybVerified = isVerifiedSupplier(shop);
+    const eligibility = (await evaluateSuppliers([shop])).get(shop.id);
+    const kybVerified = eligibility?.eligible ?? false;
     const passport = shop.owner?.trustPassport;
     const trustBand = computeTrustBand(shop.trustScore ?? passport?.score, passport?.riskBand);
     const acceptedRails = buildAcceptedRails(shop);

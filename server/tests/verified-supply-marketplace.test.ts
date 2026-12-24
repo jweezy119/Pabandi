@@ -137,6 +137,13 @@ beforeEach(() => {
   setX402SupplyVerifier(null);
   delete process.env.X402_PILOT_BYPASS_KEYS;
   process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-pabandi';
+  (prisma as any).verificationEvidence = {
+    findMany: vi.fn().mockResolvedValue([
+      { id: 'ev_reg', holderType: 'BUSINESS', holderId: 'shop_il_01', type: 'BUSINESS_REGISTRATION', status: 'VERIFIED', expiresAt: null },
+      { id: 'ev_kyb', holderType: 'BUSINESS', holderId: 'shop_il_01', type: 'IDENTITY_KYB', status: 'VERIFIED', expiresAt: null },
+      { id: 'ev_ins', holderType: 'BUSINESS', holderId: 'shop_il_01', type: 'INSURANCE_COI', status: 'VERIFIED', expiresAt: '2027-12-31T00:00:00.000Z' },
+    ]),
+  };
 });
 
 afterEach(() => {

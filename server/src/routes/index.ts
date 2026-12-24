@@ -132,6 +132,7 @@ const domainRoutes: [string, string][] = [
   ['/trust-passport', './trustPassport.routes'],
   ['/trust-profile', './trustProfile.routes'],
   ['/passport', './passport.routes'],
+  ['/verification', './verification-review.routes'],
 
   // 8. Integrations & Platform
   ['/telegram', './telegram.routes'],

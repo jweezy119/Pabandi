@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { businessService, passportService } from '../services/api';
+import { businessService, passportService, passportVerificationService } from '../services/api';
 import QRCodeLib from 'qrcode';
 import { tokens } from '../design-system';
+import PassportVerificationSection from '../components/PassportVerificationSection';
 
 type Business = {
   id: string;
@@ -38,6 +39,8 @@ export const PublicPassportPage: React.FC = () => {
   >([]);
   const [reviews, setReviews] = useState<{ authorName: string; rating: number; text?: string; time: string; source: string }[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
+const [verification, setVerification] = useState<any>(null);
+const [verificationLoading, setVerificationLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -85,6 +88,24 @@ export const PublicPassportPage: React.FC = () => {
       }
     };
     run();
+    return () => { active = false; };
+  }, [sellerId]);
+
+  useEffect(() => {
+    let active = true;
+    const loadVerification = async () => {
+      if (!sellerId) return;
+      setVerificationLoading(true);
+      try {
+        const res = await passportVerificationService.summary(sellerId);
+        if (active) setVerification(res.data?.data ?? null);
+      } catch {
+        if (active) setVerification(null);
+      } finally {
+        if (active) setVerificationLoading(false);
+      }
+    };
+    loadVerification();
     return () => { active = false; };
   }, [sellerId]);
 
@@ -225,6 +246,8 @@ export const PublicPassportPage: React.FC = () => {
                 </span>
               ))}
             </div>
+
+            <PassportVerificationSection summary={verification} loading={verificationLoading} />
 
             <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-surface-container-low rounded-2xl p-4">

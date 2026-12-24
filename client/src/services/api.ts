@@ -586,6 +586,22 @@ export const passportService = {
   dynamicEscrow: (data: { userId: string; category: string; transactionValue: number; currency?: string }) => apiClient.post('/passport/dynamic-escrow', data),
 };
 
+export const passportVerificationService = {
+  summary: (holderId: string) =>
+    apiClient.get(`/passport/${encodeURIComponent(holderId)}/summary`),
+  queue: (params: Record<string, string | number | undefined>) =>
+    apiClient.get('/verification/queue', { params }),
+  detail: (evidenceId: string) => apiClient.get(`/verification/evidence/${evidenceId}`),
+  result: (evidenceId: string, body: Record<string, unknown>) =>
+    apiClient.post(`/verification/evidence/${evidenceId}/result`, body),
+  revoke: (evidenceId: string, reason: string) =>
+    apiClient.post(`/verification/evidence/${evidenceId}/revoke`, { reason }),
+  requirements: (params: Record<string, string | undefined>) =>
+    apiClient.get('/verification/requirements', { params }),
+  mine: () => apiClient.get('/passport/evidence/mine'),
+  submitEvidence: (body: Record<string, unknown>) => apiClient.post('/passport/evidence', body),
+};
+
 export const popService = {
   recordIntent: (data: { userId: string; reservationId: string; businessId?: string; meta?: Record<string, any> }) =>
     apiClient.post('/pop/intent', data),
