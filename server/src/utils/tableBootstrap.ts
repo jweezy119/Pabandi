@@ -43,6 +43,7 @@ const SQL_FILES = [
   'shipped-migrations.sql',
   'mcp-oauth-tables.sql',
   'square-refunds.sql',
+  'passport-verification.sql',
   'crm-timeline-next-step.sql',
 ];
 const SQL_DIR_CANDIDATES = [

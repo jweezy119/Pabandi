@@ -151,6 +151,7 @@ const LedgerInvoicesPage = lazy(() => import('./pages/ledger/LedgerInvoicesPage'
 const InvoicesPage = lazy(() => import('./pages/crm/InvoicesPage'));
 const TrustPassportTab = lazy(() => import('./pages/dashboard/TrustPassportTab'));
 const TrustOSPage = lazy(() => import('./pages/trust/TrustOSPage'));
+const VerificationReviewPage = lazy(() => import('./pages/VerificationReviewPage'));
 const PublicBusinessProfilePage = lazy(() => import('./pages/BusinessProfilePage'));
 const BusinessJoinPage = lazy(() => import('./pages/BusinessJoinPage'));
 const ShortLinkBookingPage = lazy(() => import('./pages/ShortLinkBookingPage'));
@@ -470,6 +471,7 @@ function AnimatedAppRoutes() {
 
           {/* Trust OS - Reliability & ZK Reputation Engine */}
           <Route path="trust-os" element={<TrustOSPage />} />
+            <Route path="verification/review" element={<VerificationReviewPage />} />
           <Route path="trust-os/*" element={<TrustOSPage />} />
 
           {/* Personal Mode (/me) — inside AppShellLayout so ModeToggle, ModuleSwitcher,
