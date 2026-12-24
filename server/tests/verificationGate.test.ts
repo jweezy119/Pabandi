@@ -89,23 +89,28 @@ describe('supplier verification gate', () => {
     expect(result.get('b_inactive')?.reasons.map((r) => r.code)).toContain('SUPPLIER_NOT_ACTIVE');
   });
 
-  it('rejects a shop that is not KYB verified', async () => {
-    findMany.mockResolvedValue([]);
-    const result = await evaluateSuppliers([shop('b_unverified', 'IL', false, { isVerified: false })]);
-    expect(result.get('b_unverified')?.eligible).toBe(false);
-    expect(result.get('b_unverified')?.reasons.map((r) => r.code)).toContain('SUPPLIER_NOT_VERIFIED');
-  });
+  it('does not reject a shop solely for missing KYB verification', async () => {
+      findMany.mockResolvedValue([]);
+      const result = await evaluateSuppliers([shop('b_unverified', 'IL', false, { isVerified: false })]);
+      const codes = result.get('b_unverified')?.reasons.map((r) => r.code) ?? [];
+      // Still rejected — but for missing evidence, not the legacy flag.
+      expect(result.get('b_unverified')?.eligible).toBe(false);
+      expect(codes).toContain('MISSING_EVIDENCE');
+      expect(codes).not.toContain('SUPPLIER_NOT_VERIFIED');
+    });
 
-  it('rejects a shop whose owner passport is not verified', async () => {
-    findMany.mockResolvedValue([]);
-    const bad = {
-      ...shop('b_nopassport'),
-      owner: { trustPassport: { fraudFlag: false, verified: false } },
-    };
-    const out = await evaluateSuppliers([bad]);
-    expect(out.get('b_nopassport')?.eligible).toBe(false);
-    expect(out.get('b_nopassport')?.reasons.map((r) => r.code)).toContain('PASSPORT_NOT_VERIFIED');
-  });
+    it('does not reject a shop solely for an unverified owner passport', async () => {
+      findMany.mockResolvedValue([]);
+      const bad = {
+        ...shop('b_nopassport'),
+        owner: { trustPassport: { fraudFlag: false, verified: false } },
+      };
+      const out = await evaluateSuppliers([bad]);
+      const codes = out.get('b_nopassport')?.reasons.map((r) => r.code) ?? [];
+      expect(out.get('b_nopassport')?.eligible).toBe(false);
+      expect(codes).toContain('MISSING_EVIDENCE');
+      expect(codes).not.toContain('PASSPORT_NOT_VERIFIED');
+    });
 
   it('rejects a shop with an active fraud flag', async () => {
     findMany.mockResolvedValue([

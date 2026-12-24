@@ -86,7 +86,8 @@ export function evaluateEligibility(input: {
   }
 
   for (const requirement of input.requirements) {
-    const rows = input.evidence.filter((e) => e.type === requirement.type);
+    const requiredTypes = [requirement.type, ...(requirement.alternateTypes ?? [])];
+    const rows = input.evidence.filter((e) => requiredTypes.includes(e.type));
 
     if (rows.length === 0) {
       requirements.push({ type: requirement.type, status: 'NONE', satisfied: false });

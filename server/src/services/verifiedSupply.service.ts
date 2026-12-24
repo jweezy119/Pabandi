@@ -112,15 +112,9 @@ export async function evaluateSuppliers(
     if (!shop.isActive) {
       reasons.push({ code: 'SUPPLIER_NOT_ACTIVE', message: 'The business is inactive.' });
     }
-    if (!shop.isVerified) {
-      reasons.push({ code: 'SUPPLIER_NOT_VERIFIED', message: 'The business is not KYB verified.' });
-    }
-    if (shop.owner?.trustPassport?.verified !== true) {
-      reasons.push({
-        code: 'PASSPORT_NOT_VERIFIED',
-        message: 'The owner TrustPassport is not verified.',
-      });
-    }
+    // Deliberately no isVerified / TrustPassport checks here: the passport is
+    // evidence about the owner, not a substitute for the business's own
+    // registration, insurance and identity records. Those are evaluated below.
 
     const evaluation = evaluateEligibility({
       requirements,
