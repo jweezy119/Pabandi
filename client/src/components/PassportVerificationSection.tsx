@@ -161,8 +161,8 @@ export const PassportVerificationSection: React.FC<{ summary: VerificationSummar
 
       <p className="mt-3 text-[10px] leading-relaxed text-on-surface-variant">
         Verification reflects a records or document check by Pabandi or its reviewers on the dates shown. It is
-        not a background check, not a guarantee of coverage or competence, and not a legal clearance. A missing
-        record is not a clean record.
+        not a guarantee of coverage or competence, and not a legal determination. A missing record is not proof that
+        no record exists.
       </p>
     </div>
   );

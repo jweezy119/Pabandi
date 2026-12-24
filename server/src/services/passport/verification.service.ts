@@ -239,7 +239,7 @@ export async function getQueue(filter: QueueFilter = {}) {
   const businessById = new Map(businesses.map((b) => [b.id, b]));
   const userById = new Map(users.map((u) => [u.id, u]));
 
-  return rows.map((row) => {
+  const items = rows.map((row) => {
     const business = row.holderType === 'BUSINESS' ? businessById.get(row.holderId) : null;
     const user = row.holderType !== 'BUSINESS' ? userById.get(row.holderId) : null;
     return {
@@ -251,6 +251,30 @@ export async function getQueue(filter: QueueFilter = {}) {
           : null,
     };
   });
+
+  // Hash-only legacy businesses have no evidence rows, so they would never
+  // appear in a status-filtered queue. Surface them explicitly as LEGACY_HASH_ONLY
+  // so a reviewer can convert them; they remain ineligible in the gate.
+  const legacy = await getLegacyHashOnlyBusinesses(limit);
+  const legacyItems = legacy.map((business) => ({
+    id: `legacy:${business.id}`,
+    evidenceId: null,
+    holderType: 'BUSINESS',
+    holderId: business.id,
+    type: 'LEGACY_HASH_ONLY',
+    status: 'LEGACY_HASH_ONLY',
+    method: null,
+    sourceUrl: null,
+    sourceSnapshotHash: null,
+    sourceStorageKey: null,
+    checkedBy: null,
+    checkedAt: null,
+    notes: 'No verification evidence on file; legacy hash fields only.',
+    legacyHashOnly: true,
+    holder: { name: business.name, state: business.state },
+  }));
+
+  return [...items, ...legacyItems];
 }
 
 export async function evaluateBusinessEligibility(

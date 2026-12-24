@@ -49,6 +49,23 @@ const ReviewPage: React.FC = () => {
 
   const open = async (id: string) => {
     setError('');
+    const row = queue.find((r) => r.id === id);
+    if (row?.legacyHashOnly) {
+      setSelected({
+        evidence: {
+          ...row,
+          id: row.id,
+          identifierNumber: null,
+          issuer: null,
+          jurisdiction: null,
+          checkedAt: null,
+          expiresAt: null,
+        },
+        audit: [],
+      });
+      setForm((prev) => ({ ...prev, status: 'PENDING', notes: row.notes ?? '' }));
+      return;
+    }
     try {
       const res = await passportVerificationService.detail(id);
       const data = res.data?.data ?? res.data;
@@ -258,10 +275,17 @@ const ReviewPage: React.FC = () => {
                   />
                 </label>
 
+                {selected.evidence?.legacyHashOnly && (
+                  <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs">
+                    Legacy hash-only record: no evidence row exists yet. Ask the business owner to submit
+                    registration and insurance evidence, then return to review it here.
+                  </p>
+                )}
+
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || Boolean(selected.evidence?.legacyHashOnly)}
                     onClick={submit}
                     className="rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black disabled:opacity-50"
                   >
@@ -269,7 +293,7 @@ const ReviewPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || Boolean(selected.evidence?.legacyHashOnly)}
                     onClick={revoke}
                     className="rounded-xl border border-red-300/40 px-3 py-2 text-xs font-semibold text-red-200 disabled:opacity-50"
                   >
