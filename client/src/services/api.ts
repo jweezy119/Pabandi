@@ -179,6 +179,7 @@ export const authService = {
   getPhoneTelegramLink: () => apiClient.post('/auth/phone/telegram-link'),
   refreshToken: (refreshToken: string) =>
     apiClient.post('/auth/refresh', { refreshToken }),
+  getMe: () => apiClient.get('/auth/me'),
   updateProfile: (data: { firstName: string; lastName: string }) =>
     apiClient.put('/auth/profile', data),
   requestProfileChange: (data: { firstName?: string; lastName?: string; profilePictureUrl?: string }) =>

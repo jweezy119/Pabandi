@@ -5,8 +5,9 @@
  * -------------------------------
  * `preferredMode` is optional on the user type and is missing for anyone whose
  * stored session predates the server-side fix that added it to the login payload.
- * Nothing re-fetches the user on boot — there is no /me endpoint — so that absence
- * is permanent for those sessions, not a transient loading state.
+ * The client now re-reads GET /auth/me on boot and before onboarding, but a
+ * session created before that fix can still carry the older shape briefly, so
+ * the fallback below remains for that window and for offline first renders.
  *
  * Four components already fell back to 'business' when it was absent (ModeToggle,
  * ModuleSwitcher, AppShell, UserMenu). BusinessGuard alone treated it as a failure,

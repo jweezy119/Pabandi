@@ -214,6 +214,7 @@ import DashboardLayout from './components/DashboardLayout';
 import { BusinessGuard, PersonalGuard } from './components/RouteGuards';
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
+import { authService } from './services/api';
 import { needsOnboarding } from './utils/accountMode';
 import Layout from './components/Layout';
 
@@ -316,6 +317,30 @@ function AnimatedAppRoutes() {
         });
       }
     } catch { /* malformed */ }
+  }, []);
+
+  // Re-read the authenticated user on boot. The token is not the profile:
+  // name/business/profileType can change after login, and the cached
+  // localStorage object would otherwise be used until the next action.
+  useEffect(() => {
+    const { token } = useAuthStore.getState();
+    if (!token) return;
+    let active = true;
+    authService.getMe()
+      .then((res) => {
+        if (!active) return;
+        const payload = res.data?.data ?? res.data;
+        const fresh = payload?.user ?? payload;
+        if (fresh?.id) useAuthStore.getState().setUser(fresh);
+      })
+      .catch(() => {
+        // Keep the cached user rather than logging out on a transient failure;
+        // protected routes re-check on 401/refresh and onboarding waits for
+        // this call before redirecting.
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (

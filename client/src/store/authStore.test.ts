@@ -32,7 +32,14 @@ const { authService } = await import('../services/api');
 const refreshMock = vi.mocked(authService.refreshToken);
 
 const loggedIn = () => ({
-  user: { id: 'u1', email: 't@example.com', role: 'BUSINESS_OWNER', preferredMode: 'business' as const },
+  user: {
+    id: 'u1',
+    email: 't@example.com',
+    firstName: 'Test',
+    lastName: 'User',
+    role: 'BUSINESS_OWNER',
+    preferredMode: 'business' as const,
+  },
   token: 'stale-access-token',
   refreshToken: 'good-refresh-token',
   isAuthenticated: true,
