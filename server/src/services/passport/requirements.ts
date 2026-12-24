@@ -4,6 +4,7 @@ export type Vertical = 'auto_repair' | 'home_services';
 
 export interface Requirement {
   type: VerificationType;
+  alternateTypes?: VerificationType[];
   reason: string;
 }
 
@@ -44,7 +45,7 @@ export function getRequirements(
   const requirements: Requirement[] = [
     { type: 'BUSINESS_REGISTRATION', reason: 'Business/entity registration with the state or registry.' },
     { type: 'INSURANCE_COI', reason: 'Current certificate of insurance.' },
-    { type: 'IDENTITY_KYB', reason: 'Owner/business identity and KYB check.' },
+    { type: 'IDENTITY_KYB', alternateTypes: ['IDENTITY_DOCUMENT'], reason: 'Owner/business identity and KYB check (IDENTITY_KYB or IDENTITY_DOCUMENT).' },
   ];
 
   if (vertical === 'auto_repair') {

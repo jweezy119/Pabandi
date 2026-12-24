@@ -58,6 +58,32 @@ describe('evaluateSuppliers evidence-only gate', () => {
     expect(evaluation?.reasons).toEqual([]);
   });
 
+  it('rejects when identity evidence is missing despite license+COI', async () => {
+    h.evidenceFindMany.mockResolvedValue([
+      evidence('b_nolegacy', 'BUSINESS_REGISTRATION', future),
+      evidence('b_nolegacy', 'INSURANCE_COI', future),
+    ]);
+
+    const result = await evaluateSuppliers([shop()]);
+    const evaluation = result.get('b_nolegacy');
+
+    expect(evaluation?.eligible).toBe(false);
+    expect(
+      evaluation?.reasons.some((r) => r.code === 'MISSING_EVIDENCE' && r.type === 'IDENTITY_KYB'),
+    ).toBe(true);
+  });
+
+  it('accepts IDENTITY_DOCUMENT as the identity evidence', async () => {
+    h.evidenceFindMany.mockResolvedValue([
+      evidence('b_nolegacy', 'BUSINESS_REGISTRATION', future),
+      evidence('b_nolegacy', 'INSURANCE_COI', future),
+      evidence('b_nolegacy', 'IDENTITY_DOCUMENT', future),
+    ]);
+
+    const result = await evaluateSuppliers([shop()]);
+    expect(result.get('b_nolegacy')?.eligible).toBe(true);
+  });
+
   it('still rejects an expired required insurance', async () => {
     h.evidenceFindMany.mockResolvedValue([
       evidence('b_nolegacy', 'BUSINESS_REGISTRATION', future),
