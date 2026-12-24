@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { logoutUser } from '../../lib/authActions';
 
 export default function ConsumerSettingsPage() {
   const { user } = useAuthStore();
@@ -89,8 +90,11 @@ export default function ConsumerSettingsPage() {
 
           <button
             onClick={() => {
-              localStorage.removeItem('token');
-              navigate('/');
+              // Clear the whole session (including the refresh token) server-side;
+              // removing only the old `token` key previously left the persisted
+              // auth session intact and logged the user straight back in.
+              void logoutUser();
+              navigate('/login');
             }}
             className="w-full py-4 rounded-xl bg-red-100 text-red-600 font-bold shadow-sm hover:bg-red-200 transition-colors"
           >

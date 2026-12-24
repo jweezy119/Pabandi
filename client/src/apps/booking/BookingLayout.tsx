@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { logoutUser } from '../../lib/authActions';
 
 import { FiCalendar, FiStar, FiHeart, FiCreditCard, FiSettings, FiLogOut, FiMenu, FiX, FiHome, FiSearch, FiGrid } from 'react-icons/fi';
 import { VscOrganization } from 'react-icons/vsc';
@@ -23,7 +24,7 @@ const navigation = [
 ];
 
 export const BookingLayout: React.FC = () => {
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -34,8 +35,10 @@ export const BookingLayout: React.FC = () => {
   );
 
   const handleLogout = () => {
-    logout();
-    navigate('/');
+    // Revoke the refresh token too; a local-only logout leaves the server
+    // session alive and can log the user back in on the next visit.
+    void logoutUser();
+    navigate('/login');
   };
 
   return (

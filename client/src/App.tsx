@@ -214,6 +214,7 @@ import DashboardLayout from './components/DashboardLayout';
 import { BusinessGuard, PersonalGuard } from './components/RouteGuards';
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
+import { hasLoggedOutFlag } from './store/authStore';
 import { authService } from './services/api';
 import { needsOnboarding } from './utils/accountMode';
 import Layout from './components/Layout';
@@ -286,17 +287,23 @@ function AnimatedAppRoutes() {
   }, [isAuthenticated, fetchWalletData]);
 
   useEffect(() => {
-    // Migrate legacy local storage token
+    // Migrate legacy local storage token. An explicit sign-out is
+    // final: remove stale legacy keys instead of resurrecting them.
     const legacyToken = localStorage.getItem('pabandi_token');
     const legacyUserStr = localStorage.getItem('pabandi_user');
     if (legacyToken && !useAuthStore.getState().token) {
-      try {
-        const user = legacyUserStr ? JSON.parse(legacyUserStr) : null;
-        useAuthStore.setState({ token: legacyToken, user, isAuthenticated: true });
+      if (hasLoggedOutFlag()) {
         localStorage.removeItem('pabandi_token');
         localStorage.removeItem('pabandi_user');
-      } catch (e) {
-        // Migration failed
+      } else {
+        try {
+          const user = legacyUserStr ? JSON.parse(legacyUserStr) : null;
+          useAuthStore.setState({ token: legacyToken, user, isAuthenticated: true });
+          localStorage.removeItem('pabandi_token');
+          localStorage.removeItem('pabandi_user');
+        } catch (e) {
+          // Migration failed
+        }
       }
     }
 

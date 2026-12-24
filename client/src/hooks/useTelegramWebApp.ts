@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../store/authStore';
+import { useAuthStore, hasLoggedOutFlag } from '../store/authStore';
 import { authService } from '../services/api';
 
 export interface TelegramUser {
@@ -74,8 +74,10 @@ export function useTelegramWebApp() {
         tg.BackButton.show();
       }
 
-      // 5. Zero-Click Silent Authentication for Mini App visitors
-      if (!isAuthenticated && hasInitData && !authAttempted.current) {
+      // 5. Zero-Click Silent Authentication for Mini App visitors.
+      // Skip it after an explicit sign-out: Telegram re-signs initData on every
+      // open, so without this the logout button would be a no-op there.
+      if (!isAuthenticated && hasInitData && !hasLoggedOutFlag() && !authAttempted.current) {
         authAttempted.current = true;
         authService
           .telegramAuth({ initData: tg.initData })

@@ -137,4 +137,25 @@ describe('authStore session bookkeeping', () => {
     expect(localStorage.getItem('pabandi_user')).toBeNull();
     expect(getSessionEpoch()).toBe(epoch + 1);
   });
+
+  it('remembers an explicit logout so zero-click auth cannot restore it', () => {
+    localStorage.setItem('pabandi_logged_out', '1');
+    useAuthStore.setState(loggedIn());
+
+    useAuthStore.getState().logout();
+
+    expect(localStorage.getItem('pabandi_logged_out')).toBe('1');
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(useAuthStore.getState().refreshToken).toBeNull();
+
+    // Re-reading an empty token must not erase the marker.
+    useAuthStore.getState().setToken('');
+    expect(localStorage.getItem('pabandi_logged_out')).toBe('1');
+
+    // Any real sign-in (Telegram tap, magic link, OAuth, wallet) clears it.
+    useAuthStore.getState().setAuth(loggedIn().user, 'fresh-token', 'fresh-refresh');
+    expect(localStorage.getItem('pabandi_logged_out')).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().token).toBe('fresh-token');
+  });
 });
