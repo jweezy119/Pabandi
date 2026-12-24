@@ -252,6 +252,8 @@ model Business {
   requireDeposit        Boolean          @default(false)
   depositAmount         Float?
   depositPercentage     Float?
+  // Deprecated: legacy KYC flag; do not use as public trust proof.
+  // Derive trust from the Passport compliance status (verified/unexpired/non-revoked evidence).
   isVerified            Boolean          @default(false)
   isActive              Boolean          @default(true)
   isPremium             Boolean          @default(false)

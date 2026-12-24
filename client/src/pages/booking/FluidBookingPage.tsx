@@ -215,7 +215,7 @@ export default function FluidBookingPage() {
             <ArrowLeft size={16} /> Back
           </Link>
           <div className="flex items-center gap-2">
-            {business.isVerified && (
+            {business.verificationStatus === 'VERIFIED' && (
               <span className="flex items-center gap-1 text-xs font-medium text-[var(--sage)]">
                 <Shield size={12} /> Verified
               </span>

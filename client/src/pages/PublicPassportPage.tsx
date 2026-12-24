@@ -143,11 +143,7 @@ const [verificationLoading, setVerificationLoading] = useState(true);
   const reliabilityScore = normalizeScore((seller as any)?.reliabilityScore);
   const rating = (seller as any)?.rating ?? null;
   const reviewCount = (seller as any)?.reviewCount ?? 0;
-  const isVerified = !!(
-    (seller as any)?.owner?.isPhoneVerified ||
-    (seller as any)?.owner?.isEmailVerified ||
-    (seller as any)?.isVerified
-  );
+  const isVerified = verification?.compliance?.status === 'VERIFIED';
 
   const displayCategory = titleCase(seller?.category) || 'Seller';
   const displayLocation = seller?.city || seller?.address || '';

@@ -203,7 +203,8 @@ export default function MagicLinkPage() {
             name: inv.business?.name || 'Pabandi Merchant',
             logoUrl: inv.business?.logoUrl,
             trustScore: inv.business?.trustScore ?? 70,
-            isVerified: Boolean(inv.business?.isVerified),
+            isVerified: inv.business?.verificationStatus === 'VERIFIED',
+            verificationStatus: inv.business?.verificationStatus ?? 'INCOMPLETE',
           },
           client: { name: inv.clientName || 'Client' },
           whatsappShareText: `Hi ${inv.clientName || 'there'}, here is your secure payment link: https://pabandi.com/pay/${inv.id}`,
@@ -377,7 +378,7 @@ export default function MagicLinkPage() {
                   <h1 className="font-bold text-base text-white truncate" style={{ fontFamily: 'var(--pg-display)' }}>
                     {data.business.name}
                   </h1>
-                  {data.business.isVerified && <CheckCircle2 size={15} style={{ color: 'var(--pg-green)' }} className="shrink-0" />}
+                  {data.business.verificationStatus === 'VERIFIED' && <CheckCircle2 size={15} style={{ color: 'var(--pg-green)' }} className="shrink-0" />}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span

@@ -317,7 +317,7 @@ export const CheckoutSessionPage = () => {
           </div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             {session.business.name}
-            {session.business.isVerified && <CheckCircleIcon className="w-5 h-5 text-[var(--sky-wash)]" />}
+            {session.business.verificationStatus === 'VERIFIED' && <CheckCircleIcon className="w-5 h-5 text-[var(--sky-wash)]" />}
           </h1>
           <p className="text-zinc-400">
             {(session as any).metadata?.source === 'freelance_escrow' 
