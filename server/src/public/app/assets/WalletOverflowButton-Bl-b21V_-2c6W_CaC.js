@@ -1,0 +1,1 @@
+import{j as o}from"./react-Box1sH94.js";import{W as t,I as i,j as x}from"./PrivyProvider-DfPCVm4a.js";import{W as e}from"./wallet-Bm6OheFn.js";const n=({onClick:r,text:s})=>o.jsxs(t,{onClick:r,children:[o.jsx(i,{children:o.jsx(e,{})}),o.jsx(x,{children:s})]});export{n as a};

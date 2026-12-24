@@ -1,0 +1,1 @@
+import{a}from"./index-C1A-h0qr.js";const r={me:()=>a.get("/users/me/stats").then(s=>s.data.data),business:()=>a.get("/business/stats").then(s=>s.data.data),releaseEscrow:s=>a.post(`/solana-escrow/${s}/release`,{}).then(e=>e.data)};export{r as s};
