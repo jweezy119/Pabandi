@@ -2965,6 +2965,7 @@ model CrmAuditEntry {
   @@map("CrmAuditEntry")
 }
 
+
 // ══════════════════════════════════════════════════════════════════════════════
 // Passport verification evidence (Slice 1). Additive/nullable only.
 // ══════════════════════════════════════════════════════════════════════════════

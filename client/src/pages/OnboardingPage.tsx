@@ -1,4 +1,5 @@
 import { track } from '../lib/analytics';
+import { logoutUser } from '../lib/authActions';
 import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -53,6 +54,7 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  const [profileChecked, setProfileChecked] = useState(false);
 
   // Phone Double Verification state
   const [isPhoneVerified, setIsPhoneVerified] = useState(Boolean(user?.phone && (user as any)?.isPhoneVerified));
@@ -116,15 +118,52 @@ export default function OnboardingPage() {
     return () => clearInterval(interval);
   }, [pollingActive, isPhoneVerified, user, setUser]);
 
-  // Protect route
+  // Re-read the profile from the server before deciding whether this user
+  // still needs onboarding. Otherwise a stale localStorage profile can skip
+  // onboarding (or trap the user here after their profile changed).
+  React.useEffect(() => {
+    if (!isAuthenticated) {
+      setProfileChecked(true);
+      return;
+    }
+
+    let active = true;
+    authService.getMe()
+      .then((res) => {
+        if (!active) return;
+        const payload = res.data?.data ?? res.data;
+        const fresh = payload?.user ?? payload;
+        if (fresh?.id) setUser(fresh);
+      })
+      .catch((err: any) => {
+        if (!active) return;
+        if (err?.response?.status === 401) {
+          void logoutUser();
+          navigate('/login', { replace: true });
+        }
+      })
+      .finally(() => {
+        if (active) setProfileChecked(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, setUser, logoutUser, navigate]);
+
+  // Protect route. Wait for the server check so a stale cached profile cannot
+  // bounce the user to /dashboard before /auth/me has had a chance to correct it.
   React.useEffect(() => {
     if (!isAuthenticated) {
       navigate('/login', { replace: true });
-    } else if (user?.profileType) {
+      return;
+    }
+    if (!profileChecked) return;
+    if (user?.profileType) {
       // User already completed onboarding
       navigate('/dashboard', { replace: true });
     }
-  }, [isAuthenticated, user?.profileType, navigate]);
+  }, [isAuthenticated, profileChecked, user?.profileType, navigate]);
 
   React.useEffect(() => { track('onboarding_started'); }, []);
 
@@ -211,6 +250,11 @@ export default function OnboardingPage() {
     }
   };
 
+  const handleLogout = () => {
+    void logoutUser();
+    navigate('/login', { replace: true });
+  };
+
   const calculatedTrustScore = user?.trustScore && user.trustScore >= 700 ? user.trustScore : 700;
 
   return (
@@ -226,6 +270,21 @@ export default function OnboardingPage() {
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className="w-full max-w-2xl"
       >
+        {/* Session affordance: onboarding previously had no way to sign out. */}
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-[var(--pbn-border)] bg-[#101a24]/80 px-4 py-3">
+          <div className="min-w-0 text-xs text-[#8a9aa8]">
+            <span className="font-medium text-[#e8eef4]">Signed in</span>{' '}
+            <span className="truncate">{user?.email || ''}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="shrink-0 rounded-lg border border-[var(--pbn-border)] bg-[#0a1118] px-3 py-1.5 text-xs font-semibold text-[#e8eef4] transition-colors hover:border-[var(--pbn-border-strong)] hover:bg-[#182430] focus:outline-none focus:ring-2 focus:ring-[var(--pbn-accent)]/50"
+          >
+            Log out
+          </button>
+        </div>
+
         {/* Trust Standing Header */}
         <div className="mb-8 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-[var(--pbn-accent)]/30 bg-[var(--pbn-accent)]/10 px-3 py-1 text-xs font-mono text-[var(--pbn-accent)] mb-4">

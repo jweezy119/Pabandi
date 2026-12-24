@@ -104,6 +104,24 @@ interface RegisterData {
   refCode?: string;
 }
 
+const LOGGED_OUT_FLAG = 'pabandi_logged_out';
+
+const markLoggedOut = () => {
+  if (typeof localStorage !== 'undefined') localStorage.setItem(LOGGED_OUT_FLAG, '1');
+};
+
+const clearLoggedOutFlag = () => {
+  if (typeof localStorage !== 'undefined') localStorage.removeItem(LOGGED_OUT_FLAG);
+};
+
+export const hasLoggedOutFlag = (): boolean => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(LOGGED_OUT_FLAG) === '1';
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Monotonic session counter, kept outside the store so it is not persisted and
  * so the fixture objects in tests do not have to carry it.
@@ -112,6 +130,12 @@ interface RegisterData {
  * result when it resolves, which is what stops a slow /auth/refresh from
  * writing a new access token back after the user has signed out — the
  * "logged back in immediately" failure.
+ *
+ * A separate localStorage marker prevents Telegram's zero-click
+ * `initData` auth from resurrecting the session after an explicit logout.
+ * Telegram can re-sign the same login on every app open, so the only reliable
+ * way to honour "sign out" there is to remember that the user asked to be
+ * signed out and require an explicit tap.
  */
 let sessionEpoch = 0;
 export const getSessionEpoch = () => sessionEpoch;
@@ -141,6 +165,7 @@ export const useAuthStore = create<AuthState>()(
         // Mirror the tenant for the ContactOS pages that read it from
         // localStorage. See utils/businessContext.ts for why both copies exist.
         syncBusinessId(payload.user?.businessId ?? payload.user?.business?.id);
+        clearLoggedOutFlag();
         set({
           user: payload.user,
           token: payload.token,
@@ -152,6 +177,7 @@ export const useAuthStore = create<AuthState>()(
         const response = await authService.verifyWalletLogin({ walletAddress, signature });
         const payload = response.data?.data ?? response.data;
         syncBusinessId(payload.user?.businessId ?? payload.user?.business?.id);
+        clearLoggedOutFlag();
         set({
           user: payload.user,
           token: payload.token,
@@ -163,6 +189,7 @@ export const useAuthStore = create<AuthState>()(
         const response = await authService.register(data);
         const payload = response.data?.data ?? response.data; // support both shapes
         syncBusinessId(payload.user?.businessId ?? payload.user?.business?.id);
+        clearLoggedOutFlag();
         set({
           user: payload.user,
           token: payload.token,
@@ -179,6 +206,9 @@ export const useAuthStore = create<AuthState>()(
           // Older builds wrote these and App.tsx reads them on mount.
           localStorage.removeItem('pabandi_token');
           localStorage.removeItem('pabandi_user');
+          // Remember the explicit sign-out so Telegram's zero-click auth
+          // cannot silently put the user back in on the next open.
+          markLoggedOut();
         }
         set({
           user: null,
@@ -200,9 +230,15 @@ export const useAuthStore = create<AuthState>()(
         syncBusinessId((user as any)?.businessId ?? (user as any)?.business?.id);
         set({ user });
       },
-      setToken: (token: string) => set({ token, isAuthenticated: true }),
+      setToken: (token: string) => {
+        // An empty token (a component re-reading the now-cleared storage) must
+        // not erase the explicit sign-out marker.
+        if (token) clearLoggedOutFlag();
+        set({ token, isAuthenticated: true });
+      },
       setAuth: (user: User, token: string, refreshToken?: string) => {
         syncBusinessId((user as any)?.businessId ?? (user as any)?.business?.id);
+        clearLoggedOutFlag();
         set({
           user,
           token,

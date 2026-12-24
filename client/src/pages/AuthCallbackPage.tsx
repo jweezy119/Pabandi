@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { authService } from '../services/api';
 import { needsOnboarding } from '../utils/accountMode';
 
 /**
@@ -27,8 +28,11 @@ function decodeJwtPayload(token: string): any | null {
 export default function AuthCallbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const returnTo = params.get('returnTo');
   const setAuth = useAuthStore((s) => s.setAuth);
+  const setUser = useAuthStore((s) => s.setUser);
   const done = useRef(false);
+  const navigated = useRef(false);
 
   useEffect(() => {
     if (done.current) return;
@@ -37,7 +41,6 @@ export default function AuthCallbackPage() {
     const token = params.get('token');
     const refreshToken = params.get('refreshToken');
     const role = params.get('role');
-    const returnTo = params.get('returnTo');
 
     if (!token) {
       navigate('/login?error=oauth_failed', { replace: true });
@@ -82,13 +85,34 @@ export default function AuthCallbackPage() {
     // token only, so they could never be renewed and every one of them died
     // with its 7-day token.
     setAuth(user as any, token, refreshToken || undefined);
+    setUser(user as any);
 
-    if (needsOnboarding(user as any)) {
-      navigate('/onboarding', { replace: true });
-    } else {
-      navigate(returnTo || '/dashboard', { replace: true });
-    }
-  }, [params, navigate, setAuth]);
+    // Re-read the user from the DB instead of trusting the JWT claims. The
+    // claims can predate an onboarding/profile change; this is what keeps a
+    // freshly OAuth/logged-in user from being routed by stale profileType.
+    const finish = (resolved: any) => {
+      if (navigated.current) return;
+      navigated.current = true;
+      if (needsOnboarding(resolved)) {
+        navigate('/onboarding', { replace: true });
+      } else {
+        navigate(returnTo || '/dashboard', { replace: true });
+      }
+    };
+
+    authService.getMe()
+      .then((res) => {
+        const payload = res.data?.data ?? res.data;
+        const fresh = payload?.user ?? payload;
+        if (fresh?.id) {
+          setUser(fresh);
+          finish(fresh);
+        } else {
+          finish(user);
+        }
+      })
+      .catch(() => finish(user));
+  }, [params, navigate, setAuth, setUser, returnTo]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">

@@ -24,6 +24,7 @@ import {
   getPhoneVerificationStatus,
   getPhoneTelegramLink,
   loginWithPrivy,
+  getMe,
 } from '../controllers/auth.controller';
 import { authenticate } from '../middleware/auth.middleware';
 import { authRateLimiter, emailCodeRateLimiter, logoutRateLimiter, registrationRateLimiter } from '../middleware/rateLimiter';
@@ -67,6 +68,7 @@ router.put('/profile', authenticate, updateProfile);
 router.post('/request-change', authenticate, requestProfileChange);
 router.get('/change-status', authenticate, getProfileChangeStatus);
 router.post('/mode', authenticate, toggleUserMode);
+router.get('/me', authenticate, getMe);
 router.post('/onboarding', authenticate, completeOnboarding);
 router.get('/phone/status', authenticate, getPhoneVerificationStatus);
 router.post('/phone/telegram-link', authenticate, getPhoneTelegramLink);

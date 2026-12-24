@@ -8,6 +8,7 @@ import { withAuthErrorHint } from '../utils/authErrors';
 import { signMessageWithPhantom } from '../utils/web3';
 import { needsOnboarding, safeInternalPath } from '../utils/accountMode';
 import { usePrivy } from '@privy-io/react-auth';
+import { hasLoggedOutFlag } from '../store/authStore';
 import '../styles/pbn-tokens.css';
 import '../styles/login-light.css';
 
@@ -285,10 +286,14 @@ export default function LoginPage() {
   };
 
   React.useEffect(() => {
-    // 1. Check if opened inside a Telegram WebApp
+    // 1. Check if opened inside a Telegram WebApp. After an explicit sign-out
+    // we deliberately do not use Telegram's initData silently; the user must
+    // tap the sign-in control so logout cannot be undone by reopening the app.
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.initData) {
-      handleTelegramAuth({ initData: tg.initData });
+      if (!hasLoggedOutFlag()) {
+        handleTelegramAuth({ initData: tg.initData });
+      }
       return;
     }
 

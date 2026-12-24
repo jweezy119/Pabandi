@@ -734,6 +734,61 @@ export const logout = async (
   }
 };
 
+/**
+ * Current user, fresh from the database.
+ *
+ * The client caches the user object in localStorage and has no other way to
+ * learn that a profile changed after login. Returning the full row (rather
+ * than just the JWT claims) lets the app re-read profileType/preferredMode/
+ * businessId on boot and onboarding, which is what prevents a stale profile
+ * from skipping or trapping onboarding.
+ */
+export const getMe = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        role: true,
+        reliabilityScore: true,
+        trustScore: true,
+        verificationTier: true,
+        commerceScore: true,
+        hospitalityScore: true,
+        freelanceScore: true,
+        appointmentScore: true,
+        profileType: true,
+        username: true,
+        disputeRate: true,
+        preferredMode: true,
+        activeMode: true,
+        walletAddress: true,
+        isEmailVerified: true,
+        business: true,
+      },
+    });
+
+    if (!user) throw new CustomError('User not found', 404);
+
+    res.json({
+      success: true,
+      data: {
+        user: {
+          ...user,
+          preferredMode: user.preferredMode === 'personal' ? 'personal' : 'business',
+          businessId: (user as any).business?.id ?? null,
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const refreshToken = async (
   req: AuthRequest,
   res: Response,
@@ -1461,6 +1516,9 @@ export const verifyWallet = async (req: AuthRequest, res: Response, next: NextFu
           profileType: user.profileType,
           username: user.username,
           disputeRate: user.disputeRate ?? 0.0,
+          preferredMode: user.preferredMode === 'personal' ? 'personal' : 'business',
+          businessId: (user as any).businessId || (user as any).business?.id || null,
+          activeMode: (user as any).activeMode || 'CUSTOMER',
           business: (user as any).business,
         },
         token,
