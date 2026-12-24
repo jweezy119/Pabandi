@@ -48,7 +48,7 @@ router.get('/:holderId/summary', async (req: AuthRequest, res: Response) => {
 
     const business = await prisma.business.findUnique({
       where: { id: holderId },
-      select: { id: true, name: true, state: true, isActive: true },
+      select: { id: true, name: true, country: true, state: true, isActive: true },
     });
 
     if (business) {
@@ -60,7 +60,8 @@ router.get('/:holderId/summary', async (req: AuthRequest, res: Response) => {
         holderId: business.id,
         displayName: business.name,
         vertical: null,
-        state: business.state,
+                country: business.country,
+                state: business.state,
       });
       return res.json({ success: true, data: summary });
     }
@@ -77,6 +78,7 @@ router.get('/:holderId/summary', async (req: AuthRequest, res: Response) => {
       holderId: user.id,
       displayName: `${user.firstName} ${user.lastName}`.trim(),
       vertical: null,
+      country: null,
       state: null,
     });
     return res.json({ success: true, data: summary });
