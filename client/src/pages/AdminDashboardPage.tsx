@@ -419,7 +419,7 @@ function UserDetailView({ user, onChangeRole }: { user: any; onChangeRole: (role
           <span className="text-xs font-semibold" style={{ color: tokens.color.textMuted }}>Business: </span>
           <span className="text-sm" style={{ color: tokens.color.text }}>
             {user.business.name}
-            {user.business.isVerified && (
+            {user.business.verificationStatus === 'VERIFIED' && (
               <Badge tone="success" className="ml-2">Verified</Badge>
             )}
           </span>
@@ -557,7 +557,7 @@ function BusinessesTab() {
                   {b.owner ? `${b.owner.firstName} ${b.owner.lastName}` : '—'}
                 </td>
                 <td className="py-3 px-2">
-                  {b.isVerified ? (
+                  {b.verificationStatus === 'VERIFIED' ? (
                     <Badge tone="success">Verified</Badge>
                   ) : (
                     <Button variant="ghost" size="sm" onClick={() => toggleVerify(b.id)}>

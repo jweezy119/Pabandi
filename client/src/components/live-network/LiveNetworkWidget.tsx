@@ -118,7 +118,7 @@ export function LiveNetworkWidget({ className = '', style }: LiveNetworkWidgetPr
                   <span className="text-[11px] text-[var(--soft-stone)]">
                     {b.city || 'Austin'}{b.state ? `, ${b.state}` : ''}{b.country ? `, ${b.country}` : ''}
                   </span>
-                  {b.isVerified && (
+                  {b.verificationStatus === 'VERIFIED' && (
                     <span className="text-[10px] font-medium text-[var(--sage)] mt-0.5">
                       ✓ Verified Profile & Escrow Guarantee
                     </span>
