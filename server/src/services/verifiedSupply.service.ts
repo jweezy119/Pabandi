@@ -35,6 +35,7 @@ export interface VerifiedSupplierCandidate {
   address?: string | null;
   city?: string | null;
   state?: string | null;
+  country?: string | null;
   postalCode?: string | null;
   category?: string | null;
   isActive: boolean;
@@ -181,6 +182,27 @@ function buildDrpeDepositTiers(shop: VerifiedSupplierCandidate, referenceService
   ];
 }
 
+export function matchesRegion(
+  shop: { country?: string | null; state?: string | null },
+  country: string | null | undefined,
+  state: string | null | undefined,
+): boolean {
+  if (country) {
+    if (String(shop.country ?? '').toLowerCase() !== country.toLowerCase()) return false;
+  }
+  if (state) {
+    if (String(shop.state ?? '').toUpperCase() !== state.toUpperCase()) return false;
+  }
+  return true;
+}
+
+export function regionFor(country: string | null | undefined, state: string | null | undefined): string | null {
+  const c = (country ?? '').trim();
+  const s = (state ?? '').trim();
+  if (!c) return null;
+  return s ? `${c.toUpperCase()}-${s.toUpperCase()}` : c.toUpperCase();
+}
+
 function formatVerifiedShop(shop: VerifiedSupplierCandidate, slotOffsetIndex = 0) {
   const passport = shop.owner?.trustPassport;
   const trustBand = computeTrustBand(shop.trustScore ?? passport?.score, passport?.riskBand);
@@ -228,16 +250,20 @@ export const verifiedSupplyService = {
     vertical?: string;
     zip?: string;
     serviceType?: string;
+    country?: string;
+    state?: string;
   }) {
     const vertical = String(params.vertical || 'auto_repair').trim().toLowerCase();
     const zip = String(params.zip || '').trim();
     const serviceType = String(params.serviceType || '').trim();
+    const country = params.country ? String(params.country).trim() : null;
+    const state = params.state ? String(params.state).trim() : null;
 
     if (vertical && vertical !== 'auto_repair') {
       return {
         protocol: 'pabandi-supply/1',
         vertical,
-        region: 'US-IL',
+        region: regionFor(country, state) ?? 'US-IL',
         query: { vertical, zip: zip || null, serviceType: serviceType || null },
         count: 0,
         shops: [],
@@ -246,20 +272,12 @@ export const verifiedSupplyService = {
 
     const where: any = {
       isActive: true,
-      isVerified: true,
-      licenseOrRegHash: { not: null },
-      insuranceProofHash: { not: null },
-      owner: {
-        is: {
-          trustPassport: {
-            is: {
-              verified: true,
-              fraudFlag: false,
-            },
-          },
-        },
-      },
     };
+
+    // Eligibility is evidence-based (see evaluateSuppliers); hash presence and
+    // the legacy passport flag must not gate the feed.
+    if (country) where.country = { equals: country, mode: 'insensitive' };
+    if (state) where.state = { equals: state, mode: 'insensitive' };
 
     if (zip) {
       where.OR = [
@@ -277,6 +295,7 @@ export const verifiedSupplyService = {
         address: true,
         city: true,
         state: true,
+        country: true,
         postalCode: true,
         category: true,
         isActive: true,
@@ -324,6 +343,7 @@ export const verifiedSupplyService = {
     const eligibilityById = await evaluateSuppliers(rawShops);
     const verified = rawShops.filter((shop) => {
       if (!eligibilityById.get(shop.id)?.eligible) return false;
+      if (!matchesRegion(shop, country, state)) return false;
       if (zip) {
         const postal = String(shop.postalCode || '').toLowerCase();
         const city = String(shop.city || '').toLowerCase();
@@ -341,7 +361,7 @@ export const verifiedSupplyService = {
     return {
       protocol: 'pabandi-supply/1',
       vertical: 'auto_repair',
-      region: 'US-IL',
+      region: regionFor(country, state) ?? 'US-IL',
       query: { vertical: 'auto_repair', zip: zip || null, serviceType: serviceType || null },
       count: verified.length,
       shops: verified.map((shop, idx) => formatVerifiedShop(shop, idx)),
@@ -364,6 +384,7 @@ export const verifiedSupplyService = {
         name: true,
         city: true,
         state: true,
+        country: true,
         postalCode: true,
         isActive: true,
         isVerified: true,
@@ -413,7 +434,7 @@ export const verifiedSupplyService = {
       protocol: 'pabandi-supply/1',
       shopId: shop.id,
       name: shop.name,
-      region: shop.state ? `US-${shop.state.toUpperCase()}` : 'US-IL',
+      region: regionFor((shop as any).country, shop.state),
       kybVerified,
       passportId: passport?.id ?? null,
       passportHandle: passport?.handle ?? null,
@@ -438,7 +459,7 @@ export const verifiedSupplyService = {
    * Free/unauthenticated MCP resource payload for pabandi://supply/auto-repair.
    */
   async listAutoRepairSupplyResource() {
-    const result = await this.searchVerifiedSupply({ vertical: 'auto_repair' });
+    const result = await this.searchVerifiedSupply({ vertical: 'auto_repair', country: 'US', state: 'IL' });
     return {
       uri: 'pabandi://supply/auto-repair',
       protocol: 'pabandi-supply/1',

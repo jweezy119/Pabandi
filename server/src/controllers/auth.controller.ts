@@ -119,6 +119,8 @@ interface RegisterBody {
   refCode?: string;
   code?: string;
   businessName?: string;
+  country?: string;
+  state?: string;
   googlePlaceId?: string;
   vertical?: string;
   fiverrUrl?: string;
@@ -272,6 +274,8 @@ export const register = async (
                 name: req.body.businessName,
                 category: resolveCategoryFromVertical(req.body.vertical),
                 address: 'Global',
+                country: req.body.country ?? 'Pakistan',
+                state: req.body.state ?? '',
                 phone: phone || '',
                 email: email,
                 googlePlaceId: req.body.googlePlaceId,
@@ -423,6 +427,8 @@ export const register = async (
               name: req.body.businessName,
               category: resolveCategoryFromVertical(req.body.vertical),
               address: 'Global',
+              country: req.body.country ?? 'Pakistan',
+              state: req.body.state ?? '',
               phone: phone || '',
               email: email,
               googlePlaceId: req.body.googlePlaceId,

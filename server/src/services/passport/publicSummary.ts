@@ -65,25 +65,57 @@ export function sourceLabel(method: VerificationMethod | null): string {
 }
 
 /** Whitelisted projection. Never reads identifierNumber, snapshots or reviewer fields. */
-export function toPublicEvidenceItem(evidence: VerificationEvidence): PublicEvidenceItem {
+export function effectiveStatus(
+  evidence: VerificationEvidence,
+  now: Date,
+): VerificationStatus {
+  if (
+    evidence.status === VerificationStatus.VERIFIED &&
+    evidence.expiresAt !== null &&
+    evidence.expiresAt.getTime() <= now.getTime()
+  ) {
+    return VerificationStatus.EXPIRED;
+  }
+  return evidence.status;
+}
+
+export function toPublicEvidenceItem(
+  evidence: VerificationEvidence,
+  now: Date,
+): PublicEvidenceItem {
   return {
     type: evidence.type,
     label: typeLabel(evidence.type),
     issuer: evidence.issuer,
     jurisdiction: evidence.jurisdiction,
-    status: evidence.status,
+    status: effectiveStatus(evidence, now),
     checkedAt: evidence.checkedAt ? evidence.checkedAt.toISOString() : null,
     expiresAt: evidence.expiresAt ? evidence.expiresAt.toISOString() : null,
     sourceLabel: sourceLabel(evidence.method),
   };
 }
 
-export function complianceStatus(items: VerificationEvidence[]): PublicCompliance['status'] {
+export function complianceStatus(
+  items: VerificationEvidence[],
+  now: Date,
+): PublicCompliance['status'] {
   if (items.some((e) => e.status === VerificationStatus.REVOKED)) return 'REVOKED';
-  if (items.some((e) => e.status === VerificationStatus.EXPIRED)) return 'EXPIRED';
-  if (items.some((e) => e.status === VerificationStatus.VERIFIED)) return 'VERIFIED';
+  if (items.some((e) => effectiveStatus(e, now) === VerificationStatus.EXPIRED)) return 'EXPIRED';
   if (items.length === 0) return 'INCOMPLETE';
-  return 'PENDING';
+  if (items.every((e) => effectiveStatus(e, now) === VerificationStatus.VERIFIED)) return 'VERIFIED';
+  if (items.some((e) => e.status === VerificationStatus.PENDING || e.status === VerificationStatus.UNVERIFIED)) {
+    return 'PENDING';
+  }
+  return 'INCOMPLETE';
+}
+
+/** Region used by public passports and the MCP supply feed. Never defaults to US-IL. */
+export function regionFor(country: string | null | undefined, state: string | null | undefined): string | null {
+  const c = (country ?? '').trim();
+  const s = (state ?? '').trim();
+  if (!c) return null;
+  if (s) return `${c.toUpperCase()}-${s.toUpperCase()}`;
+  return c.toUpperCase();
 }
 
 export function buildPublicSummary(input: {
@@ -91,6 +123,7 @@ export function buildPublicSummary(input: {
   holderId: string;
   displayName: string;
   vertical: string | null;
+  country: string | null;
   state: string | null;
   evidence: VerificationEvidence[];
   quality: QualitySignals;
@@ -105,11 +138,11 @@ export function buildPublicSummary(input: {
     holderId: input.holderId,
     displayName: input.displayName,
     vertical: input.vertical,
-    region: input.state ? `US-${input.state.toUpperCase()}` : null,
+    region: regionFor(input.country, input.state),
     compliance: {
-      status: complianceStatus(visible),
+      status: complianceStatus(visible, now),
       checkedAt: now.toISOString(),
-      items: visible.map(toPublicEvidenceItem),
+      items: visible.map((e) => toPublicEvidenceItem(e, now)),
     },
     quality: input.quality,
     noRecordStatement: input.noRecord

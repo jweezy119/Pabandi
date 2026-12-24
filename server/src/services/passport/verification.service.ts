@@ -351,6 +351,7 @@ export async function getPublicSummaryForHolder(input: {
   holderId: string;
   displayName: string;
   vertical: string | null;
+  country: string | null;
   state: string | null;
   quality?: Partial<QualitySignals>;
   noRecord?: { sources: string[]; onDate: string } | null;
@@ -364,6 +365,7 @@ export async function getPublicSummaryForHolder(input: {
     holderId: input.holderId,
     displayName: input.displayName,
     vertical: input.vertical,
+    country: input.country ?? null,
     state: input.state,
     evidence,
     quality: buildQualitySignals(input.quality ?? {}),
