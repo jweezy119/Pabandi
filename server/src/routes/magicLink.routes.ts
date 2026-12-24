@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../utils/database';
+import { getPublicComplianceStatus } from '../services/passport/publicVerification';
 import { logger } from '../utils/logger';
 
 const router = Router();
@@ -124,6 +125,9 @@ router.get('/:id', async (req: Request, res: Response) => {
         .join(' ') || `VIN ${repairOrder.vehicle?.vin || ''}`;
       const shareUrl = `https://pabandi.com/b/${repairOrder.id}`;
       const shareText = `Hi ${clientName}, track your ${vehicleLabel} repair at ${bizName} & approve your Fair-Price Verified estimate: ${shareUrl}`;
+      const compliance = repairOrder.business?.id
+        ? await getPublicComplianceStatus(repairOrder.business.id)
+        : { status: 'INCOMPLETE' };
 
       return res.json({
         success: true,
@@ -181,7 +185,8 @@ router.get('/:id', async (req: Request, res: Response) => {
             trustScore: repairOrder.business?.trustScore ?? 85,
             fairPriceScore: repairOrder.business?.fairPriceScore ?? 85,
             communicationScore: repairOrder.business?.communicationScore ?? 85,
-            isVerified: Boolean(repairOrder.business?.isVerified),
+            isVerified: compliance.status === 'VERIFIED',
+            verificationStatus: compliance.status,
           },
           client: {
             name: clientName,
