@@ -1969,7 +1969,7 @@ model CrmChannelSecret {
 model CrmIngestDelivery {
   id          String   @id @default(cuid())
   businessId  String
-  source      String   // "test" | "webhook"
+  source      String   @default("webhook") // "test" | "webhook"
   status      String   @default("RECEIVED")
   httpStatus  Int?
   responseText String?
