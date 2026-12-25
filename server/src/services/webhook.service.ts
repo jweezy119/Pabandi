@@ -3,6 +3,7 @@ import axios from 'axios';
 import { WebhookEndpoint } from '@prisma/client';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
+import { signOutboundWebhook } from '../utils/webhookSignature';
 
 class WebhookService {
   private MAX_RETRIES = 3;
@@ -53,11 +54,9 @@ class WebhookService {
 
   private async sendWithRetry(endpoint: WebhookEndpoint, body: string, attempt: number = 1): Promise<void> {
     try {
-      // Generate HMAC signature
-      const signature = crypto
-        .createHmac('sha256', endpoint.signingSecret)
-        .update(body)
-        .digest('hex');
+      // Generate HMAC signature over `timestamp.rawBody`; the timestamp keeps
+      // replays from being replayed with an old signature.
+      const { signature, timestamp } = signOutboundWebhook(endpoint.signingSecret, body);
 
       logger.info(`Sending webhook event to ${endpoint.targetUrl} (Attempt ${attempt})`);
 
@@ -65,6 +64,7 @@ class WebhookService {
         headers: {
           'Content-Type': 'application/json',
           'x-pabandi-signature': signature,
+          'x-pabandi-timestamp': timestamp,
         },
         timeout: 5000, // 5 second timeout per request
       });

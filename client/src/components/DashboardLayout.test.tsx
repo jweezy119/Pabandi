@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import DashboardLayout from './DashboardLayout';
@@ -14,6 +14,22 @@ const { mockSettings } = vi.hoisted(() => ({
 vi.mock('../hooks/useBusinessSettings', () => ({
   useBusinessSettings: () => ({ settings: mockSettings }),
 }));
+
+beforeEach(() => {
+  window.localStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
+  document.body.style.overflow = '';
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+});
 
 /**
  * Regression coverage for the Contact OS information architecture:
@@ -94,5 +110,25 @@ describe('Contact OS grouped navigation', () => {
     renderContact();
     fireEvent.keyDown(document, { key: 'n' });
     expect(screen.getAllByRole('menuitem', { name: 'Invoice' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('DashboardLayout theme and mobile drawer', () => {
+  it('follows the selected theme on <html> and persists the choice', () => {
+    renderContact();
+    fireEvent.change(screen.getByLabelText('Theme preference'), { target: { value: 'dark' } });
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(window.localStorage.getItem('pabandi-theme')).toBe('dark');
+    fireEvent.change(screen.getByLabelText('Theme preference'), { target: { value: 'light' } });
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('locks page scroll, traps focus and closes on Escape in the mobile drawer', () => {
+    renderContact();
+    fireEvent.click(screen.getByLabelText('Open sidebar'));
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.body.style.overflow).toBe('');
   });
 });

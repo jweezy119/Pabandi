@@ -44,10 +44,10 @@ export function Input({ label, className = '', textarea = false, hint, error, ..
 
   const base: React.CSSProperties = {
     borderRadius: 'var(--radius-input)',
-    background: 'white',
+    background: 'var(--pab-input-bg, #ffffff)',
     border: error
       ? '1.5px solid var(--dusty-rose)'
-      : '1.5px solid rgba(191, 179, 163, 0.3)',
+      : '1.5px solid var(--pab-input-border, rgba(191, 179, 163, 0.3))',
     padding: '12px 16px',
     fontSize: '14px',
     color: 'var(--warm-ink)',
@@ -58,7 +58,7 @@ export function Input({ label, className = '', textarea = false, hint, error, ..
     fontFamily: 'var(--font-body)',
   };
 
-  const restStyle = error ? { borderColor: 'var(--dusty-rose)' } : { borderColor: 'rgba(191, 179, 163, 0.3)' };
+  const restStyle = error ? { borderColor: 'var(--dusty-rose)' } : { borderColor: 'var(--pab-input-border, rgba(191, 179, 163, 0.3))' };
 
   const sharedHandlers = {
     onFocus: (e: React.FocusEvent<any>) => {

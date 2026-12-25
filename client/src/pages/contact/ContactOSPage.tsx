@@ -7,16 +7,15 @@ import { useQuery, useQueryClient } from 'react-query';
 import CommandCenter from './CommandCenter';
 import {
   Handshake,
-  Lock,
-  Wallet,
   CreditCard,
   ClipboardPlus,
   CheckCircle2,
+  Car,
 } from 'lucide-react';
 import { useBusinessSettings } from '../../hooks/useBusinessSettings';
+import { useTheme } from '../../hooks/useTheme';
 import { useVerticalPersona } from '../../config/verticalPersonas';
 import { useAuthStore } from '../../store/authStore';
-import { useWalletModal } from '../../hooks/useWalletModal';
 import { getAuthToken } from '../../utils/authToken';
 import { ClayButton } from '../../components/clay/ClayButton';
 import { ClayCard } from '../../components/clay/ClayCard';
@@ -38,8 +37,8 @@ export default function ContactOSPage() {
   const [enrolled, setEnrolled] = useState<boolean | null>(null);
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const { openModal: openWalletModal } = useWalletModal();
   const persona = useVerticalPersona();
+  const { isDark } = useTheme();
 
   const businessId = (user as { business?: { id?: string } | null } | null)?.business?.id
     || (user as { businessId?: string | null } | null)?.businessId
@@ -71,9 +70,9 @@ export default function ContactOSPage() {
   const queryClient = useQueryClient();
 
   // ── REAL business stats from the backend aggregate ──
-  // /business/stats returns today's invoice revenue, pending escrow count+value,
-  // SaaS credit and today's scheduled jobs (with CRM client names). Polled every
-  // 30s and invalidated after a check-in so trust movement shows immediately.
+  // /business/stats returns today's invoice revenue and today's scheduled jobs
+  // (with CRM client names). Polled every 30s and invalidated after a check-in so
+  // attendance shows immediately.
   const { data: stats, isLoading: statsLoading, error: statsError } = useQuery<BusinessStats>(
     'businessDashboardStats',
     statsService.business,
@@ -81,9 +80,6 @@ export default function ContactOSPage() {
   );
 
   const todayRevenue = stats?.todayRevenue ?? 0;
-  const pendingEscrows = stats?.pendingEscrows?.count ?? 0;
-  const pendingEscrowUsd = stats?.pendingEscrows?.totalUsd ?? 0;
-  const saasCreditReal = stats?.saasCredit ?? null;
   const todaysRealJobs = stats?.todayJobs ?? [];
   const firstPendingJob = todaysRealJobs.find((job: any) => job.status !== 'attended');
   const deals: Array<{ stage?: string }> = [];
@@ -233,7 +229,7 @@ export default function ContactOSPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold mb-1.5"
-                     style={{ backgroundColor: persona.bgLight, color: 'var(--warm-ink)' }}>
+                     style={{ backgroundColor: isDark ? 'rgba(255, 255, 255, 0.10)' : persona.bgLight, color: 'var(--warm-ink)' }}>
                   <span>{persona.emoji}</span>
                   <span>{persona.label}</span>
                 </div>
@@ -269,23 +265,13 @@ export default function ContactOSPage() {
               </div>
             </div>
             <AnimatePresence>
-              {pendingEscrows > 0 ? (
-                <AssistiveBanner
-                  variant="overdue_invoices"
-                  title={`${pendingEscrows} pending escrow${pendingEscrows === 1 ? '' : 's'} to verify`}
-                  body={`$${pendingEscrowUsd.toFixed(2)} is held for your work. Verify and release from the bookings page once jobs complete.`}
-                  actionLabel="Review Escrows"
-                  actionHref="/contact/bookings"
-                />
-              ) : (
-                <AssistiveBanner
-                  variant="all_well"
-                  title="All escrows settled"
-                  body="Nothing needs your attention right now. Post a gig or take a new booking to grow today's revenue."
-                  actionLabel="Post Gig"
-                  actionHref="/gig"
-                />
-              )}
+              <AssistiveBanner
+                variant="all_well"
+                title="A clear day"
+                body="No jobs need attention right now. Post a gig or take a new booking to grow today's revenue."
+                actionLabel="Post Gig"
+                actionHref="/gig"
+              />
             </AnimatePresence>
           </div>
 
@@ -315,37 +301,18 @@ export default function ContactOSPage() {
             <ClayCard className="border border-[rgba(191,179,163,0.5)] bg-[var(--cream)] p-5">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="font-label text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--terracotta)]">Pending Escrows</p>
+                  <p className="font-label text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--terracotta)]">Today's Jobs</p>
                   {statsLoading ? (
                     <p className="font-headline text-3xl font-black text-[var(--soft-stone)]">—</p>
                   ) : (
                     <p className="font-headline text-3xl font-black tabular-nums text-[var(--warm-ink)]">
-                      {pendingEscrows}
-                      <span className="ml-2 text-sm font-bold text-[var(--terracotta)]">${pendingEscrowUsd.toFixed(2)}</span>
+                      {todaysRealJobs.length}
                     </p>
                   )}
-                  <p className="text-[10px] uppercase tracking-widest text-[var(--soft-stone)]">Funds held for you, awaiting verification</p>
+                  <p className="text-[10px] uppercase tracking-widest text-[var(--soft-stone)]">Scheduled for today</p>
                 </div>
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--clay)]/20 text-[var(--terracotta)]">
-                  <Lock className="h-6 w-6" />
-                </div>
-              </div>
-            </ClayCard>
-            <ClayCard className="border border-[var(--sage)]/40 bg-[var(--sage)]/10 p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="font-label text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--terracotta)]">SaaS Credit</p>
-                  {statsLoading ? (
-                    <p className="font-headline text-3xl font-black text-[var(--soft-stone)]">—</p>
-                  ) : (
-                    <p className="font-headline text-3xl font-black tabular-nums text-[var(--warm-ink)]">
-                      ${(saasCreditReal ?? 0).toFixed(2)}
-                    </p>
-                  )}
-                  <p className="text-xs text-[var(--soft-stone)] mt-1">Earned from Solana escrow Mudarabah profit-share. Applies to your next subscription.</p>
-                </div>
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--sage)] text-[var(--warm-ink)]">
-                  <Wallet className="h-6 w-6" />
+                  <ClipboardPlus className="h-6 w-6" />
                 </div>
               </div>
             </ClayCard>
@@ -417,8 +384,8 @@ export default function ContactOSPage() {
             <ClayButton className="flex w-full flex-col items-center justify-center gap-1.5 min-h-[64px] py-3" onClick={() => navigate('/contact/builder')}>
               <span className="text-lg">✨</span> <span className="text-xs">Build your CRM</span>
             </ClayButton>
-            <ClayButton className="flex w-full flex-col items-center justify-center gap-1.5 min-h-[64px] py-3" onClick={() => openWalletModal()}>
-              <Wallet className="h-5 w-5" /> <span className="text-xs">Wallet</span>
+            <ClayButton className="flex w-full flex-col items-center justify-center gap-1.5 min-h-[64px] py-3" onClick={() => navigate('/auto-repair')}>
+              <Car className="h-5 w-5" /> <span className="text-xs">Repair Orders</span>
             </ClayButton>
           </div>
 

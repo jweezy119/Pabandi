@@ -5,7 +5,7 @@ import { resolveCrmBusiness, requireCrmContext } from '../middleware/crmContext.
 import { CustomError } from '../middleware/errorHandler';
 import { assertCrmQuota } from '../services/crmQuota.service';
 
-const router = Router();
+export const router = Router();
 router.use(authenticate, resolveCrmBusiness);
 
 export const FIELD_TYPES = [
@@ -257,6 +257,26 @@ const BUILTIN_TEMPLATES = [
     ] },
   },
   {
+    id: 'builtin:auto-repair', name: 'Auto Repair', description: 'Vehicles, repair orders and invoices in one object.', icon: '🔧', color: '#C98A5A',
+    data: {
+      name: 'Repair Order', pluralName: 'Repair Orders', icon: '🔧', color: '#C98A5A',
+      fields: [
+        { label: 'VIN', type: 'text' }, { label: 'Year', type: 'number' }, { label: 'Make', type: 'text' },
+        { label: 'Model', type: 'text' }, { label: 'Trim', type: 'text' }, { label: 'License plate', type: 'text' },
+        { label: 'Odometer in', type: 'number' }, { label: 'Odometer out', type: 'number' },
+        { label: 'Customer / client', type: 'text' }, { label: 'Contact email', type: 'email' }, { label: 'Phone', type: 'phone' },
+        { label: 'Repair status', type: 'select', options: ['Checked in', 'Inspecting', 'Needs approval', 'In progress', 'Ready', 'Picked up'] },
+        { label: 'Bay / technician', type: 'text' }, { label: 'Parts subtotal', type: 'currency' },
+        { label: 'Labor hours', type: 'number' }, { label: 'Labor rate', type: 'currency' },
+        { label: 'Shop supplies', type: 'currency' }, { label: 'Tax %', type: 'number' }, { label: 'OBD codes', type: 'text' },
+        { label: 'Customer BAR consent', type: 'boolean' }, { label: 'DVI checklist (green / yellow / red)', type: 'longText' },
+        { label: 'Before / after photo link', type: 'link' }, { label: 'Invoice number', type: 'text' },
+        { label: 'Invoice amount', type: 'currency' }, { label: 'Invoice status', type: 'select', options: ['Draft', 'Sent', 'Paid', 'Overdue'] },
+        { label: 'Next step / reminder', type: 'longText' }, { label: 'Magic link / customer note', type: 'longText' },
+      ],
+    },
+  },
+  {
     id: 'builtin:product', name: 'Product Catalogue', description: 'SKU, price and stock.', icon: '📦', color: '#8A9A7B',
     data: { name: 'Product', pluralName: 'Products', icon: '📦', color: '#8A9A7B', fields: [
       { label: 'SKU', type: 'text' }, { label: 'Price', type: 'currency' },
@@ -332,6 +352,15 @@ router.post('/templates/:id/use', async (req: AuthRequest, res: Response, next: 
     }
     if (!template) throw new CustomError('Template not found', 404);
     const data = template.data as any;
+    if (req.params.id === 'builtin:auto-repair') {
+      const existing = await prisma.crmObjectDefinition.findFirst({
+        where: {
+          serviceBusinessId: crm.businessId!,
+          OR: [{ pluralName: 'Repair Orders' }, { name: 'Repair Order' }],
+        },
+      });
+      if (existing) return res.json({ success: true, data: existing, idempotent: true });
+    }
     const object = await createObjectForBusiness(crm.businessId!, data);
     res.status(201).json({ success: true, data: object });
   } catch (e) {

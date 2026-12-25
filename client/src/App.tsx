@@ -453,6 +453,7 @@ function AnimatedAppRoutes() {
             <Route path="contact/settings/api-keys" element={<ApiKeysPage />} />
             <Route path="contact/settings/automations" element={<AutomationPage />} />
             <Route path="contact/settings/channels" element={<ChannelsSettingsPage />} />
+            <Route path="contact/settings/email-calendar" element={<ChannelsSettingsPage />} />
             <Route path="contact/settings/tags" element={<TaxonomySettingsPage />} />
             <Route path="contact/settings/webhooks" element={<WebhooksPage />} />
           </Route>

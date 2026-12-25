@@ -1952,6 +1952,34 @@ model CrmCalendarAccount {
   @@map("CrmCalendarAccount")
 }
 
+/// Per-business webhook ingest credential. The plaintext is encrypted at rest
+/// and is only ever returned by the rotate endpoint, never by a list/read.
+model CrmChannelSecret {
+  id               String   @id @default(cuid())
+  businessId       String   @unique
+  encryptedSecret  String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("CrmChannelSecret")
+}
+
+/// Recent inbound-ingest deliveries (signed webhooks + test sends), for the
+/// Email & calendar delivery log.
+model CrmIngestDelivery {
+  id          String   @id @default(cuid())
+  businessId  String
+  source      String   // "test" | "webhook"
+  status      String   @default("RECEIVED")
+  httpStatus  Int?
+  responseText String?
+  payload     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([businessId, createdAt])
+  @@map("CrmIngestDelivery")
+}
+
 /// One execution of an automation rule, kept for debugging and run history.
 model CrmAutomationRun {
   id         String   @id @default(cuid())

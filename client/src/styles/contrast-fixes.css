@@ -143,6 +143,61 @@ html[data-theme="light"] .pg-dashboard [class*="bg-white/"] {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
+   Form surfaces follow the theme (inputs must never be white in dark mode).
+   ═══════════════════════════════════════════════════════════════════ */
+:root {
+  --pab-input-bg: #ffffff;
+  --pab-input-border: rgba(191, 179, 163, 0.3);
+  --pab-input-placeholder: #6b5f52;
+}
+
+html[data-theme="dark"] {
+  --pab-input-bg: #0a1118;
+  --pab-input-border: rgba(255, 255, 255, 0.12);
+  --pab-input-placeholder: #8a9aa8;
+}
+
+html[data-theme="dark"] .clay-input,
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background: var(--pab-input-bg) !important;
+  color: var(--warm-ink);
+  border-color: var(--pab-input-border);
+}
+
+html[data-theme="dark"] .clay-input::placeholder,
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: var(--pab-input-placeholder);
+  opacity: 1;
+}
+
+/* The CRM shell uses the same surfaces for its own controls. Keep focus rings
+   visible in both themes and make disabled fields unmistakable. */
+.pg-dashboard :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  background: var(--pab-input-bg);
+  color: var(--warm-ink);
+  border-color: var(--pab-input-border);
+}
+
+.pg-dashboard :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pg-dashboard :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-dashboard :is(input, select, textarea) {
+    transition: none !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
    Mobile speed — skip layout/paint for off-screen rows and stop
    compositing blurred chrome over a scrolling list.
    ═══════════════════════════════════════════════════════════════════ */

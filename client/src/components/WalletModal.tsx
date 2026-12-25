@@ -77,6 +77,16 @@ function cloneToClipboard(text: string) {
 }
 
 export function WalletModal() {
+  // Mount the wallet UI only when it is actually open. `useEmbeddedSolanaWallet`
+  // calls Privy's `useWallets`, whose initial render reads the app's embedded
+  // wallet config. Keeping it unmounted on ordinary pages avoids pulling that
+  // wallet stack (and its provider initialization) into every route.
+  const { isOpen } = useWalletModal();
+  if (!isOpen) return null;
+  return <WalletModalContent />;
+}
+
+function WalletModalContent() {
   const { wallet, user } = useAuthStore();
   const { isOpen, closeModal } = useWalletModal();
   const { wallet: privyWallet } = useEmbeddedSolanaWallet();

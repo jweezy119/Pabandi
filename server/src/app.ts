@@ -372,7 +372,7 @@ app.use(
   express.json({
     limit: '10mb',
     verify: (req: any, _res, buf) => {
-      if (/webhook|callback/i.test(req.originalUrl || '')) {
+      if (/webhook|callback|channels\/ingest/i.test(req.originalUrl || '')) {
         req.rawBody = buf;
       }
     },

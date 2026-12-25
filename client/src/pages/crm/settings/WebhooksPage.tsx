@@ -91,6 +91,21 @@ export function WebhooksPage() {
   return (
     <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" >
       <div className="max-w-4xl mx-auto space-y-6">
+        <div className="rounded-2xl border border-[var(--warm-sand)] bg-[var(--cream)] p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-bold text-[var(--warm-ink)]">Webhook &amp; Inbound Ingest</p>
+            <p className="text-xs text-[var(--soft-stone)]">
+              Test signing, rotate the ingest secret and review delivery logs on the channels page. Endpoint subscriptions stay here.
+            </p>
+          </div>
+          <a
+            href="/contact/settings/channels#webhook-ingest"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[var(--clay)] px-4 text-sm font-semibold text-[var(--pab-on-accent)]"
+          >
+            Open ingest page
+          </a>
+        </div>
+
         <div className="flex items-center justify-between clay-heading pb-2">
           <div>
             <h1 className="text-2xl font-bold" style={{ color: 'var(--warm-ink)' }}>Webhooks</h1>

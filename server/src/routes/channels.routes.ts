@@ -5,7 +5,8 @@ import { logger } from '../utils/logger';
 import { authenticate, AuthRequest } from '../middleware/auth.middleware';
 import { CustomError } from '../middleware/errorHandler';
 import { sendEmail } from '../services/email.service';
-import { encrypt } from '../utils/encryption';
+import { encrypt, decrypt } from '../utils/encryption';
+import { signOutboundWebhook, verifyIngestSignature } from '../utils/webhookSignature';
 import { syncMailAccount, syncCalendarAccount } from '../services/channelSync.service';
 import {
   buildAuthUrl,
@@ -16,7 +17,7 @@ import {
   type OAuthProvider,
 } from '../services/oauthAccount.service';
 
-const router = Router();
+export const router = Router();
 
 /**
  * Provider-agnostic message + calendar layer.
@@ -34,6 +35,79 @@ async function ownedBusiness(req: AuthRequest, businessId: string) {
   });
   if (!business) throw new CustomError('Business not found', 404);
   return business;
+}
+
+/**
+ * Resolve the ingest credential for a business. Once a per-business secret has
+ * been generated, the legacy global CHANNEL_INGEST_SECRET is no longer used, so
+ * rotating one business's key cannot silently keep accepting old signatures.
+ */
+async function resolveIngestSecret(businessId: string): Promise<string | null> {
+  const row = await prisma.crmChannelSecret.findUnique({ where: { businessId } });
+  if (row) {
+    try { return decrypt(row.encryptedSecret); } catch { return null; }
+  }
+  return process.env.CHANNEL_INGEST_SECRET || null;
+}
+
+async function rotateIngestSecret(businessId: string): Promise<string> {
+  const secret = crypto.randomBytes(32).toString('hex');
+  await prisma.crmChannelSecret.upsert({
+    where: { businessId },
+    create: { businessId, encryptedSecret: encrypt(secret) },
+    update: { encryptedSecret: encrypt(secret) },
+  });
+  return secret;
+}
+
+async function recordDelivery(
+  businessId: string,
+  source: 'test' | 'webhook',
+  payload: unknown,
+  status: string,
+  httpStatus: number | null,
+  responseText: string | null,
+) {
+  await prisma.crmIngestDelivery.create({
+    data: { businessId, source, status, httpStatus, responseText, payload: payload as any },
+  }).catch((err) => logger.warn(`[Channels] delivery log failed: ${err?.message}`));
+}
+
+/** Shared ingest path used by signed webhooks and the "Send test webhook" button. */
+async function ingestPayload(body: any) {
+  const businessId = String(body?.businessId || '');
+  const customerId = String(body?.customerId || body?.clientId || '');
+  const channel = String(body?.channel || 'EMAIL').toUpperCase();
+  const content = String(body?.body || body?.snippet || '').trim();
+  if (!businessId || !customerId || !content) {
+    throw new CustomError('businessId, customerId and body are required', 400);
+  }
+
+  const message = await prisma.channelMessage.create({
+    data: {
+      businessId,
+      customerId,
+      channel,
+      direction: 'INCOMING',
+      content,
+      status: 'RECEIVED',
+      externalId: body?.externalId ? String(body.externalId) : null,
+      sentAt: body?.eventAt ? new Date(String(body.eventAt)) : new Date(),
+    },
+  });
+
+  if (body?.clientId) {
+    await prisma.crmActivity.create({
+      data: {
+        serviceBusinessId: businessId,
+        type: channel === 'CALENDAR' ? 'MEETING' : 'EMAIL',
+        description: `${body.subject || 'Incoming message'}: ${content}`.slice(0, 2000),
+        clientId: String(body.clientId),
+      },
+    }).catch((err) => logger.warn(`[Channels] activity log failed: ${err?.message}`));
+  }
+
+  return message;
 }
 
 router.get('/:businessId/messages', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -116,49 +190,98 @@ router.post('/route', authenticate, async (req: AuthRequest, res: Response, next
 /** Signed inbound webhook for email and calendar providers. */
 router.post('/ingest', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const secret = process.env.CHANNEL_INGEST_SECRET || '';
-    if (!secret) throw new CustomError('CHANNEL_INGEST_SECRET is not configured', 503);
     const signature = String(req.headers['x-pabandi-signature'] || '');
+    const timestamp = String(req.headers['x-pabandi-timestamp'] || '');
     const raw = (req as any).rawBody ? Buffer.from((req as any).rawBody) : Buffer.from(JSON.stringify(req.body || {}));
-    const expected = crypto.createHmac('sha256', secret).update(raw).digest('hex');
-    const a = Buffer.from(signature, 'hex');
-    const b = Buffer.from(expected, 'hex');
-    if (!/^[0-9a-f]+$/i.test(signature) || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      throw new CustomError('Invalid webhook signature', 401);
-    }
-
     const body = req.body || {};
     const businessId = String(body.businessId || '');
-    const customerId = String(body.customerId || body.clientId || '');
-    const channel = String(body.channel || 'EMAIL').toUpperCase();
-    const content = String(body.body || body.snippet || '').trim();
-    if (!businessId || !customerId || !content) throw new CustomError('businessId, customerId and body are required', 400);
+    if (!businessId) throw new CustomError('businessId is required', 400);
 
-    const message = await prisma.channelMessage.create({
-      data: {
-        businessId,
-        customerId,
-        channel,
-        direction: 'INCOMING',
-        content,
-        status: 'RECEIVED',
-        externalId: body.externalId ? String(body.externalId) : null,
-        sentAt: body.eventAt ? new Date(String(body.eventAt)) : new Date(),
-      },
-    });
-
-    if (body.clientId) {
-      await prisma.crmActivity.create({
-        data: {
-          serviceBusinessId: businessId,
-          type: channel === 'CALENDAR' ? 'MEETING' : 'EMAIL',
-          description: `${body.subject || 'Incoming message'}: ${content}`.slice(0, 2000),
-          clientId: String(body.clientId),
-        },
-      }).catch((err) => logger.warn(`[Channels] activity log failed: ${err?.message}`));
+    const secret = await resolveIngestSecret(businessId);
+    if (!secret) throw new CustomError('CHANNEL_INGEST_SECRET is not configured', 503);
+    const verification = verifyIngestSignature({ raw, signature, timestamp, secret });
+    if (!verification.ok) {
+      throw new CustomError(
+        verification.reason === 'stale-timestamp'
+          ? 'Webhook timestamp is outside the 5-minute window'
+          : 'Invalid webhook signature',
+        401,
+      );
     }
 
+    const message = await ingestPayload(body);
+    await recordDelivery(businessId, 'webhook', body, 'DELIVERED', 201, 'Inbound message accepted');
     res.status(201).json({ success: true, data: message });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Ingest credential management. The plaintext is returned only when rotating. */
+router.get('/ingest/secret', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const businessId = String(req.user!.businessId || '');
+    const row = await prisma.crmChannelSecret.findUnique({ where: { businessId } });
+    res.json({ success: true, data: { hasSecret: Boolean(row), rotatedAt: row?.updatedAt ?? null } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/ingest/secret', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const businessId = String(req.user!.businessId || '');
+    if (!businessId) throw new CustomError('Business context required', 400);
+    const secret = await rotateIngestSecret(businessId);
+    // Returned exactly once. It is encrypted in CrmChannelSecret and never read back.
+    res.json({ success: true, data: { secret, rotatedAt: new Date() } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Send a signed test event into the same ingest path as real providers. */
+router.post('/ingest/test', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const businessId = String(req.user!.businessId || '');
+    if (!businessId) throw new CustomError('Business context required', 400);
+    const secret = await resolveIngestSecret(businessId);
+    if (!secret) throw new CustomError('Generate an ingest secret before sending a test webhook', 409);
+
+    const payload = {
+      businessId,
+      customerId: String(req.body?.customerId || '00000000-0000-0000-0000-000000000000'),
+      channel: String(req.body?.channel || 'EMAIL').toUpperCase(),
+      body: String(req.body?.body || 'This is a Pabandi test webhook.'),
+      subject: String(req.body?.subject || 'Test message'),
+      externalId: `test-${Date.now()}`,
+      eventAt: new Date().toISOString(),
+    };
+    const raw = Buffer.from(JSON.stringify(payload));
+    const signature = crypto.createHmac('sha256', secret).update(raw).digest('hex');
+
+    try {
+      const message = await ingestPayload(payload);
+      await recordDelivery(businessId, 'test', payload, 'DELIVERED', 201, 'Test message accepted');
+      res.status(201).json({ success: true, data: { message, signature, raw: raw.toString() } });
+    } catch (err: any) {
+      await recordDelivery(businessId, 'test', payload, 'FAILED', 400, String(err?.message || err));
+      throw err;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/ingest/deliveries', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const businessId = String(req.user!.businessId || '');
+    const deliveries = await prisma.crmIngestDelivery.findMany({
+      where: { businessId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    res.json({ success: true, data: deliveries });
   } catch (e) {
     next(e);
   }

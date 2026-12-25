@@ -152,4 +152,20 @@ describe('ContactOSPage redirect', () => {
       { timeout: RENDER_TIMEOUT_MS });
     expect(screen.queryByText('setup wizard')).toBeNull();
   });
+
+  it('hides escrow/wallet/Solana UI and exposes the daily Jobs and Repair Orders entry points', async () => {
+    renderContactOS(200);
+
+    await waitFor(() => expect(screen.getByText(/your clients, scheduled work, and protected payments/i)).toBeTruthy(),
+      { timeout: RENDER_TIMEOUT_MS });
+
+    // Guardrail for the recent ContactOS simplification: the vault must not
+    // resurrect escrow wallet copy, Solana jargon, or a pending-escrows card.
+    expect(screen.queryByText(/pending escrows?/i)).toBeNull();
+    expect(screen.queryByText(/\bwallet\b/i)).toBeNull();
+    expect(screen.queryByText(/solana/i)).toBeNull();
+
+    expect(screen.getByText(/Today's Jobs/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Repair Orders/i })).toBeTruthy();
+  });
 });

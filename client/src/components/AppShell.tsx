@@ -62,14 +62,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link to={isBusiness ? "/dashboard" : "/me"} className="flex items-center gap-2 touch-target">
             {isBusiness ? (
               <>
-                <div className="w-8 h-8 rounded-lg bg-[var(--color-primary)] flex items-center justify-center text-[var(--warm-ink)] font-bold text-sm shadow-sm shrink-0">
+                <div
+                  className="w-8 h-8 rounded-lg bg-[var(--color-primary)] flex items-center justify-center font-bold text-sm shadow-sm shrink-0"
+                  style={{ color: '#0b1b1e' }}
+                >
                   P
                 </div>
                 <span className="hidden sm:inline font-bold text-[var(--text-main)] font-headline truncate">PabandiOS</span>
               </>
             ) : (
               <>
-                <div className="w-8 h-8 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-[var(--warm-ink)] font-bold text-sm shadow-sm shrink-0">
+                <div
+                  className="w-8 h-8 rounded-full bg-[var(--color-primary)] flex items-center justify-center font-bold text-sm shadow-sm shrink-0"
+                  style={{ color: '#0b1b1e' }}
+                >
                   {user?.firstName?.[0] || user?.name?.[0] || 'U'}
                 </div>
                 <span className="hidden sm:inline font-bold text-[var(--text-main)] font-headline truncate">{user?.firstName || user?.name || 'Personal'}</span>

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { CommandPalette } from './CommandPalette';
@@ -229,6 +229,15 @@ function DashboardLayoutShell({
   theme = 'light',
 }: DashboardLayoutProps) {
   const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(theme);
+  const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>(() => {
+    try {
+      const saved = window.localStorage.getItem('pabandi-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+      return 'system';
+    } catch {
+      return 'system';
+    }
+  });
   const isLight = resolvedTheme === 'light';
   const { settings } = useBusinessSettings();
   // Owner-built objects become first-class CRM navigation items, just like
@@ -286,6 +295,7 @@ function DashboardLayoutShell({
   const { isOnline } = useOfflineMode();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+    const sidebarRef = useRef<HTMLElement>(null);
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
     const [newMenuOpen, setNewMenuOpen] = useState(false);
 
@@ -335,7 +345,66 @@ function DashboardLayoutShell({
     });
   }
 
-  // Nav items render immediately without remount flash.
+  // Theme: persist the explicit choice, follow the OS when it is set to system,
+  // and mirror the resolved value onto <html> so every CSS override can key off it.
+  useEffect(() => {
+    let cancelled = false;
+    const apply = (mode: 'light' | 'dark' | 'system') => {
+      if (cancelled) return;
+      const next = mode === 'system'
+        ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : mode;
+      setResolvedTheme(next);
+      document.documentElement.dataset.theme = next;
+      try { window.localStorage.setItem('pabandi-theme', mode); } catch { /* private mode */ }
+    };
+    apply(themeMode);
+    if (themeMode !== 'system') return undefined;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => apply('system');
+    media.addEventListener('change', onChange);
+    return () => { cancelled = true; media.removeEventListener('change', onChange); };
+  }, [themeMode]);
+
+  // Mobile drawer: lock scroll, trap focus, close on Escape, and never leave the
+  // page scroll-locked if the drawer is closed by a route change.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    if (window.matchMedia('(min-width: 1024px)').matches) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const node = sidebarRef.current;
+    const focusable = node?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    (focusable?.[0] || node)?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSidebarOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !node) return;
+      const items = Array.from(node.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter((el) => el.offsetParent !== null);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sidebarOpen]);
 
   return (
     <div className={`pg-dashboard h-dashboard-shell flex overflow-hidden relative ${isLight ? 'pg-dashboard-light' : ''}`} style={{ background: 'var(--atmosphere)' }}>
@@ -363,7 +432,10 @@ function DashboardLayoutShell({
 
       {/* ─── Sidebar — frosted translucent dark glass ─────────────── */}
       <aside
-        className={`fixed inset-y-0 left-0 lg:static z-50 w-[82vw] max-w-[300px] lg:w-64 h-full flex flex-col safe-area-top safe-area-bottom transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        ref={sidebarRef}
+        role={sidebarOpen ? 'dialog' : undefined}
+        aria-modal={sidebarOpen || undefined}
+        className={`fixed inset-y-0 left-0 lg:static z-50 w-[82vw] max-w-[300px] lg:w-64 h-full flex flex-col safe-area-top safe-area-bottom overflow-y-auto overscroll-contain min-w-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
         style={
@@ -609,10 +681,23 @@ function DashboardLayoutShell({
             <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--soft-stone)', fontFamily: 'var(--font-label)' }}>
               Appearance
             </span>
-            <DashboardThemeToggle
-              theme={resolvedTheme}
-              onToggle={() => setResolvedTheme(t => (t === 'light' ? 'dark' : 'light'))}
-            />
+            <div className="flex items-center gap-1">
+              <DashboardThemeToggle
+                theme={resolvedTheme}
+                onToggle={() => setThemeMode(t => (t === 'dark' ? 'light' : 'dark'))}
+              />
+              <select
+                value={themeMode}
+                onChange={(e) => setThemeMode(e.target.value as 'light' | 'dark' | 'system')}
+                className="h-9 rounded-lg border border-[rgba(191,179,163,0.4)] bg-transparent px-2 text-xs font-semibold text-[var(--warm-ink)]"
+                aria-label="Theme preference"
+                style={{ fontSize: '12px' }}
+              >
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </div>
           </div>
           <div
             className="rounded-2xl p-4"
@@ -657,7 +742,10 @@ function DashboardLayoutShell({
           }
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-8 h-8 rounded-lg ${colors.icon} flex items-center justify-center text-[#1a0f0a] font-bold text-sm shrink-0`}>
+            <div
+              className={`w-8 h-8 rounded-lg ${colors.icon} flex items-center justify-center font-bold text-sm shrink-0`}
+              style={{ color: '#0b1b1e' }}
+            >
               {osIcon}
             </div>
             <h1 className="text-base font-bold text-[var(--warm-ink)] truncate">{osName}</h1>
@@ -681,7 +769,7 @@ function DashboardLayoutShell({
                           </div>
                           <DashboardThemeToggle
               theme={resolvedTheme}
-              onToggle={() => setResolvedTheme(t => (t === 'light' ? 'dark' : 'light'))}
+              onToggle={() => setThemeMode(t => (t === 'dark' ? 'light' : 'dark'))}
             />
             <motion.button
               whileTap={{ scale: 0.9 }}

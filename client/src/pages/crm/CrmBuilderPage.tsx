@@ -83,6 +83,39 @@ const BLUEPRINTS = [
     ],
   },
   {
+    id: 'auto-repair', label: 'Auto Repair', emoji: '🔧', color: '#C98A5A',
+    hint: 'Vehicles, repair orders and invoices',
+    fields: [
+      { label: 'VIN', type: 'text' as FieldType },
+      { label: 'Year', type: 'number' as FieldType },
+      { label: 'Make', type: 'text' as FieldType },
+      { label: 'Model', type: 'text' as FieldType },
+      { label: 'Trim', type: 'text' as FieldType },
+      { label: 'License plate', type: 'text' as FieldType },
+      { label: 'Odometer in', type: 'number' as FieldType },
+      { label: 'Odometer out', type: 'number' as FieldType },
+      { label: 'Customer / client', type: 'text' as FieldType },
+      { label: 'Contact email', type: 'email' as FieldType },
+      { label: 'Phone', type: 'phone' as FieldType },
+      { label: 'Repair status', type: 'select' as FieldType, options: ['Checked in', 'Inspecting', 'Needs approval', 'In progress', 'Ready', 'Picked up'] },
+      { label: 'Bay / technician', type: 'text' as FieldType },
+      { label: 'Parts subtotal', type: 'currency' as FieldType },
+      { label: 'Labor hours', type: 'number' as FieldType },
+      { label: 'Labor rate', type: 'currency' as FieldType },
+      { label: 'Shop supplies', type: 'currency' as FieldType },
+      { label: 'Tax %', type: 'number' as FieldType },
+      { label: 'OBD codes', type: 'text' as FieldType },
+      { label: 'Customer BAR consent', type: 'boolean' as FieldType },
+      { label: 'DVI checklist (green / yellow / red)', type: 'longText' as FieldType },
+      { label: 'Before / after photo link', type: 'link' as FieldType },
+      { label: 'Invoice number', type: 'text' as FieldType },
+      { label: 'Invoice amount', type: 'currency' as FieldType },
+      { label: 'Invoice status', type: 'select' as FieldType, options: ['Draft', 'Sent', 'Paid', 'Overdue'] },
+      { label: 'Next step / reminder', type: 'longText' as FieldType },
+      { label: 'Magic link / customer note', type: 'longText' as FieldType },
+    ],
+  },
+  {
     id: 'blank', label: 'My own thing', emoji: '✨', color: '#D4A5A5',
     hint: 'Start from a blank canvas',
     fields: [],
@@ -136,6 +169,8 @@ export function CrmBuilderPage() {
   const [activeObject, setActiveObject] = useState<ObjectDef | null>(null);
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [recordDraft, setRecordDraft] = useState<Record<string, unknown>>({});
+  const [vin, setVin] = useState('');
+  const [vinStatus, setVinStatus] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -228,8 +263,12 @@ export function CrmBuilderPage() {
     ]);
   };
 
-  const publish = async () => {
-    if (!name.trim()) return;
+  const publishBlueprint = async (
+    bp: (typeof BLUEPRINTS)[number],
+    nameValue: string,
+    pluralValue: string,
+    fieldsValue: Field[],
+  ) => {
     setSaving(true);
     setError(null);
     try {
@@ -237,11 +276,11 @@ export function CrmBuilderPage() {
         method: 'POST',
         headers: headers(),
         body: JSON.stringify({
-          name: name.trim(),
-          pluralName: pluralName.trim() || `${name.trim()}s`,
-          icon: blueprint?.emoji || '✨',
-          color: blueprint?.color || '#C97B5A',
-          fields: fields.map((f) => ({
+          name: nameValue.trim(),
+          pluralName: pluralValue.trim() || `${nameValue.trim()}s`,
+          icon: bp.emoji,
+          color: bp.color,
+          fields: fieldsValue.map((f) => ({
             label: f.label,
             type: f.type,
             name: f.label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''),
@@ -258,6 +297,70 @@ export function CrmBuilderPage() {
       setError('Could not publish your object. Try again.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const publish = async () => {
+    if (!blueprint || !name.trim()) return;
+    await publishBlueprint(blueprint, name, pluralName, fields);
+  };
+
+  /** One-click Auto Repair apply: the server reuses the existing object if it is already there. */
+  const applyAutoRepair = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/crm/builder/templates/builtin:auto-repair/use`, {
+        method: 'POST',
+        headers: headers(),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      await load();
+      const created = (await res.json().catch(() => ({}))).data;
+      if (created) {
+        setActiveObject(created);
+        setRecordDraft({});
+        void loadRecords(created.id);
+      }
+      setStep(4);
+      setCelebrating(true);
+      window.setTimeout(() => setCelebrating(false), 2200);
+    } catch {
+      setError('Could not apply the Auto Repair blueprint.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const decodeVinForRecord = async () => {
+    const clean = vin.trim().toUpperCase();
+    if (!activeObject) return;
+    if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(clean)) {
+      setVinStatus('Enter a valid VIN to decode.');
+      return;
+    }
+    setVinStatus('Looking up NHTSA…');
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/vehicles/decode-vin/${clean}`);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || 'decode failed');
+      const d = body.data || {};
+      if (!d.year && !d.make && !d.model && !d.trim) {
+        setVinStatus('VIN decoded, but the manufacturer returned no year, make, model or trim.');
+        return;
+      }
+      const fieldFor = (label: string, type: FieldType, name: string) =>
+        activeObject.fields.find((f) => f.label === label) ?? { id: name, name, label, type };
+      setRecordDraft((draft) => ({
+        ...draft,
+        [fieldKey(fieldFor('Year', 'number', 'year'))]: d.year ?? '',
+        [fieldKey(fieldFor('Make', 'text', 'make'))]: d.make ?? '',
+        [fieldKey(fieldFor('Model', 'text', 'model'))]: d.model ?? '',
+        [fieldKey(fieldFor('Trim', 'text', 'trim'))]: d.trim ?? '',
+      }));
+      setVinStatus(`Decoded: ${d.year || '—'} ${d.make || '—'} ${d.model || '—'}${d.trim ? ` / ${d.trim}` : ''}.`);
+    } catch (err: any) {
+      setVinStatus(`VIN decode unavailable: ${err?.message || 'try again or enter details manually'}.`);
     }
   };
 
@@ -371,6 +474,7 @@ export function CrmBuilderPage() {
               <h2 className="text-lg sm:text-xl font-bold text-[var(--warm-ink)]">{stepTitles[step]}</h2>
 
               {step === 0 && (
+                <>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                   {BLUEPRINTS.map((bp, i) => (
                     <motion.button
@@ -390,6 +494,20 @@ export function CrmBuilderPage() {
                     </motion.button>
                   ))}
                 </div>
+
+                <div className="col-span-full flex flex-col gap-3 rounded-2xl border border-[var(--clay)]/30 bg-[var(--cream)] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-bold text-[var(--warm-ink)]">Auto Repair blueprint</p>
+                    <p className="text-xs text-[var(--soft-stone)]">
+                      One object keeps vehicles, repair status, parts/labor, DVI notes, invoice fields and next steps together.
+                      Applying again reuses your existing Repair Orders object instead of making a duplicate.
+                    </p>
+                  </div>
+                  <Button variant="primary" onClick={applyAutoRepair} disabled={saving}>
+                    {saving ? 'Applying…' : 'Apply Auto Repair blueprint'}
+                  </Button>
+                </div>
+                </>
               )}
 
               {templates.length > 0 && (
@@ -646,6 +764,22 @@ export function CrmBuilderPage() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(activeObject.pluralName || '').toLowerCase() === 'repair orders' && (
+                        <div className="col-span-full rounded-xl bg-[var(--warm-sand)]/50 p-3">
+                          <p className="text-xs font-bold uppercase tracking-wider text-[var(--soft-stone)]">VIN decode (NHTSA)</p>
+                          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                            <input
+                              value={vin}
+                              onChange={(e) => setVin(e.target.value.toUpperCase())}
+                              placeholder="17-character VIN"
+                              className="min-h-[44px] flex-1 rounded-xl border border-[var(--warm-sand)] bg-white px-3 uppercase"
+                              aria-label="VIN"
+                            />
+                            <Button variant="secondary" size="sm" onClick={decodeVinForRecord}>Decode VIN</Button>
+                          </div>
+                          {vinStatus && <p className="mt-1 text-xs text-[var(--soft-stone)]">{vinStatus}</p>}
+                        </div>
+                      )}
                       {activeObject.fields.map((field) => (
                         <label key={field.id} className="block text-sm">
                           <span className="text-xs font-bold text-[var(--warm-ink)]">{field.label}</span>
