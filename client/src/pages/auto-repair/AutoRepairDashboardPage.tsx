@@ -15,6 +15,8 @@ import {
   Search,
   FilePlus2,
   X,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 import DashboardLayout, { type NavItem } from '../../components/DashboardLayout';
 import { Breadcrumbs } from '../../components/Breadcrumbs';
@@ -25,7 +27,7 @@ const AUTO_REPAIR_NAV: NavItem[] = [
   { path: '/auto-repair', label: 'Repair Bays', icon: 'directions_car', end: true },
   { path: '/coordinator', label: 'Coordinator', icon: 'precision_manufacturing' },
   { path: '/contact/clients', label: 'Vehicle Owners', icon: 'verified_user' },
-  { path: '/contact/invoices', label: 'Escrow & Deposits', icon: 'lock' },
+  { path: '/contact/invoices', label: 'Payments & Deposits', icon: 'lock' },
   { path: '/contact/team', label: 'Technicians', icon: 'groups' },
 ];
 
@@ -38,6 +40,52 @@ const STATUS_OPTIONS = [
   { key: 'IN_PROGRESS', label: 'In Progress' },
   { key: 'READY', label: 'Ready' },
 ] as const;
+
+const BOARD_COLUMNS = [
+  { key: 'CHECKED_IN', label: 'Checked In' },
+  { key: 'INSPECTING', label: 'Inspecting' },
+  { key: 'NEEDS_APPROVAL', label: 'Needs Approval' },
+  { key: 'PENDING_MANUAL_REVIEW', label: 'Manual Review' },
+  { key: 'IN_PROGRESS', label: 'In Progress' },
+  { key: 'READY', label: 'Ready' },
+  { key: 'PICKED_UP', label: 'Picked Up' },
+];
+
+const NEXT_STEPS: Record<string, string> = {
+  CHECKED_IN: 'Complete DVI inspection',
+  INSPECTING: 'Send estimate for customer approval',
+  NEEDS_APPROVAL: 'Awaiting customer approval',
+  PENDING_MANUAL_REVIEW: 'Coordinator review before approval',
+  IN_PROGRESS: 'On lift — track before/after photos',
+  READY: 'Send pickup link / collect balance',
+  PICKED_UP: 'Invoice and archive the job',
+};
+
+const boardStatus = (order: any) => (order.finalPaid || order.pickedUpAt ? 'PICKED_UP' : order.status);
+const nextStepFor = (status: string) => NEXT_STEPS[status] || 'Review the job';
+
+interface EstimateBreakdown {
+  parts: number;
+  labor: number;
+  supplies: number;
+  tax: number;
+  deposit: number;
+  total: number;
+}
+
+const estimateBreakdown = (order: any): EstimateBreakdown => {
+  const items = Array.isArray(order?.itemizedEstimate?.items) ? order.itemizedEstimate.items : [];
+  const parts = items.reduce((sum: number, item: any) => sum + (Number(item.partCost) || 0), 0);
+  const labor = items.reduce(
+    (sum: number, item: any) => sum + (Number(item.laborHours) || 0) * (Number(item.laborRate) || 0),
+    0
+  );
+  const supplies = Number(order?.itemizedEstimate?.shopSuppliesFee || 0);
+  const tax = Number(order?.itemizedEstimate?.taxAmount || 0);
+  const deposit = Number(order?.depositAmount || 0);
+  const total = Number(order?.totalAmount || 0) || parts + labor + supplies + tax + deposit;
+  return { parts, labor, supplies, tax, deposit, total };
+};
 
 interface EstimateRow {
   serviceKey: string;
@@ -54,6 +102,7 @@ export default function AutoRepairDashboardPage() {
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
 
   // Modal 1: VIN Intake
   const [showIntake, setShowIntake] = useState(false);
@@ -337,16 +386,46 @@ export default function AutoRepairDashboardPage() {
     }
   };
 
-  const copyMagicLink = async (orderId: string) => {
+  const copyMagicLink = async (orderId: string, successMessage = 'Customer Magic Link copied — paste into SMS or WhatsApp') => {
     const url = `${window.location.origin}/b/${orderId}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(orderId);
-      showToast('✓ Customer Magic Link copied — paste into SMS or WhatsApp');
+      showToast(`✓ ${successMessage}`);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
       /* ignore */
     }
+  };
+
+  const openEstimate = (order: any, mode: 'estimate' | 'change_order' = 'estimate') => {
+    if (mode === 'estimate') {
+      const existingItems = order.itemizedEstimate?.items;
+      setEstimateRows(
+        Array.isArray(existingItems) && existingItems.length > 0
+          ? existingItems.map((it: any) => ({
+              serviceKey: it.serviceKey || it.description || 'brakes',
+              description: it.description || '',
+              partCost: Number(it.partCost) || 0,
+              laborHours: Number(it.laborHours) || 1,
+              laborRate: Number(it.laborRate) || 130,
+            }))
+          : [{ serviceKey: order.serviceType || 'brakes', description: order.serviceType || 'Repair Labor & Parts', partCost: 120, laborHours: 1.5, laborRate: 130 }]
+      );
+      setGuardrailResult(order.fairPriceReport || null);
+    } else {
+      setEstimateRows([{ serviceKey: 'brakes', description: 'Additional Brake Caliper Replacement', partCost: 110, laborHours: 1.0, laborRate: 130 }]);
+      setChangeReason('');
+      setGuardrailResult(null);
+    }
+    setEstimateModal({ order, mode });
+  };
+
+  const openDvi = (order: any) => {
+    setBeforeUrl('');
+    setAfterUrl('');
+    setVisionResult(order.visionProofReport || null);
+    setDviModal(order);
   };
 
   const filteredOrders = orders.filter((o) => {
@@ -363,13 +442,54 @@ export default function AutoRepairDashboardPage() {
     );
   });
 
+  const boardGroups = BOARD_COLUMNS.map((column) => ({
+    ...column,
+    orders: filteredOrders.filter((order) => boardStatus(order) === column.key),
+  }));
+
   const agentBookedCount = orders.filter((o) => o.isBookedByAgent).length;
   const fairPriceCount = orders.filter((o) => o.fairPriceVerified).length;
   const reviewCount = orders.filter((o) => o.status === 'PENDING_MANUAL_REVIEW').length;
+  const photoVerifiedCount = orders.filter((o) => o.visionProofHash).length;
+  const dviStartedCount = orders.filter((o) => Array.isArray(o.dviPhotos) && o.dviPhotos.length > 0).length;
+  const cleanStreakCount = orders.filter((o) => o.status !== 'PENDING_MANUAL_REVIEW').length;
   const estimateSubtotal = estimateRows.reduce(
     (s, r) => s + (Number(r.partCost) || 0) + (Number(r.laborHours) || 0) * (Number(r.laborRate) || 130),
     0
   );
+
+  const priorityFor = (order: any) => {
+    if (order.status === 'PENDING_MANUAL_REVIEW') return { label: 'Review', className: 'bg-[#f0b46a]/18 text-[#f0b46a] border-[#f0b46a]/40' };
+    if (order.status === 'READY') return { label: 'Pickup', className: 'bg-[#5ee39a]/18 text-[#5ee39a] border-[#5ee39a]/40' };
+    if (order.status === 'IN_PROGRESS') return { label: 'Active', className: 'bg-[#7c8cff]/18 text-[#c4cbff] border-[#7c8cff]/40' };
+    return { label: 'Normal', className: 'bg-white/[0.06] text-[var(--soft-stone)] border-white/10' };
+  };
+
+  const renderEstimateBar = (order: any) => {
+    const breakdown = estimateBreakdown(order);
+    if (!breakdown.total) {
+      return <p className="text-[11px] text-[var(--soft-stone)] m-0">No itemized estimate yet — open Estimate to price the job.</p>;
+    }
+    const width = (value: number) => `${Math.max(0, Math.min(100, (value / breakdown.total) * 100))}%`;
+    return (
+      <div className="space-y-1">
+        <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
+          <div style={{ width: width(breakdown.parts) || '0%', background: '#e08a63' }} />
+          <div style={{ width: width(breakdown.labor) || '0%', background: '#7c8cff' }} />
+          <div style={{ width: width(breakdown.supplies) || '0%', background: '#f0b46a' }} />
+          <div style={{ width: width(breakdown.tax) || '0%', background: '#9aa7b4' }} />
+          <div style={{ width: width(breakdown.deposit) || '0%', background: '#5ee39a' }} />
+        </div>
+        <div className="flex flex-wrap gap-x-2 text-[10px] font-mono text-[var(--soft-stone)]">
+          <span className="text-[#ffd2b8]">Parts ${breakdown.parts.toFixed(0)}</span>
+          <span>Labor ${breakdown.labor.toFixed(0)}</span>
+          <span>Supplies ${breakdown.supplies.toFixed(0)}</span>
+          <span>Tax ${breakdown.tax.toFixed(0)}</span>
+          <span className="text-[#5ee39a]">Deposit ${breakdown.deposit.toFixed(0)}</span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <DashboardLayout osName="Auto Repair OS" osIcon="directions_car" osColor="clay" navItems={AUTO_REPAIR_NAV}>
@@ -432,6 +552,73 @@ export default function AutoRepairDashboardPage() {
           </div>
         </div>
 
+        {/* Reputation / gamification — reputation only, no prizes or lottery mechanics */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="pg-glass p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-mono uppercase text-[var(--soft-stone)]">Photo-Verified</p>
+              <span className="text-xs font-mono font-bold text-[#5ee39a]">
+                {photoVerifiedCount}/{orders.length}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-[#5ee39a] transition-all"
+                style={{ width: `${orders.length ? Math.min(100, (photoVerifiedCount / orders.length) * 100) : 0}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-[var(--soft-stone)]">DVI before/after proof hashed</p>
+          </div>
+          <div className="pg-glass p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-mono uppercase text-[var(--soft-stone)]">Fair-Price Verified</p>
+              <span className="text-xs font-mono font-bold text-[#5ee39a]">
+                {fairPriceCount}/{orders.length}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-[#5ee39a] transition-all"
+                style={{ width: `${orders.length ? Math.min(100, (fairPriceCount / orders.length) * 100) : 0}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-[var(--soft-stone)]">Within 20% US labor variance</p>
+          </div>
+          <div className="pg-glass p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-mono uppercase text-[var(--soft-stone)]">DVI Completion</p>
+              <span className="text-xs font-mono font-bold text-[#c4cbff]">
+                {dviStartedCount}/{orders.length}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-[#7c8cff] transition-all"
+                style={{ width: `${orders.length ? Math.min(100, (dviStartedCount / orders.length) * 100) : 0}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-[var(--soft-stone)]">Before/after photos uploaded</p>
+          </div>
+          <div className="pg-glass p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-mono uppercase text-[var(--soft-stone)]">Zero-Dispute Streak</p>
+              <span className="text-xs font-mono font-bold text-[#f0b46a]">
+                {cleanStreakCount}/{orders.length}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-[#f0b46a] transition-all"
+                style={{ width: `${orders.length ? Math.min(100, (cleanStreakCount / orders.length) * 100) : 0}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-[var(--soft-stone)]">No manual-review holds</p>
+          </div>
+        </div>
+        <p className="text-[11px] text-[var(--soft-stone)] mt-2">
+          Reputation only — no prizes, lottery or monetary rewards.
+        </p>
+
         {/* Filter & Search Bar */}
         <div className="flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
           <div className="pg-scroll-row pb-1">
@@ -463,7 +650,34 @@ export default function AutoRepairDashboardPage() {
           </div>
         </div>
 
-        {/* Repair Orders Grid */}
+        {/* View toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-[var(--soft-stone)] m-0">
+            {filteredOrders.length} of {orders.length} orders
+          </p>
+          <div className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('board')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                viewMode === 'board' ? 'bg-[var(--clay)] text-[#1a0f0a]' : 'text-[var(--soft-stone)] hover:text-white'
+              }`}
+            >
+              <LayoutGrid size={13} /> Board
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                viewMode === 'list' ? 'bg-[var(--clay)] text-[#1a0f0a]' : 'text-[var(--soft-stone)] hover:text-white'
+              }`}
+            >
+              <List size={13} /> List
+            </button>
+          </div>
+        </div>
+
+        {/* Repair Orders */}
         {loading ? (
           <div className="pg-glass p-12 text-center text-sm text-[var(--soft-stone)]">Loading repair bays…</div>
         ) : filteredOrders.length === 0 ? (
@@ -477,6 +691,110 @@ export default function AutoRepairDashboardPage() {
               <Plus size={16} />
               <span>Check In First Vehicle</span>
             </button>
+          </div>
+        ) : viewMode === 'board' ? (
+          <div className="space-y-3">
+            {boardGroups.map((column) => {
+              const isReview = column.key === 'PENDING_MANUAL_REVIEW';
+              return (
+                <section
+                  key={column.key}
+                  className="overflow-hidden rounded-2xl border bg-white/[0.02]"
+                  style={{ borderColor: isReview ? 'rgba(240,180,106,0.35)' : 'rgba(255,255,255,0.1)' }}
+                >
+                  <header className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
+                    <h3 className={`text-xs font-bold uppercase tracking-wider ${isReview ? 'text-[#f0b46a]' : 'text-[var(--warm-ink)]'}`}>
+                      {column.label}
+                    </h3>
+                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-mono font-bold text-[var(--soft-stone)]">
+                      {column.orders.length}
+                    </span>
+                  </header>
+                  {column.orders.length === 0 ? (
+                    <p className="px-3 py-4 text-xs text-[var(--soft-stone)]">No orders in this bay.</p>
+                  ) : (
+                    <div className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {column.orders.map((order) => {
+                        const vehTitle =
+                          [order.vehicle?.year, order.vehicle?.make, order.vehicle?.model].filter(Boolean).join(' ') || 'Vehicle';
+                        const priority = priorityFor(order);
+                        const photoCount = Array.isArray(order.dviPhotos) ? order.dviPhotos.length : 0;
+                        return (
+                          <div key={order.id} className="rounded-xl border border-white/10 bg-[#0c1020]/70 p-3 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-white m-0 truncate">{vehTitle}</p>
+                                <p className="text-[10px] font-mono text-[var(--soft-stone)] m-0 truncate">
+                                  {order.vehicle?.vin || 'N/A'}
+                                  {order.vehicle?.licensePlate ? ` · ${order.vehicle.licensePlate}` : ''}
+                                </p>
+                              </div>
+                              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-mono font-bold ${priority.className}`}>
+                                {priority.label}
+                              </span>
+                            </div>
+                            <p className="text-xs font-semibold text-[#ffd2b8] m-0">{order.serviceType}</p>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-mono text-[var(--soft-stone)]">
+                              <span className="rounded bg-white/[0.05] px-1.5 py-0.5">Bay {order.bay || 'TBD'}</span>
+                              <span className="rounded bg-white/[0.05] px-1.5 py-0.5">Tech {order.tech || 'TBD'}</span>
+                              <span className={order.depositPaid ? 'text-[#5ee39a]' : 'text-[#f0b46a]'}>
+                                {order.depositPaid ? 'Deposit Paid' : `Deposit $${Number(order.depositAmount || 0).toFixed(0)}`}
+                              </span>
+                              <span>DVI {photoCount}</span>
+                            </div>
+                            {renderEstimateBar(order)}
+                            <p className="text-[11px] text-[var(--soft-stone)] m-0">
+                              Next: {nextStepFor(boardStatus(order))}
+                            </p>
+                            <div className="grid grid-cols-2 gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => void copyMagicLink(order.id, 'Approval link copied — send to the customer.')}
+                                className="rounded-lg bg-white/[0.06] px-2 py-1.5 text-[10px] font-bold text-white hover:bg-white/[0.12]"
+                              >
+                                Approval Link
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void copyMagicLink(order.id, 'Deposit request link copied — send to the customer.')}
+                                className="rounded-lg bg-white/[0.06] px-2 py-1.5 text-[10px] font-bold text-[#f0b46a] hover:bg-white/[0.12]"
+                              >
+                                Request Deposit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEstimate(order)}
+                                className="rounded-lg bg-white/[0.06] px-2 py-1.5 text-[10px] font-bold text-white hover:bg-white/[0.12]"
+                              >
+                                Estimate
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDvi(order)}
+                                className="rounded-lg bg-white/[0.06] px-2 py-1.5 text-[10px] font-bold text-white hover:bg-white/[0.12]"
+                              >
+                                DVI Photos
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  boardStatus(order) === 'READY'
+                                    ? void copyMagicLink(order.id, 'Pickup link copied — invoice the job.')
+                                    : void handleStatusChange(order.id, 'READY')
+                                }
+                                className="col-span-2 rounded-lg bg-[var(--clay)]/20 px-2 py-1.5 text-[10px] font-bold text-[#ffd2b8] hover:bg-[var(--clay)]/35"
+                              >
+                                {boardStatus(order) === 'READY' ? 'Complete & Invoice' : 'Mark Ready for Pickup'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -983,7 +1301,7 @@ export default function AutoRepairDashboardPage() {
                     Upload Before &amp; After photos to cryptographically verify repair completion
                   </p>
                 </div>
-                <button type="button" onClick={() => setDviModal(null)} className="w-9 h-9 rounded-lg bg-white/5 flex items-center justify-center text-white">
+                <button type="button" onClick={() => setDviModal(null)} aria-label="Close DVI modal" className="w-9 h-9 rounded-lg bg-white/5 flex items-center justify-center text-white">
                   <X size={18} />
                 </button>
               </div>

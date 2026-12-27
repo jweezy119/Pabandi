@@ -1,0 +1,100 @@
+{
+ "route": "/trust",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": true,
+ "violations": [
+  {
+   "id": "color-contrast",
+   "impact": "serious",
+   "help": "Elements must meet minimum color contrast ratio thresholds",
+   "nodes": 2,
+   "targets": [
+    [
+     ".bg-slate-900\\/60.sm\\:items-center.sm\\:flex-row:nth-child(1) > .text-right.sm\\:flex-col.sm\\:items-end > .text-emerald-400.font-mono.text-xs"
+    ],
+    [
+     ".bg-slate-900\\/60.sm\\:items-center.sm\\:flex-row:nth-child(1) > .text-right.sm\\:flex-col.sm\\:items-end > .text-\\[11px\\].text-\\[var\\(--pbn-accent\\,\\#4fd1c5\\)\\].font-mono"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "heading-order",
+   "impact": "moderate",
+   "help": "Heading levels should only increase by one",
+   "nodes": 1,
+   "targets": [
+    [
+     "h3"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "image-redundant-alt",
+   "impact": "minor",
+   "help": "Alternative text of images should not be repeated as text",
+   "nodes": 1,
+   "targets": [
+    [
+     "img"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-main-is-top-level",
+   "impact": "moderate",
+   "help": "Main landmark should not be contained in another landmark",
+   "nodes": 1,
+   "targets": [
+    [
+     ".pg-dashboard > main"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-no-duplicate-main",
+   "impact": "moderate",
+   "help": "Document should not have more than one main landmark",
+   "nodes": 1,
+   "targets": [
+    [
+     ".flex-grow"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-unique",
+   "impact": "moderate",
+   "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+   "nodes": 1,
+   "targets": [
+    [
+     ".flex-grow"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": [
+  {
+   "id": "color-contrast",
+   "impact": "serious",
+   "help": "Elements must meet minimum color contrast ratio thresholds",
+   "nodes": 2,
+   "targets": [
+    [
+     ".bg-slate-900\\/60.sm\\:items-center.sm\\:flex-row:nth-child(1) > .text-right.sm\\:flex-col.sm\\:items-end > .text-emerald-400.font-mono.text-xs"
+    ],
+    [
+     ".bg-slate-900\\/60.sm\\:items-center.sm\\:flex-row:nth-child(1) > .text-right.sm\\:flex-col.sm\\:items-end > .text-\\[11px\\].text-\\[var\\(--pbn-accent\\,\\#4fd1c5\\)\\].font-mono"
+    ]
+   ],
+   "summary": []
+  }
+ ]
+}

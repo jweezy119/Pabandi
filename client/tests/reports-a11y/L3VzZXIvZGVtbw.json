@@ -1,0 +1,27 @@
+{
+ "route": "/user/demo",
+ "status": 200,
+ "title": "Pabandi — Guarantee Your Next Project. Pay Only When It's Done.",
+ "gated": true,
+ "violations": [
+  {
+   "id": "heading-order",
+   "impact": "moderate",
+   "help": "Heading levels should only increase by one",
+   "nodes": 5,
+   "targets": [
+    [
+     ".pg-product.pg-glass[href$=\"verify-trust\"] > h4"
+    ],
+    [
+     ".pg-qs-step.active[role=\"tab\"] > span:nth-child(2) > h5"
+    ],
+    [
+     ".pg-flow-step.pg-reveal:nth-child(1) > h4"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

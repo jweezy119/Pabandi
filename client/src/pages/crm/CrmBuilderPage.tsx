@@ -171,6 +171,7 @@ export function CrmBuilderPage() {
   const [recordDraft, setRecordDraft] = useState<Record<string, unknown>>({});
   const [vin, setVin] = useState('');
   const [vinStatus, setVinStatus] = useState<string | null>(null);
+  const activeFields = activeObject?.fields ?? [];
 
   const load = useCallback(async () => {
     try {
@@ -305,12 +306,12 @@ export function CrmBuilderPage() {
     await publishBlueprint(blueprint, name, pluralName, fields);
   };
 
-  /** One-click Auto Repair apply: the server reuses the existing object if it is already there. */
-  const applyAutoRepair = async () => {
+  /** One-click blueprint apply: the server reuses the existing object if it is already there. */
+  const applyTemplate = async (templateId: string, label: string) => {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/crm/builder/templates/builtin:auto-repair/use`, {
+      const res = await fetch(`${API_BASE}/api/v1/crm/builder/templates/${encodeURIComponent(templateId)}/use`, {
         method: 'POST',
         headers: headers(),
       });
@@ -326,11 +327,15 @@ export function CrmBuilderPage() {
       setCelebrating(true);
       window.setTimeout(() => setCelebrating(false), 2200);
     } catch {
-      setError('Could not apply the Auto Repair blueprint.');
+      setError(`Could not apply the ${label} blueprint.`);
     } finally {
       setSaving(false);
     }
   };
+
+  const applyAutoRepair = () => applyTemplate('builtin:auto-repair', 'Auto Repair');
+  const applyHomeServices = () => applyTemplate('builtin:home-services', 'Home Services');
+  const applySalon = () => applyTemplate('builtin:salon', 'Salon & Beauty');
 
   const decodeVinForRecord = async () => {
     const clean = vin.trim().toUpperCase();
@@ -350,7 +355,7 @@ export function CrmBuilderPage() {
         return;
       }
       const fieldFor = (label: string, type: FieldType, name: string) =>
-        activeObject.fields.find((f) => f.label === label) ?? { id: name, name, label, type };
+        (activeObject?.fields ?? []).find((f) => f.label === label) ?? { id: name, name, label, type };
       setRecordDraft((draft) => ({
         ...draft,
         [fieldKey(fieldFor('Year', 'number', 'year'))]: d.year ?? '',
@@ -506,6 +511,26 @@ export function CrmBuilderPage() {
                   <Button variant="primary" onClick={applyAutoRepair} disabled={saving}>
                     {saving ? 'Applying…' : 'Apply Auto Repair blueprint'}
                   </Button>
+                </div>
+                <div className="col-span-full grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-[var(--warm-sand)] bg-white p-4">
+                    <p className="font-bold text-[var(--warm-ink)]">🏠 Home Services</p>
+                    <p className="text-xs text-[var(--soft-stone)] mt-1">
+                      One object for HVAC, plumbing and roofing jobs: property details, estimates, inspections, invoices and next steps. Applying again reuses your existing object.
+                    </p>
+                    <Button variant="primary" className="mt-3" onClick={applyHomeServices} disabled={saving}>
+                      {saving ? 'Applying…' : 'Apply Home Services blueprint'}
+                    </Button>
+                  </div>
+                  <div className="rounded-2xl border border-[var(--warm-sand)] bg-white p-4">
+                    <p className="font-bold text-[var(--warm-ink)]">💇 Salon &amp; Beauty</p>
+                    <p className="text-xs text-[var(--soft-stone)] mt-1">
+                      A booking-first object for guests, stylists, service menu, deposits, photos and rebook reminders. Applying again reuses your existing object.
+                    </p>
+                    <Button variant="primary" className="mt-3" onClick={applySalon} disabled={saving}>
+                      {saving ? 'Applying…' : 'Apply Salon & Beauty blueprint'}
+                    </Button>
+                  </div>
                 </div>
                 </>
               )}
@@ -744,7 +769,7 @@ export function CrmBuilderPage() {
                     </div>
                     <p className="mt-2 font-bold text-[var(--warm-ink)]">{object.pluralName || object.name}</p>
                     <p className="text-xs text-[var(--soft-stone)]">
-                      {object._count?.records ?? 0} entries · {object.fields.length} details
+                      {object._count?.records ?? 0} entries · {(object.fields ?? []).length} details
                     </p>
                   </motion.button>
                 ))}
@@ -763,71 +788,83 @@ export function CrmBuilderPage() {
                       <button onClick={() => setActiveObject(null)} className="min-h-[40px] min-w-[40px] text-[var(--soft-stone)]">✕</button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {(activeObject.pluralName || '').toLowerCase() === 'repair orders' && (
-                        <div className="col-span-full rounded-xl bg-[var(--warm-sand)]/50 p-3">
-                          <p className="text-xs font-bold uppercase tracking-wider text-[var(--soft-stone)]">VIN decode (NHTSA)</p>
-                          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                            <input
-                              value={vin}
-                              onChange={(e) => setVin(e.target.value.toUpperCase())}
-                              placeholder="17-character VIN"
-                              className="min-h-[44px] flex-1 rounded-xl border border-[var(--warm-sand)] bg-white px-3 uppercase"
-                              aria-label="VIN"
-                            />
-                            <Button variant="secondary" size="sm" onClick={decodeVinForRecord}>Decode VIN</Button>
-                          </div>
-                          {vinStatus && <p className="mt-1 text-xs text-[var(--soft-stone)]">{vinStatus}</p>}
-                        </div>
-                      )}
-                      {activeObject.fields.map((field) => (
-                        <label key={field.id} className="block text-sm">
-                          <span className="text-xs font-bold text-[var(--warm-ink)]">{field.label}</span>
-                          {field.type === 'boolean' ? (
-                            <input
-                              type="checkbox"
-                              checked={Boolean(recordDraft[fieldKey(field)])}
-                              onChange={(e) => setRecordDraft((d) => ({ ...d, [fieldKey(field)]: e.target.checked }))}
-                              className="ml-2 mt-2 h-5 w-5"
-                            />
-                          ) : field.type === 'select' ? (
-                            <select
-                              value={String(recordDraft[fieldKey(field)] ?? '')}
-                              onChange={(e) => setRecordDraft((d) => ({ ...d, [fieldKey(field)]: e.target.value }))}
-                              className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--warm-sand)] bg-white px-2"
-                            >
-                              <option value="">Choose…</option>
-                              {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                            </select>
-                          ) : (
-                            <input
-                              type={field.type === 'date' ? 'date' : field.type === 'email' ? 'email' : field.type === 'number' || field.type === 'currency' ? 'number' : 'text'}
-                              value={String(recordDraft[fieldKey(field)] ?? '')}
-                              onChange={(e) => setRecordDraft((d) => ({ ...d, [fieldKey(field)]: e.target.value }))}
-                              placeholder={FIELD_CARDS.find((c) => c.type === field.type)?.example}
-                              className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--warm-sand)] bg-white px-3"
-                            />
+                    {activeFields.length === 0 ? (
+                      <Card className="text-center py-6">
+                        <p className="text-2xl">🧩</p>
+                        <p className="mt-2 font-bold text-[var(--warm-ink)]">This object has no details yet</p>
+                        <p className="text-sm text-[var(--soft-stone)]">
+                          The reused object is missing its fields. Open it in the builder to add details, or rebuild the object.
+                        </p>
+                      </Card>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {(activeObject.pluralName || '').toLowerCase() === 'repair orders' && (
+                            <div className="col-span-full rounded-xl bg-[var(--warm-sand)]/50 p-3">
+                              <p className="text-xs font-bold uppercase tracking-wider text-[var(--soft-stone)]">VIN decode (NHTSA)</p>
+                              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                                <input
+                                  value={vin}
+                                  onChange={(e) => setVin(e.target.value.toUpperCase())}
+                                  placeholder="17-character VIN"
+                                  className="min-h-[44px] flex-1 rounded-xl border border-[var(--warm-sand)] bg-white px-3 uppercase"
+                                  aria-label="VIN"
+                                />
+                                <Button variant="secondary" size="sm" onClick={decodeVinForRecord}>Decode VIN</Button>
+                              </div>
+                              {vinStatus && <p className="mt-1 text-xs text-[var(--soft-stone)]">{vinStatus}</p>}
+                            </div>
                           )}
-                        </label>
-                      ))}
-                    </div>
-                    <Button variant="primary" onClick={saveRecord} disabled={saving || activeObject.fields.length === 0}>
-                      {saving ? 'Saving…' : '+ Add entry (+25 XP)'}
-                    </Button>
-
-                    <div className="space-y-2">
-                      {records.length === 0 && <p className="text-sm text-[var(--soft-stone)]">No entries yet. Add your first above.</p>}
-                      {records.map((record) => (
-                        <div key={record.id} className="flex flex-wrap gap-2 rounded-xl bg-white p-3 text-sm text-[var(--warm-ink)]">
-                          {activeObject.fields.map((field) => (
-                            <span key={field.id} className="rounded-full bg-[var(--cream)] px-2 py-1">
-                              <strong className="text-[var(--soft-stone)]">{field.label}:</strong>{' '}
-                              {String(record.data?.[fieldKey(field)] ?? '—')}
-                            </span>
+                          {activeFields.map((field) => (
+                            <label key={field.id} className="block text-sm">
+                              <span className="text-xs font-bold text-[var(--warm-ink)]">{field.label}</span>
+                              {field.type === 'boolean' ? (
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(recordDraft[fieldKey(field)])}
+                                  onChange={(e) => setRecordDraft((d) => ({ ...d, [fieldKey(field)]: e.target.checked }))}
+                                  className="ml-2 mt-2 h-5 w-5"
+                                />
+                              ) : field.type === 'select' ? (
+                                <select
+                                  value={String(recordDraft[fieldKey(field)] ?? '')}
+                                  onChange={(e) => setRecordDraft((d) => ({ ...d, [fieldKey(field)]: e.target.value }))}
+                                  className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--warm-sand)] bg-white px-2"
+                                >
+                                  <option value="">Choose…</option>
+                                  {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                </select>
+                              ) : (
+                                <input
+                                  type={field.type === 'date' ? 'date' : field.type === 'email' ? 'email' : field.type === 'number' || field.type === 'currency' ? 'number' : 'text'}
+                                  value={String(recordDraft[fieldKey(field)] ?? '')}
+                                  onChange={(e) => setRecordDraft((d) => ({ ...d, [fieldKey(field)]: e.target.value }))}
+                                  placeholder={FIELD_CARDS.find((c) => c.type === field.type)?.example}
+                                  className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--warm-sand)] bg-white px-3"
+                                />
+                              )}
+                            </label>
                           ))}
                         </div>
-                      ))}
-                    </div>
+                        <Button variant="primary" onClick={saveRecord} disabled={saving || activeFields.length === 0}>
+                          {saving ? 'Saving…' : '+ Add entry (+25 XP)'}
+                        </Button>
+
+                        <div className="space-y-2">
+                          {records.length === 0 && <p className="text-sm text-[var(--soft-stone)]">No entries yet. Add your first above.</p>}
+                          {records.map((record) => (
+                            <div key={record.id} className="flex flex-wrap gap-2 rounded-xl bg-white p-3 text-sm text-[var(--warm-ink)]">
+                              {activeFields.map((field) => (
+                                <span key={field.id} className="rounded-full bg-[var(--cream)] px-2 py-1">
+                                  <strong className="text-[var(--soft-stone)]">{field.label}:</strong>{' '}
+                                  {String(record.data?.[fieldKey(field)] ?? '—')}
+                                </span>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>

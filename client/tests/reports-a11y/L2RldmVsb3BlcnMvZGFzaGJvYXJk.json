@@ -1,0 +1,82 @@
+{
+ "route": "/developers/dashboard",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": false,
+ "violations": [
+  {
+   "id": "color-contrast",
+   "impact": "serious",
+   "help": "Elements must meet minimum color contrast ratio thresholds",
+   "nodes": 2,
+   "targets": [
+    [
+     ".border-cyan-500\\/30 > span"
+    ],
+    [
+     ".bg-amber-950\\/80 > span:nth-child(2)"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "heading-order",
+   "impact": "moderate",
+   "help": "Heading levels should only increase by one",
+   "nodes": 1,
+   "targets": [
+    [
+     "h3"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-one-main",
+   "impact": "moderate",
+   "help": "Document should have one main landmark",
+   "nodes": 1,
+   "targets": [
+    [
+     "html"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "region",
+   "impact": "moderate",
+   "help": "All page content should be contained by landmarks",
+   "nodes": 17,
+   "targets": [
+    [
+     ".flex-col > div:nth-child(1)"
+    ],
+    [
+     ".border-white\\/15 > span"
+    ],
+    [
+     ".border-cyan-500\\/30 > span"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": [
+  {
+   "id": "color-contrast",
+   "impact": "serious",
+   "help": "Elements must meet minimum color contrast ratio thresholds",
+   "nodes": 2,
+   "targets": [
+    [
+     ".border-cyan-500\\/30 > span"
+    ],
+    [
+     ".bg-amber-950\\/80 > span:nth-child(2)"
+    ]
+   ],
+   "summary": []
+  }
+ ]
+}

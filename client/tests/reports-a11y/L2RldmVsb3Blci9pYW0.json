@@ -1,0 +1,57 @@
+{
+ "route": "/developer/iam",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": true,
+ "violations": [
+  {
+   "id": "image-redundant-alt",
+   "impact": "minor",
+   "help": "Alternative text of images should not be repeated as text",
+   "nodes": 1,
+   "targets": [
+    [
+     "img"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-main-is-top-level",
+   "impact": "moderate",
+   "help": "Main landmark should not be contained in another landmark",
+   "nodes": 1,
+   "targets": [
+    [
+     ".pg-dashboard > main"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-no-duplicate-main",
+   "impact": "moderate",
+   "help": "Document should not have more than one main landmark",
+   "nodes": 1,
+   "targets": [
+    [
+     ".flex-grow"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-unique",
+   "impact": "moderate",
+   "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+   "nodes": 1,
+   "targets": [
+    [
+     ".flex-grow"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

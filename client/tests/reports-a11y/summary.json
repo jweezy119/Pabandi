@@ -1,0 +1,255 @@
+{
+ "routes": 321,
+ "failingRoutes": 98,
+ "totalViolations": 429,
+ "seriousViolations": 98,
+ "gatedRoutes": 270,
+ "byRule": [
+  [
+   "image-redundant-alt",
+   165
+  ],
+  [
+   "color-contrast",
+   97
+  ],
+  [
+   "region",
+   32
+  ],
+  [
+   "landmark-one-main",
+   30
+  ],
+  [
+   "heading-order",
+   28
+  ],
+  [
+   "landmark-unique",
+   21
+  ],
+  [
+   "page-has-heading-one",
+   18
+  ],
+  [
+   "landmark-main-is-top-level",
+   17
+  ],
+  [
+   "landmark-no-duplicate-main",
+   17
+  ],
+  [
+   "empty-heading",
+   3
+  ],
+  [
+   "scrollable-region-focusable",
+   1
+  ]
+ ],
+ "failing": [
+  {
+   "route": "/me",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/agent",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/bookings",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/passport",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/profile",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/quick-post",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/rewards",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/trust",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/values",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/me/verification",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/milestones",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/milestones/demo",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/notifications",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/outreach",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/oauth/authorize",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/onboarding",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/operator/lp",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/auth/callback",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/agent-dashboard",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/app",
+   "serious": 1,
+   "all": 2
+  },
+  {
+   "route": "/arbiters",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/business",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/business/crm",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/business-os",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/capital",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/capital/accounts",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/capital/expenses",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/capital/expenses/new",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/capital/invoices",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/capital/invoices/new",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/capital/reports",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/coordinator",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/coordinator/dispatch",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/contact",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/contact/companies",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/contact/coordinator",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/contact/clients",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/contact/clients/demo",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/contact/activities",
+   "serious": 1,
+   "all": 1
+  },
+  {
+   "route": "/contact/arbitration",
+   "serious": 1,
+   "all": 1
+  }
+ ]
+}

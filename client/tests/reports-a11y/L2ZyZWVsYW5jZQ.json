@@ -1,0 +1,21 @@
+{
+ "route": "/freelance",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": true,
+ "violations": [
+  {
+   "id": "image-redundant-alt",
+   "impact": "minor",
+   "help": "Alternative text of images should not be repeated as text",
+   "nodes": 1,
+   "targets": [
+    [
+     "img"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

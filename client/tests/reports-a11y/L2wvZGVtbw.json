@@ -1,0 +1,24 @@
+{
+ "route": "/l/demo",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": false,
+ "violations": [
+  {
+   "id": "empty-heading",
+   "impact": "minor",
+   "help": "Headings should not be empty",
+   "nodes": 2,
+   "targets": [
+    [
+     "h1"
+    ],
+    [
+     "h2"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

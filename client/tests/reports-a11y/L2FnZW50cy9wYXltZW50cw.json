@@ -1,0 +1,33 @@
+{
+ "route": "/agents/payments",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": true,
+ "violations": [
+  {
+   "id": "heading-order",
+   "impact": "moderate",
+   "help": "Heading levels should only increase by one",
+   "nodes": 1,
+   "targets": [
+    [
+     ".p-6.border-\\[rgba\\(191\\,179\\,163\\,0\\.3\\)\\].shadow-\\[var\\(--shadow-soft\\)\\]:nth-child(1) > h3"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "image-redundant-alt",
+   "impact": "minor",
+   "help": "Alternative text of images should not be repeated as text",
+   "nodes": 1,
+   "targets": [
+    [
+     "img"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}
