@@ -4,6 +4,7 @@ import { authenticate, AuthRequest } from '../middleware/auth.middleware';
 import { resolveCrmBusiness, requireCrmContext } from '../middleware/crmContext.middleware';
 import { CustomError } from '../middleware/errorHandler';
 import { assertCrmQuota } from '../services/crmQuota.service';
+import { applySalonSuite } from '../services/salonSuite.service';
 
 export const router = Router();
 router.use(authenticate, resolveCrmBusiness);
@@ -283,6 +284,64 @@ const BUILTIN_TEMPLATES = [
       { label: 'In stock', type: 'number' }, { label: 'Available', type: 'boolean' },
     ] },
   },
+  {
+    id: 'builtin:home-services', name: 'Home Services', description: 'HVAC, plumbing and roofing jobs with estimates, inspections and invoices.', icon: '🏠', color: '#7C9A8B',
+    data: {
+      name: 'Home Service Job', pluralName: 'Home Service Jobs', icon: '🏠', color: '#7C9A8B',
+      fields: [
+        { label: 'Property address', type: 'text' }, { label: 'Property type', type: 'select', options: ['House', 'Condo', 'Apartment', 'Other'] },
+        { label: 'Square feet', type: 'number' }, { label: 'Year built', type: 'number' },
+        { label: 'System type', type: 'select', options: ['HVAC', 'Plumbing', 'Roofing', 'Other'] },
+        { label: 'Customer / client', type: 'text' }, { label: 'Contact email', type: 'email' }, { label: 'Phone', type: 'phone' },
+        { label: 'Estimate description', type: 'text' }, { label: 'Parts / materials', type: 'currency' },
+        { label: 'Labor', type: 'currency' }, { label: 'Permit / disposal', type: 'currency' },
+        { label: 'Tax %', type: 'number' }, { label: 'Deposit amount', type: 'currency' },
+        { label: 'Approved by customer', type: 'boolean' }, { label: 'Job crew', type: 'text' },
+        { label: 'Arrival window', type: 'text' }, { label: 'Access notes', type: 'longText' },
+        { label: 'Inspection findings', type: 'longText' }, { label: 'Inspection status', type: 'select', options: ['Green', 'Yellow', 'Red'] },
+        { label: 'Invoice number', type: 'text' }, { label: 'Invoice amount', type: 'currency' },
+        { label: 'Balance due', type: 'currency' }, { label: 'Invoice status', type: 'select', options: ['Draft', 'Sent', 'Paid', 'Overdue'] },
+        { label: 'Next step / reminder', type: 'longText' }, { label: 'Customer note / magic link', type: 'longText' },
+        { label: 'Before / after photo link', type: 'link' }, { label: 'Status', type: 'select', options: ['New', 'Scheduled', 'Inspecting', 'Estimate', 'Approved', 'In progress', 'Ready', 'Complete'] },
+        { label: 'Notes', type: 'longText' },
+      ],
+    },
+  },
+  {
+    id: 'builtin:salon', name: 'Salon & Beauty', description: 'Booking-first appointments with stylists, service menu, deposits and rebook reminders.', icon: '💇', color: '#C77B9B',
+    data: {
+      name: 'Beauty Appointment', pluralName: 'Beauty Appointments', icon: '💇', color: '#C77B9B',
+      fields: [
+        { label: 'Service menu item', type: 'text' }, { label: 'Stylist', type: 'text' },
+        { label: 'Guest / client', type: 'text' }, { label: 'Contact email', type: 'email' }, { label: 'Phone', type: 'phone' },
+        { label: 'Appointment date', type: 'date' }, { label: 'Time slot', type: 'text' },
+        { label: 'Service duration (min)', type: 'number' }, { label: 'Service price', type: 'currency' },
+        { label: 'Deposit amount', type: 'currency' }, { label: 'Deposit paid', type: 'boolean' },
+        { label: 'Balance due', type: 'currency' }, { label: 'Style notes', type: 'longText' },
+        { label: 'Allergies / preferences', type: 'longText' }, { label: 'Before photo link', type: 'link' },
+        { label: 'After photo link', type: 'link' }, { label: 'Rebook reminder', type: 'date' },
+        { label: 'Invoice number', type: 'text' }, { label: 'Invoice status', type: 'select', options: ['Draft', 'Sent', 'Paid', 'Overdue'] },
+        { label: 'Status', type: 'select', options: ['Booked', 'Confirmed', 'Checked in', 'In progress', 'Ready for pickup', 'Completed', 'Cancelled'] },
+        { label: 'Next step / reminder', type: 'longText' }, { label: 'Customer note / magic link', type: 'longText' },
+        { label: 'Notes', type: 'longText' },
+      ],
+    },
+  },
+  {
+    id: 'builtin:salon-suite', name: 'Salon & Beauty Suite', description: 'Seven-object suite: Guests, Service Menu, Appointments, Stylists & Chairs, Bridal & Events, Waitlist and Reminders. Idempotent; safe to re-apply.', icon: '💇', color: '#C77B9B',
+    data: {
+      name: 'Salon & Beauty Suite', pluralName: 'Salon Suite', icon: '💇', color: '#C77B9B',
+      fields: [
+        { label: 'Suite object #1 — Guests', type: 'text' },
+        { label: 'Suite object #2 — Service Menu', type: 'text' },
+        { label: 'Suite object #3 — Appointments', type: 'text' },
+        { label: 'Suite object #4 — Stylists & Chairs', type: 'text' },
+        { label: 'Suite object #5 — Bridal & Events', type: 'text' },
+        { label: 'Suite object #6 — Waitlist', type: 'text' },
+        { label: 'Suite object #7 — Reminders', type: 'text' },
+      ],
+    },
+  },
 ];
 
 /** Built-ins plus templates published by this or other businesses. */
@@ -332,12 +391,27 @@ router.post('/templates', async (req: AuthRequest, res: Response, next: NextFunc
   }
 });
 
+/** Reuse the object a blueprint already installed for this business (ordered fields included). */
+async function findReusableObject(businessId: string, data: any) {
+  return prisma.crmObjectDefinition.findFirst({
+    where: {
+      serviceBusinessId: businessId,
+      OR: [{ pluralName: data?.pluralName }, { name: data?.name }],
+    },
+    include: { fields: { orderBy: { position: 'asc' } } },
+  });
+}
+
 /** One-tap install: copy a template's fields into a new object. */
 router.post('/templates/:id/use', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const crm = requireCrmContext(req);
     let template: any = null;
     if (req.params.id.startsWith('builtin:')) {
+      if (req.params.id === 'builtin:salon-suite') {
+        const result = await applySalonSuite(prisma, crm.businessId!);
+        return res.json({ success: true, data: result, idempotent: result.idempotent });
+      }
       template = BUILTIN_TEMPLATES.find((t) => t.id === req.params.id);
     } else {
       template = await prisma.crmBlueprintTemplate.findFirst({
@@ -352,15 +426,8 @@ router.post('/templates/:id/use', async (req: AuthRequest, res: Response, next: 
     }
     if (!template) throw new CustomError('Template not found', 404);
     const data = template.data as any;
-    if (req.params.id === 'builtin:auto-repair') {
-      const existing = await prisma.crmObjectDefinition.findFirst({
-        where: {
-          serviceBusinessId: crm.businessId!,
-          OR: [{ pluralName: 'Repair Orders' }, { name: 'Repair Order' }],
-        },
-      });
-      if (existing) return res.json({ success: true, data: existing, idempotent: true });
-    }
+    const existing = await findReusableObject(crm.businessId!, data);
+    if (existing) return res.json({ success: true, data: existing, idempotent: true });
     const object = await createObjectForBusiness(crm.businessId!, data);
     res.status(201).json({ success: true, data: object });
   } catch (e) {

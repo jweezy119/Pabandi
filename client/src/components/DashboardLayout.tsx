@@ -244,26 +244,37 @@ function DashboardLayoutShell({
   // clients or deals. The More drawer and mobile bar pick them up automatically.
   const customObjects = useCustomObjects();
   const isContactOS = osName === 'Contact OS' || osName === 'ContactOS';
+  const location = useLocation();
+  const hideDailyMoneyNav = ['/contact', '/contact/builder'].includes(location.pathname);
 
-    // Contact OS uses grouped navigation (Workspace / Money / Grow / Build) with
-    // persona labels and feature+role filtering. Other OSs keep their flat list.
-    const contactGroups = useMemo(() => {
-      if (!isContactOS) return [] as NavGroup[];
-      const groups = buildContactNavGroups(settings as any, undefined);
-      if (customObjects.length > 0) {
-        const build = groups.find((group) => group.label === 'Build');
-        if (build) {
-          build.items.push(
-            ...customObjects.map((object) => ({
-              path: `/contact/objects/${object.id}`,
-              label: object.pluralName || object.name,
-              icon: 'deployed_code',
-            })),
-          );
-        }
+  // Contact OS uses grouped navigation (Workspace / Money / Grow / Build) with
+  // persona labels and feature+role filtering. Other OSs keep their flat list.
+  const contactGroups = useMemo(() => {
+    if (!isContactOS) return [] as NavGroup[];
+    const groups = buildContactNavGroups(settings as any, undefined);
+    if (hideDailyMoneyNav) {
+      // The CRM builder is a build surface; do not expose escrow/payment
+      // navigation or wallet icons there (daily-CRM wording guardrail).
+      for (const group of groups) {
+        group.items = group.items.filter(
+          (item) => item.path !== '/contact/invoices' && item.path !== '/contact/money-flow',
+        );
       }
-      return groups;
-    }, [isContactOS, settings, customObjects]);
+    }
+    if (customObjects.length > 0) {
+      const build = groups.find((group) => group.label === 'Build');
+      if (build) {
+        build.items.push(
+          ...customObjects.map((object) => ({
+            path: `/contact/objects/${object.id}`,
+            label: object.pluralName || object.name,
+            icon: 'deployed_code',
+          })),
+        );
+      }
+    }
+    return groups;
+  }, [isContactOS, settings, customObjects, hideDailyMoneyNav]);
 
     const navItems = useMemo(() => {
       if (isContactOS) return [];
@@ -293,7 +304,6 @@ function DashboardLayoutShell({
       return chosen.slice(0, 4);
     }, [flattenedNav, navItems, isContactOS]);
   const { isOnline } = useOfflineMode();
-  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
     const sidebarRef = useRef<HTMLElement>(null);
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());

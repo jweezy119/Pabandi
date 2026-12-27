@@ -177,6 +177,15 @@ export const authService = {
     apiClient.post('/auth/privy', { privyAccessToken }),
   getPhoneVerificationStatus: () => apiClient.get('/auth/phone/status'),
   getPhoneTelegramLink: () => apiClient.post('/auth/phone/telegram-link'),
+  ownerClaim: (businessId: string, phone?: string, pin?: string) =>
+    apiClient.post('/salon/owner-claim', { businessId, ...(phone ? { phone } : {}), ...(pin ? { pin } : {}) }),
+  redeemOwnerClaim: (token: string, businessId: string) =>
+    apiClient.post(`/salon-claim/owner-claim/${encodeURIComponent(token)}/redeem`, { businessId }),
+  redeemOwnerPhonePin: (businessId: string, phone: string, pin: string) =>
+    apiClient.post('/salon-claim/owner-claim/phone', { businessId, phone, pin }),
+  salonCrudList: (kind: string) => apiClient.get(`/salon/crud/${encodeURIComponent(kind)}`),
+  salonCrudCreate: (kind: string, data: any) => apiClient.post(`/salon/crud/${encodeURIComponent(kind)}`, data),
+  salonCrudUpdate: (kind: string, id: string, data: any) => apiClient.put(`/salon/crud/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, data),
   refreshToken: (refreshToken: string) =>
     apiClient.post('/auth/refresh', { refreshToken }),
   getMe: () => apiClient.get('/auth/me'),

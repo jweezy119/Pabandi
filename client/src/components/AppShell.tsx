@@ -89,10 +89,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-          <button onClick={openModal} className="flex flex-col items-end mr-1 sm:mr-2 hover:opacity-80 transition-opacity bg-transparent border-none cursor-pointer text-left compact-touch">
-            <span className="text-[10px] font-bold uppercase tracking-widest leading-tight" style={{ color: 'var(--soft-stone)' }}>Universal Balance</span>
-            <span className="font-bold text-xs sm:text-sm leading-tight" style={{ color: isBusiness ? 'var(--clay)' : 'var(--sage)' }}>{wallet.pabBalance} PAB</span>
-          </button>
+          {!isBusiness && (
+            <button onClick={openModal} className="flex flex-col items-end mr-1 sm:mr-2 hover:opacity-80 transition-opacity bg-transparent border-none cursor-pointer text-left compact-touch">
+              <span className="text-[10px] font-bold uppercase tracking-widest leading-tight" style={{ color: 'var(--soft-stone)' }}>Universal Balance</span>
+              <span className="font-bold text-xs sm:text-sm leading-tight" style={{ color: isBusiness ? 'var(--clay)' : 'var(--sage)' }}>{wallet.pabBalance} PAB</span>
+            </button>
+          )}
           <ModeToggle />
           <ThemeToggle />
           <UserMenu />
