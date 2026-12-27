@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import { useParams, Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -39,7 +40,7 @@ interface EstimateItem {
 }
 
 interface MagicLinkData {
-  type: 'invoice' | 'booking' | 'business_direct' | 'repair_order';
+  type: 'invoice' | 'booking' | 'business_direct' | 'repair_order' | 'salon_appointment';
   id: string;
   number?: string;
   title: string;
@@ -117,6 +118,7 @@ interface MagicLinkData {
     fairPriceScore?: number;
     communicationScore?: number;
     isVerified: boolean;
+    verificationStatus?: string;
   };
   client?: {
     id?: string;
@@ -124,6 +126,40 @@ interface MagicLinkData {
     email?: string;
     phone?: string;
   } | null;
+  guest?: { name?: string; phone?: string } | null;
+  stylist?: string;
+  when?: string;
+  refCode?: string;
+  protectedDeposit?: boolean;
+  salon?: {
+    guestName?: string;
+    stylist?: string;
+    when?: string;
+    depositStatus?: string;
+    paymentMode?: string;
+    depositAmount?: number;
+    refCode?: string;
+    merchantDeposit?: {
+      raastId?: string | null;
+      iban?: string | null;
+      jazzCash?: string | null;
+      easyPaisa?: string | null;
+      walletProvider?: string | null;
+      walletNumber?: string | null;
+      accountTitle?: string | null;
+    };
+    protectedDeposit?: boolean;
+    pabandiHoldsFunds?: boolean;
+  };
+  merchantDeposit?: {
+    raastId?: string | null;
+    iban?: string | null;
+    jazzCash?: string | null;
+    easyPaisa?: string | null;
+    walletProvider?: string | null;
+    walletNumber?: string | null;
+    accountTitle?: string | null;
+  };
   whatsappShareText: string;
   whatsappShareUrl: string;
 }
@@ -134,9 +170,11 @@ const REPAIR_STEPS = [
   { key: 'NEEDS_APPROVAL', label: 'Needs Approval' },
   { key: 'IN_PROGRESS', label: 'In Progress' },
   { key: 'READY', label: 'Ready' },
+  { key: 'COMPLETED', label: 'Completed' },
 ] as const;
 
-function stepIndexFor(status: string): number {
+function stepIndexFor(status: string, finalPaid = false): number {
+  if (finalPaid) return REPAIR_STEPS.length - 1;
   const normalized = status === 'PENDING_MANUAL_REVIEW' ? 'NEEDS_APPROVAL' : status;
   const idx = REPAIR_STEPS.findIndex((s) => s.key === normalized);
   return idx >= 0 ? idx : 0;
@@ -189,7 +227,7 @@ export default function MagicLinkPage() {
           id: inv.id,
           number: inv.number,
           title: inv.number ? `Invoice #${inv.number}` : 'Professional Invoice',
-          description: inv.notes || 'Professional Services via Pabandi Escrow',
+          description: inv.notes || 'Professional Services via Pabandi',
           amount: usd,
           currency: inv.currency || 'USD',
           usdAmount: usd,
@@ -307,7 +345,7 @@ export default function MagicLinkPage() {
   };
 
   const isRepairOrder = data.type === 'repair_order';
-  const activeStepIdx = isRepairOrder ? stepIndexFor(data.status) : 0;
+  const activeStepIdx = isRepairOrder ? stepIndexFor(data.status, Boolean(data.finalPaid || data.pickedUpAt)) : 0;
   const estimateItems = data.itemizedEstimate?.items ?? [];
   const dviPhotos = data.dviPhotos ?? [];
   const overallTrust = Math.round(data.business.trustScore ?? 85);
@@ -317,6 +355,11 @@ export default function MagicLinkPage() {
   const readyForFinalSettlement = isRepairOrder && data.status === 'READY' && !data.finalPaid;
   const needsApproval = isRepairOrder && data.status === 'NEEDS_APPROVAL' && !data.isPaid;
   const pendingReview = isRepairOrder && data.status === 'PENDING_MANUAL_REVIEW';
+  const isSalonAppointment = data.type === 'salon_appointment';
+
+  if (isSalonAppointment) {
+    return <SalonAppointmentPage data={data} />;
+  }
 
   return (
     <div className="pg-root pb-16">
@@ -341,7 +384,7 @@ export default function MagicLinkPage() {
             }}
           >
             <Lock size={11} />
-            <span>Escrow Protected</span>
+            <span>Protected Deposit</span>
           </div>
         </div>
 
@@ -468,8 +511,8 @@ export default function MagicLinkPage() {
               </div>
             </div>
 
-            {/* 5-step horizontal tracker */}
-            <div className="grid grid-cols-5 gap-1.5">
+            {/* 6-step horizontal tracker */}
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {REPAIR_STEPS.map((step, i) => {
                 const isCompleted = i < activeStepIdx;
                 const isCurrent = i === activeStepIdx;
@@ -688,7 +731,7 @@ export default function MagicLinkPage() {
                 {readyForFinalSettlement
                   ? 'Final Pickup Balance Due'
                   : isRepairOrder
-                  ? 'Escrow Deposit Due Now'
+                  ? 'Protected Deposit Due Now'
                   : 'Total Due'}
               </span>
               <div className="flex items-baseline gap-1.5 mt-0.5">
@@ -714,7 +757,7 @@ export default function MagicLinkPage() {
                   </span>
                   <span className="block text-[10px] font-mono" style={{ color: 'var(--pg-green)' }}>
                     {(data.amountPaid ?? 0) > 0
-                      ? `$${Number(data.amountPaid).toFixed(2)} paid in escrow`
+                      ? `$${Number(data.amountPaid).toFixed(2)} paid with your protected deposit`
                       : 'Balance on pickup'}
                   </span>
                 </>
@@ -736,9 +779,9 @@ export default function MagicLinkPage() {
               style={{ background: 'rgba(94,227,154,0.12)', border: '1px solid rgba(94,227,154,0.4)' }}
             >
               <CheckCircle2 size={30} style={{ color: 'var(--pg-green)' }} className="mx-auto" />
-              <h3 className="font-bold text-sm text-white m-0">Paid in Full &amp; Escrow Released</h3>
+              <h3 className="font-bold text-sm text-white m-0">Paid in Full · Protected Deposit Released</h3>
               <p className="text-xs m-0" style={{ color: 'var(--pg-muted)' }}>
-                Your vehicle repair &amp; Vision Proof-of-Work are permanently recorded in your Pabandi Service History.
+                Your vehicle repair &amp; photo proof are permanently recorded in your Pabandi Service History.
               </p>
             </div>
           ) : readyForFinalSettlement ? (
@@ -761,7 +804,7 @@ export default function MagicLinkPage() {
                   className="pg-btn pg-btn-primary pg-btn-lg w-full"
                 >
                   <CheckCircle2 size={18} />
-                  <span>{pickupConfirming ? 'Releasing Escrow…' : 'Confirm Vehicle Pickup & Release Escrow'}</span>
+                  <span>{pickupConfirming ? 'Confirming Pickup…' : 'Confirm Vehicle Pickup'}</span>
                 </button>
               )}
             </div>
@@ -773,7 +816,7 @@ export default function MagicLinkPage() {
               <CheckCircle2 size={28} style={{ color: 'var(--pg-green)' }} className="mx-auto" />
               <h3 className="font-bold text-sm text-white m-0">Deposit Funded &amp; Repair In Progress</h3>
               <p className="text-xs m-0" style={{ color: 'var(--pg-muted)' }}>
-                Funds are held safely in Pabandi Escrow. We&apos;ll text you as soon as your vehicle is READY for pickup.
+                Your deposit is held safely until pickup. We&apos;ll text you as soon as your vehicle is READY for pickup.
               </p>
             </div>
           ) : (
@@ -845,7 +888,7 @@ export default function MagicLinkPage() {
               <ShieldCheck size={13} style={{ color: 'var(--pg-green)' }} />
               <span>Zero login required</span>
             </div>
-            <span>Apple Pay · Square · Escrow</span>
+            <span>Apple Pay · Card · Square</span>
           </div>
         </div>
 
@@ -927,6 +970,208 @@ export default function MagicLinkPage() {
           );
         }}
       />
+    </div>
+  );
+}
+
+function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
+  const [qr, setQr] = useState('');
+  const [refCode, setRefCode] = useState(data.refCode ?? '');
+  const [receiptFileName, setReceiptFileName] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    const m = data.merchantDeposit ?? {};
+    const payload = [m.raastId, m.iban, m.jazzCash, m.easyPaisa, m.walletNumber].filter(Boolean).join('\n');
+    if (!payload) return;
+    let active = true;
+    QRCode.toDataURL(payload, { width: 300, margin: 1 })
+      .then((url) => active && setQr(url))
+      .catch(() => active && setQr(''));
+    return () => {
+      active = false;
+    };
+  }, [data.merchantDeposit?.raastId, data.merchantDeposit?.iban, data.merchantDeposit?.jazzCash, data.merchantDeposit?.easyPaisa, data.merchantDeposit?.walletNumber]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    setMessage('');
+    try {
+      const response = await fetch(`${API_HOST}/api/v1/public/magic/${data.id}/salon-deposit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refCode, receiptFileName }),
+      });
+      const json = await response.json().catch(() => null);
+      if (!response.ok || !json?.success) {
+        setMessage(json?.error ?? 'Could not record the deposit reference.');
+        return;
+      }
+      setMessage('Reference received. The owner/coordinator will confirm the protected deposit.');
+    } catch {
+      setMessage('Could not reach the server. Try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function copy(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage(`${label} copied.`);
+    } catch {
+      setMessage('Copy failed. Select the text manually.');
+    }
+  }
+
+  async function saveQr(url: string) {
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'protected-deposit-qr.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setMessage('QR saved. If your phone did not keep it, use Share → Save Image.');
+  }
+
+  async function shareQr(url: string) {
+    if (!url) return;
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const file = new File([blob], 'protected-deposit-qr.png', { type: 'image/png' });
+      if (navigator.share) await navigator.share({ title: 'Protected deposit QR', files: [file] });
+      else await saveQr(url);
+    } catch {
+      setMessage('Sharing is unavailable. Download the QR instead.');
+    }
+  }
+
+  const merchant = data.merchantDeposit ?? {};
+  const paymentMethods = [
+    merchant.raastId ? { label: 'Raast', value: merchant.raastId } : null,
+    merchant.iban ? { label: 'IBAN', value: merchant.iban } : null,
+    merchant.jazzCash ? { label: 'JazzCash', value: merchant.jazzCash } : null,
+    merchant.easyPaisa ? { label: 'EasyPaisa', value: merchant.easyPaisa } : null,
+    merchant.walletNumber ? { label: merchant.walletProvider || 'Mobile number', value: merchant.walletNumber } : null,
+  ].filter((item): item is { label: string; value: string } => Boolean(item));
+
+  return (
+    <div className="pg-root pb-16">
+      <div className="pg-grid-bg" aria-hidden="true" />
+      <div className="pg-aurora a1" aria-hidden="true" />
+      <div className="pg-aurora a2" aria-hidden="true" />
+      <div className="max-w-lg mx-auto px-4 pt-5 space-y-4 relative z-10">
+        <div className="flex items-center justify-between pb-1">
+          <Link to="/" className="pg-logo">
+            <span className="pg-logo-mark">◈</span>
+            <span className="text-sm font-bold">Pabandi</span>
+          </Link>
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-semibold" style={{ background: 'rgba(94, 227, 154, 0.12)', border: '1px solid rgba(94, 227, 154, 0.35)', color: 'var(--pg-green)' }}>
+            <ShieldCheck size={11} />
+            <span>Protected Deposit</span>
+          </div>
+        </div>
+
+        <div className="pg-glass p-4 sm:p-5 space-y-3" style={{ borderColor: 'rgba(94, 227, 154, 0.3)', background: 'linear-gradient(135deg, rgba(94,227,154,0.08), rgba(255,255,255,0.03))' }}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {data.business.logoUrl ? (
+                <img src={data.business.logoUrl} alt={data.business.name} className="w-12 h-12 rounded-2xl object-cover border border-white/15 shrink-0" />
+              ) : (
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-bold shrink-0" style={{ background: 'linear-gradient(135deg, rgba(224,138,99,0.3), rgba(124,140,255,0.25))', border: '1px solid rgba(255,255,255,0.14)', color: '#fff' }}>
+                  {data.business.name.charAt(0)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <h1 className="font-bold text-base text-white truncate" style={{ fontFamily: 'var(--pg-display)' }}>{data.business.name}</h1>
+                <p className="text-sm text-white/80 mt-0.5">{data.title}</p>
+              </div>
+            </div>
+            <span className={`shrink-0 rounded-full border px-2 py-1 text-[11px] font-mono font-bold ${data.isPaid ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-200' : 'border-amber-300/40 bg-amber-400/15 text-amber-100'}`}>
+              {data.isPaid ? 'Deposit confirmed' : 'Deposit pending'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
+              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Guest</span>
+              <span className="text-sm font-bold text-white">{data.guest?.name ?? 'Guest'}</span>
+            </div>
+            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
+              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Stylist</span>
+              <span className="text-sm font-bold text-white">{data.stylist || 'TBD'}</span>
+            </div>
+            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
+              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>When</span>
+              <span className="text-sm font-bold text-white">{data.when ?? 'To confirm'}</span>
+            </div>
+            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
+              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Protected deposit</span>
+              <span className="text-sm font-bold text-white">PKR {Number(data.depositAmount ?? 0).toLocaleString()}</span>
+            </div>
+          </div>
+
+          <div className="col-span-2 flex items-center justify-between gap-3 rounded-xl bg-black/25 px-3 py-2">
+            <span className="text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Ref code</span>
+            <span className="text-sm font-mono font-bold text-white">{data.refCode || '—'}</span>
+          </div>
+          <p className="text-xs text-white/65">{data.protectedDeposit ? 'Pabandi never holds or fronts PKR. The guest pays the merchant directly.' : 'This appointment has no online protected deposit.'}</p>
+        </div>
+
+        <div className="pg-glass p-4 sm:p-5 space-y-3">
+          <h2 className="text-sm font-bold text-white" style={{ fontFamily: 'var(--pg-display)' }}>Pay the merchant directly</h2>
+          <p className="text-xs text-white/65">Use the merchant’s Raast / IBAN / JazzCash / EasyPaisa details below. Enter the unique ref code after sending.</p>
+          <div className="space-y-2">
+            {paymentMethods.length === 0 ? (
+              <p className="text-sm text-white/70">No merchant payment details are configured yet. Contact the salon.</p>
+            ) : (
+              paymentMethods.map((method) => (
+                <div key={method.label} className="flex items-center justify-between gap-3 rounded-xl bg-black/25 p-3">
+                  <span className="text-xs font-mono uppercase text-white/55">{method.label}</span>
+                  <span className="text-sm font-semibold text-white break-all">{method.value}</span>
+                  <button type="button" onClick={() => copy(method.value, method.label)} className="shrink-0 rounded-lg border border-white/15 p-2 text-white/70 hover:bg-white/10" aria-label={`Copy ${method.label}`}>
+                    <Copy size={14} />
+                  </button>
+                </div>
+              ))
+            )}
+            {merchant.accountTitle ? <p className="text-xs text-white/65">Account title: {merchant.accountTitle}</p> : null}
+          </div>
+
+          {qr ? <img src={qr} alt="Merchant protected deposit QR code" className="mx-auto h-52 w-52 rounded-2xl border border-white/15 bg-white p-2" /> : <div className="mx-auto grid h-44 place-items-center rounded-2xl border border-dashed border-white/20 text-xs text-white/60">Add merchant payment details to generate QR</div>}
+
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => saveQr(qr)} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Save QR to Photos</button>
+            <button type="button" onClick={() => shareQr(qr)} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Share QR</button>
+            <button type="button" onClick={() => copy(data.refCode ?? '', 'Ref code')} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Copy ref code</button>
+          </div>
+        </div>
+
+        <form onSubmit={submit} className="pg-glass p-4 sm:p-5 space-y-3">
+          <h2 className="text-sm font-bold text-white" style={{ fontFamily: 'var(--pg-display)' }}>I’ve paid — enter reference</h2>
+          <label className="block text-xs font-mono uppercase text-white/55">Unique ref code</label>
+          <input value={refCode} onChange={(e) => setRefCode(e.target.value)} placeholder="Enter the ref code from the salon" className="w-full rounded-xl bg-black/30 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/30" required />
+          <label className="block text-xs font-mono uppercase text-white/55">Receipt file name (optional)</label>
+          <input value={receiptFileName} onChange={(e) => setReceiptFileName(e.target.value)} placeholder="e.g. receipt.jpg" className="w-full rounded-xl bg-black/30 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/30" />
+          {message ? <p className="rounded-xl bg-white/5 p-3 text-xs text-white/75">{message}</p> : null}
+          <button type="submit" disabled={submitting} className="w-full rounded-full bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">
+            {submitting ? 'Sending…' : 'I’ve paid — send reference'}
+          </button>
+          <p className="text-[11px] text-white/50">The owner/coordinator confirms after checking the receipt. This page does not move money.</p>
+        </form>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+          <div className="flex items-center gap-2 text-xs text-white/70">
+            <Smartphone size={14} />
+            <span>Need to change the appointment? Contact the salon directly.</span>
+          </div>
+          <a href={data.whatsappShareUrl} target="_blank" rel="noreferrer" className="shrink-0 rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Share</a>
+        </div>
+      </div>
     </div>
   );
 }

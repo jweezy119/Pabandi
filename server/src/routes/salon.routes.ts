@@ -1,0 +1,741 @@
+import { Router } from 'express';
+import { prisma } from '../utils/database';
+import { createOwnerClaim } from '../services/salonOwnerClaim.service';
+import { authenticate, AuthRequest } from '../middleware/auth.middleware';
+import { resolveCrmBusiness, requireCrmContext } from '../middleware/crmContext.middleware';
+import { CustomError } from '../middleware/errorHandler';
+import { applySalonSuite } from '../services/salonSuite.service';
+
+const router = Router();
+router.use(authenticate, resolveCrmBusiness);
+
+const SUITE_NAMES = ['Guests', 'Service Menu', 'Appointments', 'Stylists & Chairs', 'Bridal & Events', 'Waitlist', 'Reminders'];
+
+const DEFAULT_PROFILE = {
+  plan: 'FREE_TRIAL',
+  freePilotLimit: 3,
+  pilotBookingsUsed: 0,
+  perBookingFeePKR: 0,
+  monthlyFeePKR: 0,
+  prepaidCredits: 0,
+  recoveryFeePercent: 10,
+  billingStatus: 'PILOT',
+  merchantDeposit: {
+    raastId: '',
+    iban: '',
+    jazzCash: '',
+    easyPaisa: '',
+    accountTitle: '',
+  },
+  pabandiCollection: {
+    raastId: '',
+    iban: '',
+    accountTitle: '',
+  },
+};
+
+type JsonObject = Record<string, any>;
+
+async function getSettings(crm: ReturnType<typeof requireCrmContext>) {
+  return prisma.businessSettings.findUnique({
+    where: { businessId: crm.businessId! },
+  });
+}
+
+export async function getSalonProfile(crm: ReturnType<typeof requireCrmContext>): Promise<JsonObject> {
+  const settings = await getSettings(crm);
+  const stored =
+    settings?.customFields && typeof settings.customFields === 'object' && !Array.isArray(settings.customFields)
+      ? (settings.customFields as JsonObject)
+      : {};
+  const salon = stored.SalonProfile && typeof stored.SalonProfile === 'object' ? (stored.SalonProfile as JsonObject) : {};
+  return { ...DEFAULT_PROFILE, ...salon, merchantDeposit: { ...DEFAULT_PROFILE.merchantDeposit, ...(salon.merchantDeposit ?? {}) }, pabandiCollection: { ...DEFAULT_PROFILE.pabandiCollection, ...(salon.pabandiCollection ?? {}) } };
+}
+
+async function updateSalonProfile(crm: ReturnType<typeof requireCrmContext>, patch: JsonObject): Promise<JsonObject> {
+  const settings = await getSettings(crm);
+  const stored =
+    settings?.customFields && typeof settings.customFields === 'object' && !Array.isArray(settings.customFields)
+      ? (settings.customFields as JsonObject)
+      : {};
+  const salon = { ...(stored.SalonProfile ?? {}), ...patch };
+  const customFields = { ...stored, SalonProfile: salon };
+  const saved = await prisma.businessSettings.upsert({
+    where: { businessId: crm.businessId! },
+    create: { businessId: crm.businessId!, customFields },
+    update: { customFields },
+  });
+  return { ...DEFAULT_PROFILE, ...salon, merchantDeposit: { ...DEFAULT_PROFILE.merchantDeposit, ...(salon.merchantDeposit ?? {}) }, pabandiCollection: { ...DEFAULT_PROFILE.pabandiCollection, ...(salon.pabandiCollection ?? {}) } };
+}
+
+async function getSuiteObject(crm: ReturnType<typeof requireCrmContext>, pluralName: string) {
+  return prisma.crmObjectDefinition.findFirst({
+    where: {
+      OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }],
+      pluralName,
+    },
+    include: { fields: { orderBy: { position: 'asc' } } },
+  });
+}
+
+async function getRecords(crm: ReturnType<typeof requireCrmContext>, objectId: string) {
+  return prisma.crmCustomRecord.findMany({
+    where: {
+      objectId,
+      OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }],
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+function fieldValue(record: any, object: any, name: string) {
+  const field = object?.fields?.find((f: any) => f.name === name);
+  return field ? record?.data?.[field.name] : undefined;
+}
+
+function recordData(record: any): JsonObject {
+  return (record?.data ?? {}) as JsonObject;
+}
+
+function dayKey(value: unknown): string {
+  if (!value) return '';
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+}
+
+function depositBadge(record: any, object: any): string {
+  const status = String(fieldValue(record, object, 'deposit_status') ?? '');
+  const paid = Boolean(fieldValue(record, object, 'deposit_paid'));
+  if (status === 'CONFIRMED' || status === 'Paid' || status === 'Confirmed' || paid) return 'Paid';
+  if (status === 'CASH_AT_SALON' || status === 'Cash at Salon') return 'Cash at Salon';
+  if (status === 'DEPOSIT_PENDING' || status === 'Pending') return 'Deposit pending';
+  if (status === 'NONE' || status === 'None' || status === '') return 'No deposit';
+  return status;
+}
+
+function canManage(crm: ReturnType<typeof requireCrmContext>): boolean {
+  return ['BUSINESS_OWNER', 'OPERATOR', 'OWNER'].includes(String(crm.role ?? '')) || crm.isOwner === true;
+}
+
+function canManageBilling(crm: ReturnType<typeof requireCrmContext>): boolean {
+  return ['BUSINESS_OWNER', 'OWNER'].includes(String(crm.role ?? '')) || crm.isOwner === true;
+}
+
+function waitlistLink(phone: string, message: string): string {
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}` : '';
+}
+
+async function billingEntry(crm: ReturnType<typeof requireCrmContext>, record: any, object: any): Promise<void> {
+  if (fieldValue(record, object, 'billing_entry_id')) return;
+  const profile = await getSalonProfile(crm);
+  const used = Number(profile.pilotBookingsUsed ?? 0);
+  const limit = Number(profile.freePilotLimit ?? 3);
+  let status = 'UNBILLED';
+  let fee = Number(profile.perBookingFeePKR ?? 0);
+  const patch: JsonObject = {};
+
+  if (used < limit) {
+    status = 'FREE_PILOT';
+    fee = 0;
+    patch.pilotBookingsUsed = used + 1;
+  } else if (Number(profile.prepaidCredits ?? 0) > 0) {
+    status = 'PREPAID_CREDIT';
+    fee = 0;
+    patch.prepaidCredits = Number(profile.prepaidCredits ?? 0) - 1;
+  } else {
+    status = 'UNBILLED';
+    fee = Number(profile.perBookingFeePKR ?? 0);
+  }
+
+  const updated = await updateSalonProfile(crm, { ...patch, billingStatus: status });
+  record.data.billing_entry_id = `be_${Date.now()}_${record.id}`;
+  record.data.billing_status = status;
+  record.data.billing_fee_pkr = fee;
+  void updated;
+}
+
+router.get('/objects', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const objects = await prisma.crmObjectDefinition.findMany({
+      where: {
+        OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }],
+        pluralName: { in: SUITE_NAMES },
+      },
+      include: { fields: { orderBy: { position: 'asc' } } },
+      orderBy: { position: 'asc' },
+    });
+    res.json({ success: true, data: { objects } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const CRUD_OBJECTS: Record<string, string> = {
+  services: 'Service Menu',
+  stylists: 'Stylists & Chairs',
+  guests: 'Guests',
+};
+
+function pickFields(body: JsonObject, object: any): JsonObject {
+  const allowed = new Set((object?.fields ?? []).map((field: any) => field.name));
+  const picked: JsonObject = {};
+  for (const [key, value] of Object.entries(body ?? {})) {
+    if (allowed.has(key)) picked[key] = value;
+  }
+  return picked;
+}
+
+async function getCrudObject(crm: ReturnType<typeof requireCrmContext>, kind: string) {
+  const pluralName = CRUD_OBJECTS[kind];
+  if (!pluralName) throw new CustomError('Unknown CRUD object', 404);
+  const object = await getSuiteObject(crm, pluralName);
+  if (!object) throw new CustomError('Salon suite is not applied', 409);
+  return object;
+}
+
+async function createCrudRecord(crm: ReturnType<typeof requireCrmContext>, kind: string, body: JsonObject) {
+  const object = await getCrudObject(crm, kind);
+  const data = pickFields(body ?? {}, object);
+  if (!Object.keys(data).length) throw new CustomError('No valid fields supplied', 400);
+  const record = await prisma.crmCustomRecord.create({
+    data: { objectId: object.id, businessId: crm.businessId!, data },
+    include: { object: true },
+  });
+  return record;
+}
+
+async function updateCrudRecord(crm: ReturnType<typeof requireCrmContext>, kind: string, id: string, body: JsonObject) {
+  const object = await getCrudObject(crm, kind);
+  const existing = await prisma.crmCustomRecord.findFirst({
+    where: { id, objectId: object.id, OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }] },
+  });
+  if (!existing) throw new CustomError('Record not found', 404);
+  const data = { ...recordData(existing), ...pickFields(body ?? {}, object) };
+  const record = await prisma.crmCustomRecord.update({
+    where: { id },
+    data: { data },
+    include: { object: true },
+  });
+  return record;
+}
+
+router.get('/crud/:kind', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const kind = String(req.params.kind ?? '');
+    const object = await getCrudObject(crm, kind);
+    const records = await getRecords(crm, object.id);
+    res.json({ success: true, data: { object, records } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/crud/:kind', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const kind = String(req.params.kind ?? '');
+    const record = await createCrudRecord(crm, kind, req.body ?? {});
+    res.status(201).json({ success: true, data: { record } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.put('/crud/:kind/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const kind = String(req.params.kind ?? '');
+    const record = await updateCrudRecord(crm, kind, String(req.params.id ?? ''), req.body ?? {});
+    res.json({ success: true, data: { record } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/board', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    if (!appointmentObject) {
+      return res.json({ success: true, data: { appointments: [], stylists: [], date: req.query.date ?? new Date().toISOString().slice(0, 10), canManage: canManage(crm), role: crm.role ?? null } });
+    }
+    const records = await getRecords(crm, appointmentObject.id);
+    const target = String(req.query.date ?? new Date().toISOString().slice(0, 10));
+    const stylistObject = await getSuiteObject(crm, 'Stylists & Chairs');
+    const stylists = stylistObject ? await getRecords(crm, stylistObject.id) : [];
+
+    let appointments = records.map((record) => {
+      const start = fieldValue(record, appointmentObject, 'start_at');
+      const key = dayKey(start) || dayKey(record.createdAt);
+      return {
+        id: record.id,
+        objectId: appointmentObject.id,
+        data: record.data,
+        createdAt: record.createdAt,
+        start_at: start ?? null,
+        end_at: fieldValue(record, appointmentObject, 'end_at') ?? null,
+        start_time: fieldValue(record, appointmentObject, 'start_time') ?? null,
+        end_time: fieldValue(record, appointmentObject, 'end_time') ?? null,
+        dateKey: key,
+        status: String(fieldValue(record, appointmentObject, 'status') ?? 'Inquiry'),
+        depositStatus: depositBadge(record, appointmentObject),
+        depositAmount: Number(fieldValue(record, appointmentObject, 'deposit_amount') ?? 0),
+        paymentMode: String(fieldValue(record, appointmentObject, 'payment_mode') ?? 'Cash at Salon'),
+        bridal: Boolean(fieldValue(record, appointmentObject, 'bridal_priority')),
+        recoveredByWaitlist: Boolean(fieldValue(record, appointmentObject, 'recovered_by_waitlist')),
+        refCode: String(fieldValue(record, appointmentObject, 'ref_code') ?? ''),
+        canManage: canManage(crm),
+        role: crm.role ?? null,
+      };
+    });
+
+    if (req.query.date) appointments = appointments.filter((a) => a.dateKey === target);
+    if (req.query.stylist) appointments = appointments.filter((a) => String(recordData(a).stylist ?? '') === String(req.query.stylist));
+    if (req.query.chair) appointments = appointments.filter((a) => String(recordData(a).chair ?? '') === String(req.query.chair));
+    if (req.query.status) appointments = appointments.filter((a) => a.status === String(req.query.status));
+
+    // Technicians see their own work only. The suite stores the linked user id
+    // when one is available; otherwise fall back to a stylist-name match so an
+    // existing salon without user IDs is not silently empty.
+    if (crm.role === 'FREELANCER' || crm.role === 'CUSTOMER') {
+      const me = String(req.user?.id ?? '');
+      const email = String(req.user?.email ?? '').toLowerCase();
+      const byUser = stylists.find((s: any) => String(recordData(s).user_id ?? '') === me || String(recordData(s).email ?? '').toLowerCase() === email);
+      const name = `${req.user?.firstName ?? ''} ${req.user?.lastName ?? ''}`.trim().toLowerCase();
+      appointments = byUser
+        ? appointments.filter((a) => String(recordData(a).stylist_id ?? '') === String(byUser.id) || String(recordData(a).stylist ?? '').toLowerCase() === name)
+        : [];
+    }
+
+    appointments.sort((a, b) => String(a.start_time ?? '00:00').localeCompare(String(b.start_time ?? '00:00')));
+    res.json({
+      success: true,
+      data: {
+        date: target,
+        appointments,
+        stylists: stylists.map((s: any) => ({ id: s.id, name: s.data.name, role: s.data.role, active: s.data.active !== false, chairRoomType: s.data.chair_room_type })),
+        canManage: canManage(crm),
+        role: crm.role ?? null,
+      },
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/bridal', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const object = await getSuiteObject(crm, 'Bridal & Events');
+    if (!object) return res.json({ success: true, data: { deals: [] } });
+    const records = await getRecords(crm, object.id);
+    const deals = records
+      .map((record) => ({
+        id: record.id,
+        objectId: object.id,
+        data: record.data,
+        stage: String(fieldValue(record, object, 'pipeline_stage') ?? 'Inquiry'),
+        eventDate: fieldValue(record, object, 'event_date') ?? null,
+        totalPkr: Number(fieldValue(record, object, 'total_pkr') ?? 0),
+        advanceDeposit: Number(fieldValue(record, object, 'advance_deposit') ?? 0),
+        balance: Number(fieldValue(record, object, 'balance') ?? 0),
+      }))
+      .sort((a, b) => String(a.eventDate ?? '').localeCompare(String(b.eventDate ?? '')));
+    res.json({ success: true, data: { deals } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/waitlist', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const object = await getSuiteObject(crm, 'Waitlist');
+    if (!object) return res.json({ success: true, data: { entries: [] } });
+    const records = await getRecords(crm, object.id);
+    const entries = records
+      .map((record) => ({
+        id: record.id,
+        objectId: object.id,
+        data: record.data,
+        status: String(fieldValue(record, object, 'status') ?? 'Waiting'),
+        lastMinute: Boolean(fieldValue(record, object, 'last_minute')),
+        preferredWindow: String(fieldValue(record, object, 'preferred_window') ?? ''),
+      }))
+      .sort((a, b) => String(recordData(a).guest_name ?? '').localeCompare(String(recordData(b).guest_name ?? '')));
+    res.json({ success: true, data: { entries } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/dashboard', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    const bridalObject = await getSuiteObject(crm, 'Bridal & Events');
+    const waitlistObject = await getSuiteObject(crm, 'Waitlist');
+    const appointments = appointmentObject ? await getRecords(crm, appointmentObject.id) : [];
+    const bridal = bridalObject ? await getRecords(crm, bridalObject.id) : [];
+    const waitlist = waitlistObject ? await getRecords(crm, waitlistObject.id) : [];
+
+    const scheduled = appointments.filter((r) => ['Confirmed', 'Checked In', 'In Chair', 'Completed'].includes(String(fieldValue(r, appointmentObject, 'status') ?? '')));
+    const completed = appointments.filter((r) => String(fieldValue(r, appointmentObject, 'status') ?? '') === 'Completed');
+    const noShows = appointments.filter((r) => String(fieldValue(r, appointmentObject, 'status') ?? '') === 'No-Show');
+    const cancelled = appointments.filter((r) => String(fieldValue(r, appointmentObject, 'status') ?? '') === 'Cancelled');
+    const recovered = appointments.filter((r) => Boolean(fieldValue(r, appointmentObject, 'recovered_by_waitlist')));
+    const paid = appointments.filter((r) => {
+      const status = String(fieldValue(r, appointmentObject, 'deposit_status') ?? '');
+      return status === 'Paid' || status === 'Confirmed' || Boolean(fieldValue(r, appointmentObject, 'deposit_paid'));
+    });
+    const pending = appointments.filter((r) => ['DEPOSIT_PENDING', 'Pending'].includes(String(fieldValue(r, appointmentObject, 'deposit_status') ?? '')));
+    const cash = appointments.filter((r) => ['CASH_AT_SALON', 'Cash at Salon'].includes(String(fieldValue(r, appointmentObject, 'deposit_status') ?? '')));
+    const bridalPipeline = bridal.filter((r) => {
+      const stage = String(fieldValue(r, bridalObject, 'pipeline_stage') ?? 'Inquiry');
+      return !['Completed', 'Event Day'].includes(stage);
+    });
+
+    const recoveredPkr = appointments.reduce((sum, r) => sum + Number(fieldValue(r, appointmentObject, 'recovered_amount_pkr') ?? 0), 0);
+    const bridalValue = bridalPipeline.reduce((sum, r) => sum + Number(fieldValue(r, bridalObject, 'total_pkr') ?? 0), 0);
+    const rebookCount = appointments.filter((r) => {
+      const next = fieldValue(r, appointmentObject, 'rebook_next');
+      return next && String(next) >= new Date().toISOString().slice(0, 10);
+    }).length;
+
+    const totalScheduled = Math.max(1, scheduled.length + noShows.length + cancelled.length);
+    const utilization = Math.round(((completed.length + (scheduled.length - completed.length)) / totalScheduled) * 100);
+    const noShowShield = Math.max(0, 100 - Math.round((noShows.length / totalScheduled) * 100));
+    const depositTotal = paid.length + pending.length + cash.length;
+    const depositProtected = depositTotal ? Math.round((paid.length / depositTotal) * 100) : 0;
+
+    res.json({
+      success: true,
+      data: {
+        noShowShield,
+        chairUtilization: utilization,
+        recoveredRevenuePkr: recoveredPkr,
+        rebookStreak: rebookCount,
+        depositProtectedPct: depositProtected,
+        bridalPipelineValue: bridalValue,
+        counts: {
+          scheduled: scheduled.length,
+          completed: completed.length,
+          noShows: noShows.length,
+          cancelled: cancelled.length,
+          recovered: recovered.length,
+          paidDeposits: paid.length,
+          pendingDeposits: pending.length,
+          cashDeposits: cash.length,
+        },
+        waitlist: {
+          waiting: waitlist.filter((r) => String(fieldValue(r, waitlistObject, 'status') ?? 'Waiting') === 'Waiting').length,
+          claimed: waitlist.filter((r) => String(fieldValue(r, waitlistObject, 'status') ?? 'Waiting') === 'Claimed').length,
+        },
+      },
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/profile', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const profile = await getSalonProfile(crm);
+    res.json({ success: true, data: { profile } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.put('/profile', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManageBilling(crm)) throw new CustomError('Owner or billing permission required', 403);
+    const body = (req.body?.profile ?? req.body) as JsonObject;
+    const allowed = ['plan', 'freePilotLimit', 'pilotBookingsUsed', 'perBookingFeePKR', 'monthlyFeePKR', 'prepaidCredits', 'recoveryFeePercent', 'billingStatus', 'merchantDeposit', 'pabandiCollection', 'walletProvider', 'walletNumber'];
+    const patch: JsonObject = {};
+    for (const key of allowed) if (body[key] !== undefined) patch[key] = body[key];
+    if (Object.keys(patch).length === 0) throw new CustomError('No profile fields supplied', 400);
+    const profile = await updateSalonProfile(crm, patch);
+    res.json({ success: true, data: { profile } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/services', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const serviceObject = await getSuiteObject(crm, 'Service Menu');
+    if (!serviceObject) throw new CustomError('Salon suite is not applied', 409);
+    const records = await getRecords(crm, serviceObject.id);
+    res.json({ success: true, data: { services: records } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.put('/services', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const serviceObject = await getSuiteObject(crm, 'Service Menu');
+    if (!serviceObject) throw new CustomError('Salon suite is not applied', 409);
+    const incoming = Array.isArray(req.body?.services) ? req.body.services.slice(0, 10) : [];
+    if (incoming.length === 0) throw new CustomError('At least one service is required', 400);
+    const records = await getRecords(crm, serviceObject.id);
+    const byName = new Map(records.map((record) => { const data = (record.data ?? {}) as JsonObject; return [String(data.service_name ?? '').trim().toLowerCase(), record]; }));
+    for (const item of incoming) {
+      const name = String(item?.service_name ?? '').trim();
+      if (!name) throw new CustomError('Service name is required', 400);
+      const data: JsonObject = {
+        service_name: name,
+        category: String(item?.category ?? 'Hair'),
+        price_pkr: Number(item?.price_pkr ?? 0),
+        duration_min: Number(item?.duration_min ?? 30),
+        buffer_min: Number(item?.buffer_min ?? 0),
+        deposit_rule: String(item?.deposit_rule ?? 'None'),
+        required_chair_room: String(item?.required_chair_room ?? ''),
+        add_ons: String(item?.add_ons ?? ''),
+        active: item?.active !== false,
+      };
+      const existing = byName.get(name.toLowerCase());
+      if (existing) {
+        await prisma.crmCustomRecord.update({ where: { id: existing.id }, data: { data } });
+      } else {
+        await prisma.crmCustomRecord.create({ data: { objectId: serviceObject.id, businessId: crm.businessId!, data } });
+      }
+    }
+    const saved = await getRecords(crm, serviceObject.id);
+    res.json({ success: true, data: { services: saved } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/owner-claim', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManageBilling(crm)) throw new CustomError('Owner or billing permission required', 403);
+    const requestedBusinessId = String(req.body?.businessId || crm.businessId || '');
+    if (requestedBusinessId !== crm.businessId && !crm.isOwner) {
+      throw new CustomError('You can only create a claim for your own business', 403);
+    }
+    const phone = req.body?.phone ? String(req.body.phone) : undefined;
+    const pin = req.body?.pin ? String(req.body.pin) : undefined;
+    const result = await createOwnerClaim({
+      businessId: requestedBusinessId,
+      createdBy: crm.userId,
+      phone,
+      pin,
+    });
+    const base = process.env.PABANDI_PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+    const link = `${base}/claim/${result.token}?biz=${encodeURIComponent(requestedBusinessId)}`;
+    res.json({ success: true, data: { ...result, link, businessId: requestedBusinessId } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/billing/topup', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManageBilling(crm)) throw new CustomError('Owner or billing permission required', 403);
+    const amountPkr = Number(req.body?.amountPkr ?? 0);
+    if (!Number.isFinite(amountPkr) || amountPkr <= 0) throw new CustomError('A positive top-up amount is required', 400);
+    const profile = await getSalonProfile(crm);
+    const requests: JsonObject[] = Array.isArray(profile.billingRequests) ? profile.billingRequests : [];
+    const request: JsonObject = {
+      id: `btr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      amountPkr,
+      pack: String(req.body?.pack ?? `PKR ${amountPkr.toLocaleString('en-PK')}`),
+      receiptFileName: String(req.body?.receiptFileName ?? ''),
+      status: 'PENDING_REVIEW',
+      createdAt: new Date().toISOString(),
+    };
+    const saved = await updateSalonProfile(crm, { billingRequests: [...requests, request] });
+    const savedRequests: JsonObject[] = Array.isArray(saved.billingRequests) ? saved.billingRequests : [];
+    res.json({ success: true, data: { request: savedRequests.find((item) => item.id === request.id) ?? request } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/billing/topup/:id/confirm', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManageBilling(crm)) throw new CustomError('Owner or billing permission required', 403);
+    const profile = await getSalonProfile(crm);
+    const requests: JsonObject[] = Array.isArray(profile.billingRequests) ? profile.billingRequests : [];
+    const request = requests.find((item) => item.id === req.params.id);
+    if (!request) throw new CustomError('Top-up request not found', 404);
+    if (request.status === 'CREDITED') {
+      return res.json({ success: true, idempotent: true, data: { request } });
+    }
+    if (request.status !== 'PENDING_REVIEW') throw new CustomError('Only pending receipts can be confirmed', 409);
+    const credited = { ...request, status: 'CREDITED', creditedAt: new Date().toISOString() };
+    const updated = await updateSalonProfile(crm, {
+      billingRequests: requests.map((item) => (item.id === request.id ? credited : item)),
+      prepaidCredits: Number(profile.prepaidCredits ?? 0) + Number(request.amountPkr ?? 0),
+    });
+    res.json({ success: true, data: { request: credited, profile: updated } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/appointments/:id/action', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    if (!appointmentObject) throw new CustomError('Salon suite is not applied', 409);
+    const record = await prisma.crmCustomRecord.findFirst({
+      where: {
+        id: req.params.id,
+        objectId: appointmentObject.id,
+        OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }],
+      },
+    });
+    if (!record) throw new CustomError('Appointment not found', 404);
+    const action = String(req.body?.action ?? '');
+    const data = (record.data ?? {}) as JsonObject;
+
+    if (action === 'mark_arrived') {
+      data.status = 'Checked In';
+      data.arrival_late = Boolean(req.body?.arrival_late);
+    } else if (action === 'in_chair') {
+      data.status = 'In Chair';
+    } else if (action === 'confirm_deposit') {
+      if (['Cancelled', 'No-Show', 'Completed'].includes(String(data.status ?? ''))) {
+        throw new CustomError('This appointment is closed and cannot confirm a deposit', 409);
+      }
+      if (data.deposit_status === 'CONFIRMED' && data.deposit_confirmed_at) {
+        return res.json({ success: true, idempotent: true, data: { id: record.id, data: record.data } });
+      }
+      const previousStatus = String(data.deposit_status ?? 'NONE');
+      data.deposit_status = 'CONFIRMED';
+      data.deposit_paid = true;
+      data.deposit_confirmed_at = new Date().toISOString();
+      data.deposit_confirmed_by = crm.userId;
+      data.deposit_source = req.body?.source === 'cash' ? 'cash_at_salon' : 'merchant_transfer';
+      data.slot_locked = true;
+      const auditLog = Array.isArray(data.audit_log) ? data.audit_log : [];
+      data.audit_log = [
+        ...auditLog,
+        {
+          at: new Date().toISOString(),
+          action: 'confirm_deposit',
+          actorUserId: crm.userId,
+          actorRole: crm.role ?? null,
+          previousDepositStatus: previousStatus,
+          nextDepositStatus: 'CONFIRMED',
+          receiptRef: data.receipt_ref ?? data.ref_code ?? null,
+          source: data.deposit_source,
+        },
+      ];
+    } else if (action === 'complete') {
+      data.status = 'Completed';
+      if (String(data.payment_mode ?? '') === 'Cash at Salon') {
+        data.deposit_status = 'CASH_AT_SALON';
+        data.deposit_paid = true;
+        data.deposit_source = 'cash_at_salon';
+      } else if (data.deposit_status === 'CONFIRMED') {
+        data.deposit_paid = true;
+        data.deposit_source = data.deposit_source ?? 'merchant_transfer';
+      }
+      data.slot_locked = true;
+      await billingEntry(crm, record, appointmentObject);
+    } else if (action === 'cancel') {
+      data.status = 'Cancelled';
+      data.recovery_status = 'Open';
+      const phone = String(data.guest_phone ?? '');
+      const message = `Your appointment has been released. Reply to this message or check the waitlist for an opening: ${process.env.PABANDI_PUBLIC_URL ?? 'https://pabandi.com'}/contact/salon`;
+      data.recovery_link = waitlistLink(phone, message);
+      data.recovery_fee_percent = Number((await getSalonProfile(crm)).recoveryFeePercent ?? 10);
+    } else {
+      throw new CustomError('Unknown salon action', 400);
+    }
+
+    const updated = await prisma.crmCustomRecord.update({ where: { id: record.id }, data: { data } });
+    res.json({ success: true, data: { id: updated.id, data: updated.data } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/waitlist/:waitlistId/claim', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const waitlistObject = await getSuiteObject(crm, 'Waitlist');
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    if (!waitlistObject || !appointmentObject) throw new CustomError('Salon suite is not applied', 409);
+    const waitlist = await prisma.crmCustomRecord.findFirst({
+      where: { id: req.params.waitlistId, objectId: waitlistObject.id, OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }] },
+    });
+    if (!waitlist) throw new CustomError('Waitlist entry not found', 404);
+    const appointmentId = String(req.body?.appointmentId ?? '');
+    if (!appointmentId) throw new CustomError('Appointment ID required', 400);
+    const appointment = await prisma.crmCustomRecord.findFirst({
+      where: { id: appointmentId, objectId: appointmentObject.id, OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }] },
+    });
+    if (!appointment) throw new CustomError('Appointment not found', 404);
+
+    const profile = await getSalonProfile(crm);
+    const wd = recordData(waitlist);
+    const ad = recordData(appointment);
+    wd.status = 'Claimed';
+    if (['Cancelled', 'No-Show'].includes(String(ad.status ?? ''))) ad.status = 'Confirmed';
+    ad.recovered_by_waitlist = true;
+    ad.recovery_status = 'Claimed';
+    ad.recovered_amount_pkr = Number(ad.deposit_amount ?? ad.price_pkr ?? 0);
+    ad.recovery_fee_percent = Number(profile.recoveryFeePercent ?? 10);
+    ad.recovered_by_waitlist_at = new Date().toISOString();
+
+    const updatedWaitlist = await prisma.crmCustomRecord.update({ where: { id: waitlist.id }, data: { data: wd } });
+    const updatedAppointment = await prisma.crmCustomRecord.update({ where: { id: appointment.id }, data: { data: ad } });
+    res.json({ success: true, data: { waitlist: updatedWaitlist.data, appointment: updatedAppointment.data } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/bridal/:id/action', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const bridalObject = await getSuiteObject(crm, 'Bridal & Events');
+    if (!bridalObject) throw new CustomError('Salon suite is not applied', 409);
+    const record = await prisma.crmCustomRecord.findFirst({
+      where: { id: req.params.id, objectId: bridalObject.id, OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }] },
+    });
+    if (!record) throw new CustomError('Bridal deal not found', 404);
+    const data = (record.data ?? {}) as JsonObject;
+    const action = String(req.body?.action ?? '');
+    if (action === 'move_stage') {
+      const stage = String(req.body?.stage ?? '');
+      if (!['Inquiry', 'Trial', 'Advance Deposit', 'Confirmed', 'Event Day', 'Completed'].includes(stage)) {
+        throw new CustomError('Invalid bridal stage', 400);
+      }
+      data.pipeline_stage = stage;
+    } else {
+      throw new CustomError('Unknown bridal action', 400);
+    }
+    const updated = await prisma.crmCustomRecord.update({ where: { id: record.id }, data: { data } });
+    res.json({ success: true, data: { id: updated.id, data: updated.data } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+export default router;

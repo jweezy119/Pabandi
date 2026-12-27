@@ -61,6 +61,49 @@ router.post('/:id/confirm-pickup', async (req: Request, res: Response) => {
 });
 
 /**
+ * POST /api/v1/public/magic/:id/salon-deposit
+ * Client acknowledges the protected deposit by entering the unique ref code
+ * (and optionally a receipt file name). This marks the appointment's deposit
+ * Pending for owner/coordinator confirmation; it never confirms payment.
+ */
+router.post('/:id/salon-deposit', async (req: Request, res: Response) => {
+  try {
+    const rawId = req.params.id?.trim();
+    if (!rawId) return res.status(400).json({ success: false, error: 'Magic link ID is required' });
+    const salonRecord = await prisma.crmCustomRecord.findUnique({
+      where: { id: rawId },
+      include: { object: true },
+    });
+    const data = (salonRecord?.data ?? {}) as Record<string, any>;
+    const isSalonAppointment = salonRecord?.object?.pluralName === 'Appointments'
+      && Boolean(data.guest_name)
+      && Boolean(data.start_at);
+    if (!isSalonAppointment) return res.status(404).json({ success: false, error: 'Salon appointment not found' });
+
+    const refCode = String(req.body?.refCode ?? data.ref_code ?? '').trim();
+    if (!refCode || refCode !== String(data.ref_code ?? '')) {
+      return res.status(400).json({ success: false, error: 'Ref code does not match this appointment' });
+    }
+    if (['Completed', 'Cancelled', 'No-Show'].includes(String(data.status ?? ''))) {
+      return res.status(409).json({ success: false, error: 'This appointment is no longer open for deposit confirmation' });
+    }
+
+    if (data.deposit_status === 'CONFIRMED' || data.deposit_status === 'CASH_AT_SALON') {
+      return res.json({ success: true, idempotent: true, data: { depositStatus: data.deposit_status, refCode, receiptFileName: data.receipt_file_name || null } });
+    }
+    data.deposit_status = 'DEPOSIT_PENDING';
+    data.receipt_ref = refCode;
+    data.receipt_file_name = req.body?.receiptFileName ? String(req.body.receiptFileName) : '';
+    data.deposit_received_at = new Date().toISOString();
+    await prisma.crmCustomRecord.update({ where: { id: salonRecord.id }, data: { data } });
+    return res.json({ success: true, data: { depositStatus: 'DEPOSIT_PENDING', refCode, receiptFileName: data.receipt_file_name || null } });
+  } catch (err: any) {
+    logger.error(`[MagicLink] Salon deposit update failed: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Could not record deposit acknowledgement' });
+  }
+});
+
+/**
  * GET /api/v1/public/magic/:id
  * Resolves a public booking or invoice magic link without requiring authentication.
  */
@@ -263,6 +306,100 @@ router.get('/:id', async (req: Request, res: Response) => {
           whatsappShareUrl: `https://wa.me/?text=${encodeURIComponent(shareText)}`,
         },
       });
+    }
+
+    // 1b. Check Salon & Beauty appointment (custom CRM record)
+    const salonRecord = await prisma.crmCustomRecord
+      .findUnique({ where: { id: rawId }, include: { object: true } })
+      .catch(() => null);
+    if (salonRecord?.object?.pluralName === 'Appointments') {
+      const data = (salonRecord.data ?? {}) as Record<string, any>;
+      const isSalonAppointment = Boolean(data.guest_name) && Boolean(data.start_at);
+      if (isSalonAppointment) {
+        const businessId = salonRecord.businessId || salonRecord.serviceBusinessId;
+        const [business, settings] = await Promise.all([
+          businessId
+            ? prisma.business.findUnique({
+                where: { id: businessId },
+                select: { id: true, name: true, logoUrl: true, slug: true, currency: true, trustScore: true, isVerified: true },
+              })
+            : null,
+          businessId
+            ? prisma.businessSettings.findUnique({ where: { businessId } })
+            : null,
+        ]);
+        const custom = (settings?.customFields ?? {}) as Record<string, any>;
+        const salonProfile = custom.SalonProfile && typeof custom.SalonProfile === 'object'
+          ? (custom.SalonProfile as Record<string, any>)
+          : {};
+        const merchantDeposit = salonProfile.merchantDeposit ?? {};
+        const refCode = String(data.ref_code ?? '');
+        const depositAmount = Number(data.deposit_amount ?? 0);
+        const depositStatus = String(data.deposit_status ?? (data.deposit_paid ? 'Paid' : 'None'));
+        const paymentMode = String(data.payment_mode ?? 'Cash at Salon');
+        const guestName = String(data.guest_name ?? 'Guest');
+        const serviceName = String(data.service ?? 'Service appointment');
+        const stylist = String(data.stylist ?? 'TBD');
+        const startAt = data.start_at ? String(data.start_at) : '';
+        const startTime = data.start_time ? ` ${data.start_time}` : '';
+        const endAt = data.end_at ? String(data.end_at) : '';
+        const endTime = data.end_time ? ` ${data.end_time}` : '';
+        const when = startAt ? `${startAt}${startTime}${endAt ? ` – ${endAt}${endTime}` : ''}` : 'Date/time to confirm';
+        const bizName = business?.name ?? 'Pabandi Salon';
+        const shareText = `Hi ${guestName}, your ${serviceName} appointment at ${bizName} is ${when}. Protected deposit via ${paymentMode}: ${depositAmount} PKR. Ref ${refCode || '—'}. Please do not send card numbers by message.`;
+        const isPaid = ['CONFIRMED', 'PAID', 'Paid', 'Confirmed'].includes(depositStatus) || Boolean(data.deposit_paid);
+        const isDepositPending = ['DEPOSIT_PENDING', 'Pending'].includes(depositStatus) || (!isPaid && !['NONE', 'None', 'CASH_AT_SALON', 'Cash at Salon'].includes(depositStatus));
+
+        return res.json({
+          success: true,
+          data: {
+            type: 'salon_appointment',
+            id: salonRecord.id,
+            title: serviceName,
+            description: `${guestName}${stylist ? ` · ${stylist}` : ''} · ${when}`,
+            amount: depositAmount,
+            currency: 'PKR',
+            pkrAmount: depositAmount,
+            status: isDepositPending ? 'Deposit Pending' : (data.status ?? 'Confirmed'),
+            isPaid,
+            depositStatus,
+            paymentMode,
+            depositAmount,
+            guest: { name: guestName, phone: data.guest_phone ?? null },
+            stylist,
+            when,
+            bridal: Boolean(data.bridal_priority),
+            protectedDeposit: true,
+            pabandiHoldsFunds: false,
+            merchantDeposit: {
+              raastId: merchantDeposit.raastId ?? null,
+              iban: merchantDeposit.iban ?? null,
+              jazzCash: merchantDeposit.jazzCash ?? null,
+              easyPaisa: merchantDeposit.easyPaisa ?? null,
+              walletProvider: merchantDeposit.walletProvider ?? null,
+              walletNumber: merchantDeposit.walletNumber ?? null,
+              accountTitle: merchantDeposit.accountTitle ?? null,
+            },
+            refCode,
+            whatsappShareText: shareText,
+            whatsappShareUrl: `https://wa.me/?text=${encodeURIComponent(shareText)}`,
+            business: {
+              id: business?.id ?? null,
+              name: bizName,
+              logoUrl: business?.logoUrl ?? null,
+              slug: business?.slug ?? null,
+              trustScore: business?.trustScore ?? 70,
+              isVerified: Boolean(business?.isVerified),
+            },
+            client: {
+              id: null,
+              name: guestName,
+              email: null,
+              phone: data.guest_phone ?? null,
+            },
+          },
+        });
+      }
     }
 
     // 2. Check Booking

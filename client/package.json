@@ -84,6 +84,7 @@
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "test:e2e": "playwright test",
+    "test:crm-builder": "playwright test --config=playwright.crm-builder.config.ts",
     "test:contrast": "playwright test --config=playwright.contrast.config.ts",
     "test:contrast-sweep": "playwright test --config=playwright.sweep.config.ts",
     "test:audit-panel": "playwright test --config=playwright.auth-ui.config.ts",

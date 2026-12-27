@@ -134,6 +134,8 @@ const InviteAcceptPage = lazy(() => import('./pages/auth/InviteAcceptPage').then
 const ModulesSettingsPage = lazy(() => import('./pages/crm/settings/ModulesSettingsPage'));
 const SettingsHubPage = lazy(() => import('./pages/crm/settings/SettingsHubPage').then((m) => ({ default: m.SettingsHubPage })));
 const BusinessProfilePage = lazy(() => import('./pages/crm/settings/BusinessProfilePage').then((m) => ({ default: m.BusinessProfilePage })));
+const SalonSetupPage = lazy(() => import('./pages/contact/settings/SalonSetupPage').then((m) => ({ default: m.default })));
+const SalonBillingPage = lazy(() => import('./pages/contact/settings/SalonBillingPage').then((m) => ({ default: m.default })));
 const CustomFieldsPage = lazy(() => import('./pages/crm/settings/CustomFieldsPage').then((m) => ({ default: m.CustomFieldsPage })));
 const PipelineSettingsPage = lazy(() => import('./pages/crm/settings/PipelineSettingsPage'));
 const ServiceCatalogPage = lazy(() => import('./pages/crm/settings/ServiceCatalogPage').then((m) => ({ default: m.ServiceCatalogPage })));
@@ -167,6 +169,10 @@ const ShortLinkBookingPage = lazy(() => import('./pages/ShortLinkBookingPage'));
 // the same screen done properly — client typeahead, calendar view, filters — and it
 // had never been routed. Both existed; only the one nobody wanted was live.
 const ContactJobsPage = lazy(() => import('./pages/contact/ContactJobsPage'));
+const SalonSuitePage = lazy(() => import('./pages/contact/SalonSuitePage'));
+const SalonLoginPage = lazy(() => import('./pages/contact/SalonLoginPage'));
+const SalonClaimPage = lazy(() => import('./pages/contact/SalonClaimPage'));
+const SalonCrudPage = lazy(() => import('./pages/contact/SalonCrudPage'));
 const ContactJobDetailPage = lazy(() => import('./pages/crm/ContactJobDetailPage').then((m) => ({ default: m.ContactJobDetailPage })));
 const ContactInvoiceDetailPage = lazy(() => import('./pages/crm/ContactInvoiceDetailPage'));
 const ContactMoneyFlowPage = lazy(() => import('./pages/contact/ContactMoneyFlowPage'));
@@ -425,6 +431,8 @@ function AnimatedAppRoutes() {
             <Route path="contact/objects/:objectId" element={<FeatureGate feature="clients"><CustomObjectPage /></FeatureGate>} />
             <Route path="contact/clients/:id" element={<FeatureGate feature="clients"><ContactClientDetailPage /></FeatureGate>} />
             <Route path="contact/jobs" element={<FeatureGate feature="jobs"><ContactJobsPage /></FeatureGate>} />
+            <Route path="contact/salon" element={<SalonSuitePage />} />
+            <Route path="contact/salon/crud" element={<SalonCrudPage />} />
             <Route path="contact/jobs/:id" element={<FeatureGate feature="jobs"><ContactJobDetailPage /></FeatureGate>} />
             <Route path="contact/deals" element={<FeatureGate feature="deals"><ContactDealsPage /></FeatureGate>} />
             <Route path="contact/deals/:id" element={<FeatureGate feature="deals"><ContactDealDetailPage /></FeatureGate>} />
@@ -441,6 +449,8 @@ function AnimatedAppRoutes() {
             <Route path="dashboard/trust-passport" element={<TrustPassportTab />} />
             <Route path="contact/settings" element={<SettingsHubPage />} />
             <Route path="contact/settings/profile" element={<BusinessProfilePage />} />
+            <Route path="contact/settings/salon-setup" element={<SalonSetupPage />} />
+            <Route path="contact/settings/salon-billing" element={<SalonBillingPage />} />
             <Route path="contact/settings/modules" element={<ModulesSettingsPage />} />
             <Route path="business-os" element={<BusinessWorkspaceShell />} />
             <Route path="contact/settings/custom-fields" element={<CustomFieldsPage />} />
@@ -563,6 +573,8 @@ function AnimatedAppRoutes() {
               public <Layout> group"; they had not. Top level, beside /verify-trust,
               is where this app already puts standalone public pages. Moving them INTO
               <Layout> would wrap a self-contained screen in marketing chrome. */}
+          <Route path="claim/:token" element={<SalonClaimPage />} />
+          <Route path="contact/salon/login" element={<SalonLoginPage />} />
           <Route path="b/:id" element={<MagicLinkPage />} />
           <Route path="pay/:invoiceId" element={<MagicLinkPage />} />
           <Route path="invoice/:id" element={<MagicLinkPage />} />

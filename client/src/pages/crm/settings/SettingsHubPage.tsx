@@ -9,6 +9,8 @@ export function SettingsHubPage() {
 
   const settingsCards = [
     { id: 'profile', icon: 'storefront', title: 'Business Profile', desc: 'Name, logo, address, timezone', path: '/contact/settings/profile' },
+    { id: 'salon-setup', icon: 'content_cut', title: 'Salon & Beauty Setup', desc: 'Merchant account, top 5 services, deposit rules', path: '/contact/settings/salon-setup' },
+    { id: 'salon-billing', icon: 'receipt_long', title: 'Pabandi Billing', desc: 'Top-up packs, receipts, prepaid balance (separate from guest deposits)', path: '/contact/settings/salon-billing' },
     { id: 'subscription', icon: 'paid', title: 'Subscription & Billing', desc: 'Tier, saas credit, invoices', path: '/contact/settings/subscription' },
     { id: 'modules', icon: 'extension', title: 'Modules', desc: 'Toggle features and CRM modules', path: '/contact/settings/modules' },
     { id: 'custom-fields', icon: 'text_fields', title: 'Custom Fields', desc: 'Define fields for CRM records', path: '/contact/settings/custom-fields' },

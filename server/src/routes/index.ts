@@ -17,6 +17,7 @@ apiRouter.use('/auth/social', microsoftAuthRoutes);
 // route file fails and takes every integration suite down before it starts.
 import openapiRoutes from './openapi.routes';
 import crmNextRoutes from './crm-next.routes';
+import magicLinkRoutes from './magicLink.routes';
 apiRouter.use(openapiRoutes);
 
 // Helper for lazy loading domain routes to keep startup memory low (Render 512MB RAM constraint)
@@ -64,12 +65,7 @@ try {
   // Optional
 }
 
-try {
-  const magicLinkRouter = require('./magicLink.routes');
-  apiRouter.use('/public/magic', magicLinkRouter.default || magicLinkRouter);
-} catch {
-  // Optional
-}
+apiRouter.use('/public/magic', magicLinkRoutes);
 
 try {
   const statsRoutes = require('./stats.routes');
@@ -182,6 +178,9 @@ const domainRoutes: [string, string][] = [
   ['/agents/x402', './x402Agent.routes'],
   ['/agents', './agent.routes'],
   ['/pabandi', './agent.routes'],
+
+  ['/salon', './salon.routes'],
+  ['/salon-claim', './salonClaim.routes'],
 
   // 11. Agentic Auto Repair vertical (NHTSA VIN decoder + RepairOrders + Trust Guardrails)
   ['/vehicles', './vehicles.routes'],

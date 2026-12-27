@@ -63,6 +63,10 @@ export function buildContactNavGroups(
     def('/contact/jobs', label(L.jobs, 'Jobs'), 'work', 'jobs'),
   ];
 
+  if (settings?.vertical === 'salon') {
+    workspace.push(def('/contact/salon', 'Salon Suite', 'spa', null, ['OWNER', 'COORDINATOR', 'TECHNICIAN']));
+  }
+
   if (role !== 'TECHNICIAN') {
     workspace.push(
       def(
@@ -107,7 +111,7 @@ export function buildContactNavGroups(
       .filter((d) => visible(d.feature) && (!d.roles || d.roles.includes(role)))
       .filter((d) => {
         if (role !== 'TECHNICIAN') return true;
-        return ['/contact', '/contact/clients', '/contact/jobs', '/contact/activities', '/contact/tasks'].includes(d.item.path);
+        return ['/contact', '/contact/clients', '/contact/jobs', '/contact/salon', '/contact/activities', '/contact/tasks'].includes(d.item.path);
       })
       .map((d) => {
         const item: NavItem = { ...d.item };
