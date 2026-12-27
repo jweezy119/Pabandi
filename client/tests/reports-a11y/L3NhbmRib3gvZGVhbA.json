@@ -1,0 +1,51 @@
+{
+ "route": "/sandbox/deal",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": false,
+ "violations": [
+  {
+   "id": "heading-order",
+   "impact": "moderate",
+   "help": "Heading levels should only increase by one",
+   "nodes": 1,
+   "targets": [
+    [
+     ".bg-\\[\\#1a1612\\].rounded-3xl.p-6:nth-child(1) > .gap-3.items-center.mb-4 > h3"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-one-main",
+   "impact": "moderate",
+   "help": "Document should have one main landmark",
+   "nodes": 1,
+   "targets": [
+    [
+     "html"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "region",
+   "impact": "moderate",
+   "help": "All page content should be contained by landmarks",
+   "nodes": 9,
+   "targets": [
+    [
+     ".sm\\:flex-row"
+    ],
+    [
+     ".bg-\\[\\#1a1612\\].rounded-3xl.p-6:nth-child(1) > .gap-3.items-center.mb-4 > h3"
+    ],
+    [
+     ".bg-\\[\\#1a1612\\].rounded-3xl.p-6:nth-child(1) > .justify-between.text-\\[\\#BFB3A3\\].mb-2"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

@@ -1,0 +1,45 @@
+{
+ "route": "/business/register",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": true,
+ "violations": [
+  {
+   "id": "heading-order",
+   "impact": "moderate",
+   "help": "Heading levels should only increase by one",
+   "nodes": 1,
+   "targets": [
+    [
+     ".justify-between.mb-8.items-center > .sm\\:text-lg.text-base"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "image-redundant-alt",
+   "impact": "minor",
+   "help": "Alternative text of images should not be repeated as text",
+   "nodes": 1,
+   "targets": [
+    [
+     "img"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "landmark-unique",
+   "impact": "moderate",
+   "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+   "nodes": 1,
+   "targets": [
+    [
+     ".md\\:flex"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

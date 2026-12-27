@@ -1,0 +1,21 @@
+{
+ "route": "/booking/flow",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": false,
+ "violations": [
+  {
+   "id": "page-has-heading-one",
+   "impact": "moderate",
+   "help": "Page should contain a level-one heading",
+   "nodes": 1,
+   "targets": [
+    [
+     "html"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

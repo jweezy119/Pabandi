@@ -1,0 +1,39 @@
+{
+ "route": "/admin/whatsapp",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": false,
+ "violations": [
+  {
+   "id": "landmark-one-main",
+   "impact": "moderate",
+   "help": "Document should have one main landmark",
+   "nodes": 1,
+   "targets": [
+    [
+     "html"
+    ]
+   ],
+   "summary": []
+  },
+  {
+   "id": "region",
+   "impact": "moderate",
+   "help": "All page content should be contained by landmarks",
+   "nodes": 4,
+   "targets": [
+    [
+     ".w-14"
+    ],
+    [
+     "h1"
+    ],
+    [
+     "p"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

@@ -1,0 +1,21 @@
+{
+ "route": "/search",
+ "status": 200,
+ "title": "Discover · Pabandi",
+ "gated": true,
+ "violations": [
+  {
+   "id": "image-redundant-alt",
+   "impact": "minor",
+   "help": "Alternative text of images should not be repeated as text",
+   "nodes": 1,
+   "targets": [
+    [
+     "img"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": []
+}

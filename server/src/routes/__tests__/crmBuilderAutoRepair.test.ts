@@ -30,7 +30,16 @@ const EXISTING_OBJECT = {
   pluralName: 'Repair Orders',
   businessId: 'biz_1',
   serviceBusinessId: 'biz_1',
-  fields: [],
+  fields: Array.from({ length: 27 }, (_, index) => ({
+    id: `field_${index}`,
+    objectId: 'obj_repair_orders',
+    name: `field_${index}`,
+    label: `Field ${index + 1}`,
+    type: 'text',
+    options: null,
+    required: false,
+    position: index,
+  })),
 };
 
 describe('Auto Repair blueprint idempotency', () => {
@@ -85,6 +94,12 @@ describe('Auto Repair blueprint idempotency', () => {
     const secondBody: any = await second.json();
     expect(secondBody.idempotent).toBe(true);
     expect(secondBody.data.id).toBe('obj_repair_orders');
+    expect(secondBody.data.fields).toHaveLength(27);
+    expect(mockPrisma.crmObjectDefinition.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        include: { fields: { orderBy: { position: 'asc' } } },
+      }),
+    );
 
     expect(mockPrisma.crmObjectDefinition.create).toHaveBeenCalledTimes(1);
     expect(mockPrisma.crmObjectDefinition.findFirst).toHaveBeenCalledTimes(2);
@@ -92,5 +107,99 @@ describe('Auto Repair blueprint idempotency', () => {
     expect(payload.name).toBe('Repair Order');
     expect(payload.pluralName).toBe('Repair Orders');
     expect(payload.fields.create).toHaveLength(27);
+  });
+
+  it('reuses the existing Home Service Job object on the second apply', async () => {
+    const homeObject = {
+      id: 'obj_home_jobs',
+      name: 'Home Service Job',
+      pluralName: 'Home Service Jobs',
+      fields: Array.from({ length: 29 }, (_, index) => ({
+        id: `home_field_${index}`,
+        objectId: 'obj_home_jobs',
+        name: `home_field_${index}`,
+        label: `Home field ${index + 1}`,
+        type: 'text',
+        options: null,
+        required: false,
+        position: index,
+      })),
+    };
+    mockPrisma.crmObjectDefinition.findFirst.mockReset();
+    mockPrisma.crmObjectDefinition.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(homeObject);
+    mockPrisma.crmObjectDefinition.create.mockReset();
+    mockPrisma.crmObjectDefinition.create.mockResolvedValue({
+      id: 'obj_home_jobs_new',
+      name: 'Home Service Job',
+      pluralName: 'Home Service Jobs',
+      fields: [],
+    });
+
+    const first = await fetch(`${baseUrl}/api/v1/crm/builder/templates/builtin:home-services/use`, {
+      method: 'POST',
+    });
+    expect(first.status).toBe(201);
+    const firstBody: any = await first.json();
+    expect(firstBody.data.id).toBe('obj_home_jobs_new');
+    expect(firstBody.idempotent).toBeUndefined();
+    const homePayload = mockPrisma.crmObjectDefinition.create.mock.calls[0][0].data;
+    expect(homePayload.fields.create).toHaveLength(29);
+
+    const second = await fetch(`${baseUrl}/api/v1/crm/builder/templates/builtin:home-services/use`, {
+      method: 'POST',
+    });
+    expect(second.status).toBe(200);
+    const secondBody: any = await second.json();
+    expect(secondBody.idempotent).toBe(true);
+    expect(secondBody.data.id).toBe('obj_home_jobs');
+    expect(secondBody.data.fields).toHaveLength(29);
+    expect(mockPrisma.crmObjectDefinition.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the existing Beauty Appointment object on the second apply', async () => {
+    const salonObject = {
+      id: 'obj_beauty_appointments',
+      name: 'Beauty Appointment',
+      pluralName: 'Beauty Appointments',
+      fields: Array.from({ length: 23 }, (_, index) => ({
+        id: `salon_field_${index}`,
+        objectId: 'obj_beauty_appointments',
+        name: `salon_field_${index}`,
+        label: `Salon field ${index + 1}`,
+        type: 'text',
+        options: null,
+        required: false,
+        position: index,
+      })),
+    };
+    mockPrisma.crmObjectDefinition.findFirst.mockReset();
+    mockPrisma.crmObjectDefinition.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(salonObject);
+    mockPrisma.crmObjectDefinition.create.mockReset();
+    mockPrisma.crmObjectDefinition.create.mockResolvedValue({
+      id: 'obj_beauty_appointments_new',
+      name: 'Beauty Appointment',
+      pluralName: 'Beauty Appointments',
+      fields: [],
+    });
+
+    const first = await fetch(`${baseUrl}/api/v1/crm/builder/templates/builtin:salon/use`, {
+      method: 'POST',
+    });
+    expect(first.status).toBe(201);
+    const firstBody: any = await first.json();
+    expect(firstBody.data.id).toBe('obj_beauty_appointments_new');
+    expect(firstBody.idempotent).toBeUndefined();
+    const salonPayload = mockPrisma.crmObjectDefinition.create.mock.calls[0][0].data;
+    expect(salonPayload.fields.create).toHaveLength(23);
+
+    const second = await fetch(`${baseUrl}/api/v1/crm/builder/templates/builtin:salon/use`, {
+      method: 'POST',
+    });
+    expect(second.status).toBe(200);
+    const secondBody: any = await second.json();
+    expect(secondBody.idempotent).toBe(true);
+    expect(secondBody.data.id).toBe('obj_beauty_appointments');
+    expect(secondBody.data.fields).toHaveLength(23);
+    expect(mockPrisma.crmObjectDefinition.create).toHaveBeenCalledTimes(1);
   });
 });

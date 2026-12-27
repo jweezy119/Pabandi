@@ -1,0 +1,8 @@
+{
+ "route": "/verify-trust",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": true,
+ "violations": [],
+ "serious": []
+}

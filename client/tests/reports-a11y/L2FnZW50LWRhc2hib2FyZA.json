@@ -1,0 +1,40 @@
+{
+ "route": "/agent-dashboard",
+ "status": 200,
+ "title": "Pabandi | Commitment, Secured.",
+ "gated": true,
+ "violations": [
+  {
+   "id": "color-contrast",
+   "impact": "serious",
+   "help": "Elements must meet minimum color contrast ratio thresholds",
+   "nodes": 2,
+   "targets": [
+    [
+     ".shadow > span"
+    ],
+    [
+     ".hover\\:underline"
+    ]
+   ],
+   "summary": []
+  }
+ ],
+ "serious": [
+  {
+   "id": "color-contrast",
+   "impact": "serious",
+   "help": "Elements must meet minimum color contrast ratio thresholds",
+   "nodes": 2,
+   "targets": [
+    [
+     ".shadow > span"
+    ],
+    [
+     ".hover\\:underline"
+    ]
+   ],
+   "summary": []
+  }
+ ]
+}
