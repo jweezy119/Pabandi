@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { effectiveMode } from '../utils/accountMode';
 import { BusinessModeGate } from './BusinessModeGate';
@@ -39,6 +39,23 @@ export function BusinessGuard({ children }: { children: React.ReactNode }) {
   }
 
   return <>{children}</>;
+}
+
+export function SalonGuard({ children }: { children: React.ReactNode }) {
+  const { user, isAuthenticated } = useAuthStore();
+
+  // Salon screens are self-contained: they own their pill dock, theme and simple/advanced
+  // toggles, and must not inherit ContactOS chrome (or its escrow/wallet nav). Signed-out
+  // owners land on the salon sign-in, not the generic account login.
+  if (!isAuthenticated) {
+    return <Navigate to="/contact/salon/login" replace state={{ from: window.location.pathname }} />;
+  }
+
+  if (effectiveMode(user) !== 'business') {
+    return <BusinessModeGate />;
+  }
+
+  return <>{children ?? <Outlet />}</>;
 }
 
 export function PersonalGuard({ children }: { children: React.ReactNode }) {

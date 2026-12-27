@@ -116,6 +116,10 @@ export const SALON_SUITE: SalonSuiteObject[] = [
     fields: [
       { name: 'name', label: 'Name', type: 'text', required: true },
       { name: 'role', label: 'Role', type: 'select', options: ['Stylist', 'Chair', 'Coordinator', 'Owner'] },
+      { name: 'phone', label: 'Phone / WhatsApp', type: 'phone' },
+      { name: 'email', label: 'Email', type: 'email' },
+      { name: 'claim_link', label: 'Claim link', type: 'link' },
+      { name: 'is_demo', label: 'Example / demo', type: 'boolean' },
       { name: 'skills', label: 'Skills', type: 'longText' },
       { name: 'work_days', label: 'Work days', type: 'text' },
       { name: 'hours', label: 'Hours', type: 'text' },
@@ -249,8 +253,48 @@ export async function applySalonSuite(
     orderBy: { position: 'asc' },
   });
 
+  // Additive nullable migration: new businesses get the full suite on create;
+  // existing salons get the new optional stylist fields without a destructive
+  // data migration. Old records simply leave the new fields null/undefined.
+  const syncedObjects = await Promise.all(
+    objects.map(async (object: any) => {
+      const spec = SALON_SUITE.find((entry) => entry.pluralName === object.pluralName);
+      if (!spec) return object;
+      const existingFields = Array.isArray(object.fields) ? object.fields : [];
+      if (existingFields.length === 0) return object;
+      const existingNames = new Set(existingFields.map((field: any) => field.name));
+      const missing = spec.fields.filter((field) => !existingNames.has(field.name));
+      if (missing.length === 0) return object;
+      if (!prisma.crmFieldDefinition?.create) return object;
+
+      await prisma.$transaction(
+        missing.map((field, index) =>
+          prisma.crmFieldDefinition.create({
+            data: {
+              objectId: object.id,
+              name: field.name,
+              label: field.label,
+              type: field.type,
+              options: field.options,
+              required: Boolean(field.required),
+              position: existingFields.length + index,
+            },
+          }),
+        ),
+      );
+
+      return {
+        ...object,
+        fields: [
+          ...existingFields,
+          ...missing.map((field, index) => ({ ...field, id: `${object.id}:${field.name}:${index}` })),
+        ],
+      };
+    }),
+  );
+
   return {
-    objects,
+    objects: syncedObjects,
     created: created.length,
     reused: existing.length,
     idempotent: created.length === 0,

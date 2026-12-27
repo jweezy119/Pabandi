@@ -118,6 +118,7 @@ playwright/.cache/
 client/playwright/.auth/
 client/tests/reports/
 client/tests/reports-auth*/
+client/scratch/
 
 server/uploads/
 

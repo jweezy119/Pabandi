@@ -145,7 +145,7 @@ async function injectAuth(page: import('@playwright/test').Page) {
 async function mockSalonApi(page: import('@playwright/test').Page, initialObjects: any[] = SUITE_OBJECTS) {
   let currentObjects = initialObjects;
   await page.route('**/api/v1/salon/objects', (route) => route.fulfill({ json: { success: true, data: { objects: currentObjects } } }));
-  await page.route('**/api/v1/salon/board*', (route) => route.fulfill({ json: { success: true, data: { date: '2026-12-27', appointments: [APPOINTMENT], stylists: [], canManage: true, role: 'BUSINESS_OWNER' } } }));
+  await page.route('**/api/v1/salon/calendar*', (route) => route.fulfill({ json: { success: true, data: { date: '2026-12-27', appointments: [APPOINTMENT], stylists: [], canManage: true, role: 'BUSINESS_OWNER' } } }));
   await page.route('**/api/v1/salon/bridal', (route) => route.fulfill({ json: { success: true, data: { deals: [DEAL] } } }));
   await page.route('**/api/v1/salon/waitlist', (route) => route.fulfill({ json: { success: true, data: { entries: [WAITLIST] } } }));
   await page.route('**/api/v1/salon/dashboard', (route) => route.fulfill({ json: { success: true, data: DASHBOARD } }));
@@ -170,21 +170,23 @@ test.describe('Salon & Beauty suite', () => {
 
     await page.goto('/contact/salon');
     await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
-    await expect(page.getByText("Today's appointments")).toBeVisible();
-    await expect(page.getByText('Ayesha')).toBeVisible();
-    await expect(page.getByText('1 pending deposit')).toBeVisible();
+    await expect(page.getByText('Upcoming appointments')).toBeVisible();
+    await expect(page.getByText('Ayesha').first()).toBeVisible();
+    await expect(page.getByText('Pending deposits')).toBeVisible();
     await expect(page.getByText('No-Show Shield')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Advanced / Full CRM' }).click();
     await expect(page.getByText('No-Show Shield')).toBeVisible();
     await expect(page.getByText('92%')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Bridal & Events' }).click();
+    await page.getByRole('button', { name: 'Calendar / Appointments' }).first().click();
+    await page.getByRole('menuitem', { name: 'Bridal & Events' }).click();
     await expect(page.getByText('Zara')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Trial/ }).first()).toBeVisible();
+    await expect(page.getByText(/trial/i).first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Monetization' }).click();
-    await expect(page.getByText('Pabandi collection QR')).toBeVisible();
+    await page.getByRole('button', { name: 'Sales / Money' }).first().click();
+    await page.getByRole('menuitem', { name: 'Deposits & Invoices' }).click();
+    await expect(page.getByText('Pabandi Billing & protected deposits')).toBeVisible();
     await expect(page.getByText('Pabandi never holds or fronts PKR').first()).toBeVisible();
 
     const body = (await page.locator('main').last().innerText()).toLowerCase();
@@ -204,8 +206,8 @@ test.describe('Salon & Beauty suite', () => {
     await page.goto('/contact/salon');
     await expect(page.getByText('Salon & Beauty suite not applied')).toBeVisible();
     await page.getByRole('button', { name: 'Apply the suite' }).click();
-    await expect(page.getByText('Today / Chair Board')).toBeVisible();
-    await expect(page.getByText('Ayesha')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
+    await expect(page.getByText('Ayesha').first()).toBeVisible();
   });
 
 });
@@ -220,11 +222,10 @@ test('cancel releases the slot and exposes the generated waitlist link', async (
   });
   await page.addInitScript(() => localStorage.setItem('pabandi_install_prompt_dismissed', '1'));
   await page.goto('/contact/salon');
-  await page.getByRole('button', { name: /Open details for Ayesha/ }).click();
+  await page.getByRole('button', { name: /Open details for Ayesha/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Appointment details' })).toBeVisible();
-  await page.locator('summary', { hasText: 'More' }).click();
-  await page.getByRole('button', { name: 'Cancel' }).first().click();
-  await expect(page.getByText('Cancel and recover slot')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel & recover slot' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Cancel and recover slot' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel & release slot' }).click();
   await expect(page.getByText(/wa\.me\//).first()).toBeVisible();
 });
@@ -234,7 +235,7 @@ test('WhatsApp composer shows the full booking confirmation with protected depos
   await mockSalonApi(page);
   await page.addInitScript(() => localStorage.setItem('pabandi_install_prompt_dismissed', '1'));
   await page.goto('/contact/salon');
-  await page.getByRole('button', { name: /Open details for Ayesha/ }).click();
+  await page.getByRole('button', { name: /Open details for Ayesha/ }).first().click();
   await page.getByRole('button', { name: 'WhatsApp' }).first().click();
   await expect(page.getByText('Message preview')).toBeVisible();
   await expect(page.getByText(/Hair/).first()).toBeVisible();
@@ -436,7 +437,7 @@ test.describe('Salon Magic Link', () => {
     }));
     await page.goto('/claim/claim_token_123?biz=biz_1');
     await expect(page).toHaveURL('/contact/salon');
-    await expect(page.getByText('Today / Chair Board')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
   });
 
   test('owner claim generator creates a one-time link with a WhatsApp prefilled message', async ({ page }) => {

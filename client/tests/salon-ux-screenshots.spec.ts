@@ -130,7 +130,7 @@ async function setupSalon(page: Page) {
     );
   });
   await page.route('**/api/v1/salon/objects', (route) => route.fulfill({ json: { success: true, data: { objects: SUITE_OBJECTS } } }));
-  await page.route('**/api/v1/salon/board*', (route) =>
+  await page.route('**/api/v1/salon/calendar*', (route) =>
     route.fulfill({ json: { success: true, data: { date: '2026-12-27', appointments: [APPOINTMENT], stylists: [], canManage: true, role: 'BUSINESS_OWNER' } } }),
   );
   await page.route('**/api/v1/salon/bridal', (route) => route.fulfill({ json: { success: true, data: { deals: [] } } }));
@@ -146,7 +146,7 @@ test('salon home desktop', async ({ page }) => {
   await setupSalon(page);
   await page.goto('/contact/salon');
   await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
-  await expect(page.getByText('Ayesha')).toBeVisible();
+  await expect(page.getByText('Ayesha').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
   await page.screenshot({ path: `${OUT}/salon-home.png`, fullPage: true });
 });

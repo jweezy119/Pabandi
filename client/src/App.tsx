@@ -171,6 +171,7 @@ const ShortLinkBookingPage = lazy(() => import('./pages/ShortLinkBookingPage'));
 // had never been routed. Both existed; only the one nobody wanted was live.
 const ContactJobsPage = lazy(() => import('./pages/contact/ContactJobsPage'));
 const SalonSuitePage = lazy(() => import('./pages/contact/SalonSuitePage'));
+const SalonStudioPage = lazy(() => import('./pages/contact/SalonStudioPage'));
 const SalonLoginPage = lazy(() => import('./pages/contact/SalonLoginPage'));
 const SalonClaimPage = lazy(() => import('./pages/contact/SalonClaimPage'));
 const SalonCrudPage = lazy(() => import('./pages/contact/SalonCrudPage'));
@@ -219,7 +220,7 @@ function FeatureGate({ feature, children }: { feature: string; children: React.R
 
 import { AppShell } from './components/AppShell';
 import DashboardLayout from './components/DashboardLayout';
-import { BusinessGuard, PersonalGuard } from './components/RouteGuards';
+import { BusinessGuard, PersonalGuard, SalonGuard } from './components/RouteGuards';
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
 import { hasLoggedOutFlag } from './store/authStore';
@@ -432,8 +433,6 @@ function AnimatedAppRoutes() {
             <Route path="contact/objects/:objectId" element={<FeatureGate feature="clients"><CustomObjectPage /></FeatureGate>} />
             <Route path="contact/clients/:id" element={<FeatureGate feature="clients"><ContactClientDetailPage /></FeatureGate>} />
             <Route path="contact/jobs" element={<FeatureGate feature="jobs"><ContactJobsPage /></FeatureGate>} />
-            <Route path="contact/salon" element={<SalonSuitePage />} />
-            <Route path="contact/salon/crud" element={<SalonCrudPage />} />
             <Route path="contact/jobs/:id" element={<FeatureGate feature="jobs"><ContactJobDetailPage /></FeatureGate>} />
             <Route path="contact/deals" element={<FeatureGate feature="deals"><ContactDealsPage /></FeatureGate>} />
             <Route path="contact/deals/:id" element={<FeatureGate feature="deals"><ContactDealDetailPage /></FeatureGate>} />
@@ -580,6 +579,16 @@ function AnimatedAppRoutes() {
           <Route path="b/:id" element={<MagicLinkPage />} />
           <Route path="pay/:invoiceId" element={<MagicLinkPage />} />
           <Route path="invoice/:id" element={<MagicLinkPage />} />
+
+          {/* Salon studio routes are deliberately outside <Layout>/ContactOSLayoutRoute:
+            they render their own pill dock, ambient light and simple/advanced
+            chrome. Keeping them under the shared shell leaks escrow/wallet nav
+            onto salon screens. */}
+          <Route element={<SalonGuard />}>
+            <Route path="contact/salon" element={<SalonStudioPage />} />
+            <Route path="contact/salon/today" element={<SalonSuitePage />} />
+            <Route path="contact/salon/crud" element={<SalonCrudPage />} />
+          </Route>
 
           {/* ALL other routes inside Layout */}
           <Route element={<Layout />}>

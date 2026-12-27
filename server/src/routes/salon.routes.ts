@@ -178,6 +178,7 @@ const CRUD_OBJECTS: Record<string, string> = {
   services: 'Service Menu',
   stylists: 'Stylists & Chairs',
   guests: 'Guests',
+  reminders: 'Reminders',
 };
 
 function pickFields(body: JsonObject, object: any): JsonObject {
@@ -320,6 +321,104 @@ router.get('/board', async (req: AuthRequest, res, next) => {
       success: true,
       data: {
         date: target,
+        appointments,
+        stylists: stylists.map((s: any) => ({ id: s.id, name: s.data.name, role: s.data.role, active: s.data.active !== false, chairRoomType: s.data.chair_room_type })),
+        canManage: canManage(crm),
+        role: crm.role ?? null,
+      },
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete('/crud/:kind/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const kind = String(req.params.kind ?? '');
+    const object = await getCrudObject(crm, kind);
+    const result = await prisma.crmCustomRecord.deleteMany({
+      where: {
+        id: String(req.params.id ?? ''),
+        objectId: object.id,
+        OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }],
+      },
+    });
+    if (result.count === 0) throw new CustomError('Record not found', 404);
+    res.json({ success: true, data: { deleted: true } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get('/calendar', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    const stylistObject = await getSuiteObject(crm, 'Stylists & Chairs');
+    const stylists = stylistObject ? await getRecords(crm, stylistObject.id) : [];
+
+    const today = new Date().toISOString().slice(0, 10);
+    const start = String(req.query.start ?? today);
+    const end = String(req.query.end ?? today);
+
+    if (!appointmentObject) {
+      return res.json({
+        success: true,
+        data: { start, end, appointments: [], stylists: [], canManage: canManage(crm), role: crm.role ?? null },
+      });
+    }
+
+    const records = await getRecords(crm, appointmentObject.id);
+    let appointments = records.map((record) => {
+      const startAt = fieldValue(record, appointmentObject, 'start_at');
+      const key = dayKey(startAt) || dayKey(record.createdAt);
+      return {
+        id: record.id,
+        objectId: appointmentObject.id,
+        data: record.data,
+        createdAt: record.createdAt,
+        start_at: startAt ?? null,
+        end_at: fieldValue(record, appointmentObject, 'end_at') ?? null,
+        start_time: fieldValue(record, appointmentObject, 'start_time') ?? null,
+        end_time: fieldValue(record, appointmentObject, 'end_time') ?? null,
+        dateKey: key,
+        status: String(fieldValue(record, appointmentObject, 'status') ?? 'Inquiry'),
+        depositStatus: depositBadge(record, appointmentObject),
+        depositAmount: Number(fieldValue(record, appointmentObject, 'deposit_amount') ?? 0),
+        paymentMode: String(fieldValue(record, appointmentObject, 'payment_mode') ?? 'Cash at Salon'),
+        bridal: Boolean(fieldValue(record, appointmentObject, 'bridal_priority')),
+        recoveredByWaitlist: Boolean(fieldValue(record, appointmentObject, 'recovered_by_waitlist')),
+        refCode: String(fieldValue(record, appointmentObject, 'ref_code') ?? ''),
+        canManage: canManage(crm),
+        role: crm.role ?? null,
+      };
+    });
+
+    appointments = appointments.filter((appointment) => appointment.dateKey >= start && appointment.dateKey <= end);
+
+    // Technicians see their own work only. The suite stores the linked user id
+    // when one is available; otherwise fall back to a stylist-name match so an
+    // existing salon without user IDs is not silently empty.
+    if (crm.role === 'FREELANCER' || crm.role === 'CUSTOMER') {
+      const me = String(req.user?.id ?? '');
+      const email = String(req.user?.email ?? '').toLowerCase();
+      const byUser = stylists.find((s: any) => String(recordData(s).user_id ?? '') === me || String(recordData(s).email ?? '').toLowerCase() === email);
+      const name = `${req.user?.firstName ?? ''} ${req.user?.lastName ?? ''}`.trim().toLowerCase();
+      appointments = byUser
+        ? appointments.filter((a) => String(recordData(a).stylist_id ?? '') === String(byUser.id) || String(recordData(a).stylist ?? '').toLowerCase() === name)
+        : [];
+    }
+
+    appointments.sort((a, b) =>
+      a.dateKey.localeCompare(b.dateKey) || String(a.start_time ?? '00:00').localeCompare(String(b.start_time ?? '00:00')),
+    );
+    res.json({
+      success: true,
+      data: {
+        start,
+        end,
         appointments,
         stylists: stylists.map((s: any) => ({ id: s.id, name: s.data.name, role: s.data.role, active: s.data.active !== false, chairRoomType: s.data.chair_room_type })),
         canManage: canManage(crm),
