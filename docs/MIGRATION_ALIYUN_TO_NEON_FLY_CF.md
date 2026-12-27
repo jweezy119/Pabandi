@@ -141,3 +141,109 @@ Update callback URLs from `pabandi.onrender.com` → `api.pabandi.com` in:
    - Remove the temporary `https://pabandi.onrender.com` overlap lines from `server/src/app.ts` and `client/public/_headers`.
    - Delete `pabandi` and `pabandi-worker` in the **Render Dashboard**.
    - Keep your local `pabandi_aliyun_backup_*.dump` archive safe, then **release/delete the Aliyun RDS PostgreSQL instance** (and disable auto-renewal) in the **Alibaba Cloud Console**.
+
+---
+
+## Housekeeping: Neon password rotation and Render/Aliyun shutdown
+
+Do this only after the 48h overlap and only after the pre-shutdown gate below passes. The goal is to rotate the Neon credential cleanly, then remove Render and Aliyun without leaving a stale origin, secret, or DNS record.
+
+### Pre-shutdown gate
+
+- [ ] `curl -s https://api.pabandi.com/health` returns `ok: true`, `schema.ok: true`, and a fresh `startedAt`.
+- [ ] Cloudflare Pages production deploy is the intended commit and the new bundle hash is recorded.
+- [ ] DNS resolves `api.pabandi.com` to the Fly app and `pabandi.com` / `www.pabandi.com` to Cloudflare Pages; no active record points at Render or Aliyun.
+- [ ] All production webhooks, cron jobs, uptime monitors, and smoke tests point to `https://api.pabandi.com` or `https://pabandi.com`, not `https://pabandi.onrender.com`.
+- [ ] Final Neon backup is taken and a row-count/spot-check comparison against Aliyun passes for critical tables.
+- [ ] 48h overlap is complete and there are no unexplained Render/Aliyun errors in the logs.
+- [ ] Team is notified that shutdown will begin.
+
+### A. Neon password rotation
+
+Use the Neon direct endpoint for the DDL and the pooled endpoint for the app. Record the old password in the password manager before rotating; if it is not recorded, create a new role and switch the app to it instead of overwriting an unknown credential.
+
+1. Generate a URL-safe password (hex avoids `@ : / ?` escaping in connection strings):
+   ```bash
+   NEW_NEON_PASSWORD="$(openssl rand -hex 24)"
+   ```
+2. Connect directly and rotate the app role (replace `<neon_role>` with the role in `NEON_DIRECT_URL`, e.g. `neondb_owner` or your app role):
+   ```bash
+   psql "$NEON_DIRECT_URL" <<SQL
+   ALTER USER "<neon_role>" WITH PASSWORD '$NEW_NEON_PASSWORD';
+   SQL
+   ```
+3. Rebuild both connection strings with the new password. Keep the same host/database/options; only the password changes:
+   ```bash
+   export NEON_DIRECT_URL_NEW="postgresql://<neon_role>:***@<direct-host>/<db>?sslmode=require"
+   export NEON_POOLED_URL_NEW="postgresql://<neon_role>:***@<pooler-host>/<db>?sslmode=require&connection_limit=10&pool_timeout=20"
+   ```
+4. Verify both endpoints before touching Fly:
+   ```bash
+   psql "$NEON_DIRECT_URL_NEW" -c 'select current_user, current_database();'
+   psql "$NEON_POOLED_URL_NEW" -c 'select 1;'
+   ```
+5. Update the API secret and restart/redeploy:
+   ```bash
+   fly secrets set -a pabandi-api DATABASE_URL="$NEON_POOLED_URL_NEW"
+   fly machine restart -a pabandi-api
+   ```
+6. Update the GitHub secrets used by `manual-migrate.yml` / `deploy-fly.yml` (`DATABASE_URL`, and `DIRECT_URL` if the workflow uses it). Do not put the password in the workflow file or a commit.
+7. Verify:
+   ```bash
+   curl -s https://api.pabandi.com/health | jq '{status, schema}'
+   cd server && DATABASE_URL="$NEON_POOLED_URL_NEW" npx prisma migrate status
+   ```
+   Check Fly logs for DB connection errors and confirm the health response has a fresh `startedAt`.
+8. Rollback: if step 5/7 fails, restore the previous password from the password manager and restart; if the old password is unavailable, create a new role, grant the same database privileges, switch `DATABASE_URL`, verify, then drop the old role. After success, remove the old password from shell history/clipboard and rotate any other secret that was exposed.
+
+Notes:
+- Neon pooled connections can take a moment to pick up the new password; if the first pooled check fails, retry once after a short wait. Do not loop forever.
+- Use the direct endpoint for `ALTER USER`/maintenance where possible; pooled connections are for the app.
+- If Neon's console exposes a role-password reset, that is equivalent; the SQL above is auditable and keeps the exact connection string in view.
+
+### B. Render shutdown
+
+1. Confirm no traffic still arrives from Render:
+   ```bash
+   curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://pabandi.onrender.com/health || true
+   ```
+   A timeout/connection failure is expected after the DNS cutover. If it still returns `200`, investigate before deleting the service.
+2. Remove the temporary overlap entries, but only after the cutover is stable:
+   ```bash
+   grep -RIn 'pabandi.onrender.com' server/src/app.ts client/public/_headers
+   ```
+   Remove the specific temporary `https://pabandi.onrender.com` entries from the CORS allowlist / CSP `connect-src` / `frame-src` lists. Do not remove legitimate `api.pabandi.com`, `pabandi.com`, `pabandi.pages.dev`, or Fly origins.
+3. Delete the Render services `pabandi` and `pabandi-worker` in the Render Dashboard. If the repo's `render.yaml` is used only by these services, archive/remove it (or rename it to `render.yaml.archive`) after confirming no other service depends on it. Keep the historical Render environment doc if useful for audit, but mark it superseded by this runbook.
+4. Revoke Render credentials: delete the Render API key/service token used by GitHub Actions or local scripts, and remove any Render deploy secrets from GitHub/Fly/local env. Search:
+   ```bash
+   grep -RIn --exclude-dir=node_modules --exclude-dir=.git -E 'onrender|RENDER_API_KEY|render.yaml' .github server client scripts docs 2>/dev/null
+   ```
+   Update active configs; keep historical docs clearly marked.
+5. Check external integrations that may still point at Render: webhooks, cron/uptime monitors, OAuth callbacks, SMS/WhatsApp/Telegram endpoints, and the smoke-test default. Update them to `api.pabandi.com` / `pabandi.com`.
+6. After deletion, re-run the smoke/health checks and confirm the Render dashboard shows no running services or attached disks. Release any Render disks/snapshots only after the retention period if you need them for audit.
+
+### C. Aliyun RDS shutdown
+
+1. Take a final backup after the last write:
+   ```bash
+   pg_dump "$ALIYUN_DATABASE_URL" --no-owner --no-acl --format=custom \
+     --file="pabandi_aliyun_final_$(date +%Y%m%d_%H%M%S).dump"
+   ```
+   Keep it outside Aliyun and verify it restores/row-counts before deleting anything.
+2. Compare Neon and Aliyun for the critical tables (users, businesses, bookings/passport data, and any tenant data the app needs). The runbook's row-count check is a minimum; do a spot-check of the current tenant's records.
+3. In the Alibaba Cloud Console, release/delete the Aliyun RDS PostgreSQL instance and disable auto-renewal/cancel the subscription. Keep the final dump and any snapshots for your retention period (for example 30 days) before full deletion. Confirm no recurring charges remain.
+4. Remove Aliyun-only credentials from GitHub/Fly/local env and rotate/revoke any AccessKey/secret that was used for the old database or CI. Delete Aliyun snapshots/backups/associated buckets only after the retention window and after confirming nothing else uses them.
+5. Update the active config/docs so `ALIYUN_DATABASE_URL` is no longer referenced by any live job. Search:
+   ```bash
+   grep -RIn --exclude-dir=node_modules --exclude-dir=.git 'ALIYUN_DATABASE_URL' .github server client scripts docs 2>/dev/null
+   ```
+6. After the retention window, delete the final dump/snapshots if policy allows, and record the decommission date and evidence location.
+
+### Shutdown order
+
+1. Neon password rotation + Fly/GitHub secret update + health check.
+2. Remove Render overlap entries.
+3. Delete Render services/credentials; update external endpoints.
+4. Final Aliyun backup + Neon comparison.
+5. Release Aliyun RDS; disable auto-renewal; remove Aliyun credentials.
+6. Final smoke test, update `docs/infrastructure.md` to the Fly/Neon/Cloudflare stack (or mark the old doc historical), and archive the runbook if needed.
