@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface InputProps {
   label?: string;
@@ -36,7 +36,9 @@ interface InputProps {
  * had to re-implement the visual by hand. Composing means a caller can validate on
  * blur without knowing the border is animated underneath.
  */
-export function Input({ label, className = '', textarea = false, hint, error, ...props }: InputProps) {
+export function Input({ label, className = '', textarea = false, hint, error, id: idProp, ...props }: InputProps) {
+  const autoId = useId();
+  const inputId = idProp ?? autoId;
   const { onFocus, onBlur, ...rest } = props as {
     onFocus?: React.FocusEventHandler<any>;
     onBlur?: React.FocusEventHandler<any>;
@@ -85,6 +87,7 @@ export function Input({ label, className = '', textarea = false, hint, error, ..
     <div className={`w-full ${className}`}>
       {label && (
         <label
+          htmlFor={inputId}
           className="block mb-1.5"
           style={{
             fontSize: '12px',
@@ -100,6 +103,7 @@ export function Input({ label, className = '', textarea = false, hint, error, ..
       )}
       {textarea ? (
         <textarea
+          id={inputId}
           className="clay-input"
           style={base}
           {...sharedHandlers}
@@ -107,6 +111,7 @@ export function Input({ label, className = '', textarea = false, hint, error, ..
         />
       ) : (
         <input
+          id={inputId}
           className="clay-input"
           style={base}
           aria-invalid={error ? true : undefined}

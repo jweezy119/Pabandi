@@ -2,8 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import DashboardLayout from '../../components/DashboardLayout';
 import InstallPrompt from '../../components/InstallPrompt';
-import { Button, Modal, EmptyState, Input, ClaySelect } from '../../components/primitives';
+import { Button, EmptyState, Input, ClaySelect, Sheet } from '../../components/primitives';
+import { WhatsAppTemplateLibrary } from '../../components/WhatsAppTemplateLibrary';
 import { apiClient } from '../../services/api';
+import {
+  buildWaTemplateVariables,
+  getWaTemplates,
+  renderWaTemplate,
+  WA_TEMPLATE_KEYS,
+  WA_TEMPLATE_LABELS,
+  type WaLocale,
+  type WaTemplate,
+  type WaTemplateKey,
+} from './whatsappTemplates';
 
 type Tab = 'today' | 'bridal' | 'waitlist' | 'monetization';
 
@@ -29,16 +40,6 @@ const buildWaMeUrl = (phone: string, message: string) => {
 };
 const publicMagicUrl = (appointmentId: string) => `${window.location.origin}/b/${appointmentId}`;
 
-const bookingMessage = (ctx: any, language: 'en' | 'ur') => {
-  const when = [ctx.start_at, ctx.start_time].filter(Boolean).join(' at ') || 'the scheduled time';
-  const deposit = formatPkr(ctx.depositAmount);
-  const link = publicMagicUrl(ctx.id);
-  const ref = ctx.refCode || '—';
-  if (language === 'ur') {
-    return `Assalam-o-Alaikum ${ctx.guestName || 'guest'}, aap ki ${ctx.service || 'service'} booking ${when} ke liye hai. Protected deposit: ${deposit} via ${ctx.paymentMode}. Ref: ${ref}. Protected deposit yahan complete karein: ${link}. Pabandi PKR hold ya front nahi karta; guest merchant ko direct pay karta hai. Message mein card number na bhejein.`;
-  }
-  return `Hi ${ctx.guestName || 'guest'}, your ${ctx.service || 'appointment'} is booked for ${when}. Protected deposit: ${deposit} via ${ctx.paymentMode}. Ref: ${ref}. Complete your protected deposit here: ${link}. Pabandi never holds or fronts PKR; the guest pays the merchant directly. Please do not send card numbers by message.`;
-};
 const statusClass = (status: string) => {
   if (['Completed', 'Confirmed', 'Paid', 'Confirmed Deposit'].includes(status)) return 'bg-emerald-50 text-emerald-800 border-emerald-200';
   if (['Cancelled', 'No-Show'].includes(status)) return 'bg-rose-50 text-rose-800 border-rose-200';
@@ -51,6 +52,102 @@ const depositClass = (badge: string) => {
   if (badge === 'Cash at Salon') return 'bg-sky-50 text-sky-900 border-sky-200';
   return 'bg-slate-50 text-slate-600 border-slate-200';
 };
+
+type DetailsAction = {
+  label: string;
+  variant: 'pbn' | 'secondary';
+  onClick: () => void;
+};
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="pbn-type-caption uppercase tracking-wide text-[var(--pbn-text-muted)]">{label}</p>
+      <p className="mt-1 text-sm font-medium text-[var(--pbn-text)]">{value}</p>
+    </div>
+  );
+}
+
+function TodayAppointments({ appointments, grouped, onOpen, onAdd }: {
+  appointments: any[];
+  grouped: Array<[string, any[]]>;
+  onOpen: (appointment: any) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="mt-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="pbn-type-h2">Today's appointments</h2>
+          <p className="pbn-type-meta mt-1 text-[var(--pbn-text-muted)]">
+            {appointments.length} booked · tap a card for details, the deposit or the next action.
+          </p>
+        </div>
+      </div>
+
+      {appointments.length === 0 ? (
+        <div className="mt-4">
+          <EmptyState
+            icon="🪑"
+            title="No chairs on this date"
+            description="Add an appointment or move the date. Cash-at-salon slots still lock when the guest confirms."
+            actionText="Add appointment"
+            actionLabel="Add"
+            onAction={onAdd}
+          />
+        </div>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {grouped.map(([stylist, items]) => (
+            <section key={stylist} className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-3">
+              <div className="flex items-center justify-between gap-2 px-1 py-2">
+                <h3 className="pbn-type-h3">{stylist}</h3>
+                <span className="pbn-type-caption text-[var(--pbn-text-muted)]">{items.length} booked</span>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {items.map((appointment: any) => (
+                  <button
+                    key={appointment.id}
+                    type="button"
+                    onClick={() => onOpen(appointment)}
+                    className="pbn-glass pbn-touch w-full rounded-2xl p-4 text-left transition-colors hover:border-[var(--pbn-glass-border)] focus-visible:outline-none"
+                    aria-label={`Open details for ${appointment.data.guest_name || 'guest'}, ${appointment.data.service || 'service'} at ${appointment.start_time || '—'}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-semibold text-[var(--pbn-text)]">{appointment.data.guest_name || 'Guest'}</p>
+                        <p className="truncate text-sm text-[var(--pbn-text-muted)]">{appointment.data.service || 'Service'}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold ${statusClass(appointment.status)}`}>{appointment.status}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[var(--pbn-text)]">
+                      <span className="font-mono font-semibold">{appointment.start_time || '—'}</span>
+                      <span className="text-[var(--pbn-text-muted)]">·</span>
+                      <span>{appointment.data.stylist || 'TBD stylist'}</span>
+                      <span className="text-[var(--pbn-text-muted)]">·</span>
+                      <span>{appointment.data.chair || 'TBD chair'}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${depositClass(appointment.depositStatus)}`}>
+                        {appointment.depositStatus === 'No deposit' ? 'No deposit' : appointment.depositStatus}
+                      </span>
+                      {appointment.bridal ? <span className="rounded-full border border-fuchsia-200 bg-fuchsia-50 px-2 py-0.5 text-xs font-semibold text-fuchsia-800">Bridal priority</span> : null}
+                      {appointment.recoveredByWaitlist ? <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">Recovered by waitlist</span> : null}
+                    </div>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--pbn-accent)]">
+                      Open details
+                      <span className="material-symbols-outlined text-sm">chevron_right</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function SalonSuitePage() {
   const [tab, setTab] = useState<Tab>('today');
@@ -82,17 +179,55 @@ export default function SalonSuitePage() {
     end_time: '',
     deposit_amount: '0',
     payment_mode: 'Cash at Salon',
+    deposit_mode: 'Online Protected Deposit',
     bridal_priority: false,
     ref_code: makeRef(),
   });
   const [profileForm, setProfileForm] = useState<any>({});
-  const [waTemplate, setWaTemplate] = useState<'en' | 'ur'>('en');
+  const [templates, setTemplates] = useState<WaTemplate[]>(() => getWaTemplates(null));
+  const [waTemplateKey, setWaTemplateKey] = useState<WaTemplateKey>('booking_confirmation');
+  const [waLocale, setWaLocale] = useState<WaLocale>('en');
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateMessage, setTemplateMessage] = useState('');
   const [merchantQr, setMerchantQr] = useState('');
   const [pabandiQr, setPabandiQr] = useState('');
   const [saving, setSaving] = useState(false);
+  const [simpleMode, setSimpleMode] = useState(() => {
+    try {
+      return window.localStorage.getItem('pbn-salon-simple') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [detailsOpen, setDetailsOpen] = useState<any>(null);
+  const [shareAppointment, setShareAppointment] = useState<any>(null);
+  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
+  const [optional, setOptional] = useState({
+    preferred_stylist: '',
+    color_formula: '',
+    allergies: '',
+    bridal_trial_date: '',
+    notes: '',
+    rebook_cadence: '',
+  });
 
   const appointmentObject = useMemo(() => objects.find((o) => o.pluralName === 'Appointments'), [objects]);
   const applied = objects.length > 0;
+
+  const waTemplate = useMemo(
+    () =>
+      templates.find((item) => item.key === waTemplateKey && item.locale === waLocale)
+      ?? templates.find((item) => item.key === 'booking_confirmation' && item.locale === waLocale)
+      ?? templates[0],
+    [templates, waTemplateKey, waLocale],
+  );
+  const waPreview = useMemo(
+    () =>
+      waTemplate
+        ? renderWaTemplate(waTemplate, buildWaTemplateVariables(waOpen, profile, publicMagicUrl))
+        : { text: '', unknown: [] as string[] },
+    [waTemplate, waOpen, profile],
+  );
 
   const merchantQrPayload = useMemo(() => {
     const m = profile?.merchantDeposit ?? {};
@@ -120,8 +255,11 @@ export default function SalonSuitePage() {
       setDeals(dataOf(bridalRes)?.deals ?? []);
       setWaitlist(dataOf(waitlistRes)?.entries ?? []);
       setDashboard(dataOf(dashboardRes));
-      setProfile(dataOf(profileRes)?.profile ?? null);
-      setProfileForm(dataOf(profileRes)?.profile ?? {});
+      const loadedProfile = dataOf(profileRes)?.profile ?? {};
+      const effectiveTemplates = getWaTemplates(loadedProfile);
+      setProfile(loadedProfile);
+      setTemplates(effectiveTemplates);
+      setProfileForm({ ...loadedProfile, whatsappTemplates: effectiveTemplates });
     } catch (err: any) {
       setMessage(err?.response?.data?.error ?? 'Could not load the salon suite.');
     } finally {
@@ -185,10 +323,17 @@ export default function SalonSuitePage() {
         end_at: form.end_at || form.start_at,
         end_time: form.end_time || form.start_time,
         status: 'Deposit Pending',
-        deposit_status: 'Pending',
+        deposit_mode: form.deposit_mode,
+        deposit_status: form.deposit_mode === 'Cash at Salon' ? 'Cash at Salon' : 'Pending',
         payment_mode: form.payment_mode,
-        deposit_amount: Number(form.deposit_amount) || 0,
+        deposit_amount: form.deposit_mode === 'Cash at Salon' ? 0 : Number(form.deposit_amount) || 0,
         deposit_paid: false,
+        preferred_stylist: optional.preferred_stylist.trim(),
+        color_formula: optional.color_formula.trim(),
+        allergies: optional.allergies.trim(),
+        bridal_trial_date: optional.bridal_trial_date,
+        notes: optional.notes.trim(),
+        rebook_cadence: optional.rebook_cadence.trim(),
         bridal_priority: Boolean(form.bridal_priority),
         ref_code: form.ref_code || makeRef(),
         recovery_status: 'Not applicable',
@@ -245,17 +390,42 @@ export default function SalonSuitePage() {
     }
   }
 
+  async function persistProfile(nextProfile: any) {
+    const res = await apiClient.put('/salon/profile', { profile: nextProfile });
+    const saved = res.data?.data?.profile ?? nextProfile;
+    setProfile(saved);
+    setProfileForm(saved);
+    return saved;
+  }
+
   async function saveProfile(event?: React.FormEvent) {
     event?.preventDefault();
     setSaving(true);
     try {
-      const res = await apiClient.put('/salon/profile', { profile: profileForm });
-      setProfile(res.data?.data?.profile ?? profileForm);
+      await persistProfile(profileForm);
       setMessage('Salon settings saved.');
     } catch (err: any) {
       setMessage(err?.response?.data?.error ?? 'Could not save salon settings.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  function handleTemplateDraftChange(next: WaTemplate[]) {
+    setProfileForm((current: any) => ({ ...current, whatsappTemplates: next }));
+  }
+
+  async function handleTemplateSave(next: WaTemplate[]) {
+    setTemplateSaving(true);
+    setTemplateMessage('');
+    try {
+      await persistProfile({ ...profileForm, whatsappTemplates: next });
+      setTemplates(next);
+      setTemplateMessage('WhatsApp templates saved.');
+    } catch (err: any) {
+      setTemplateMessage(err?.response?.data?.error ?? 'Could not save WhatsApp templates.');
+    } finally {
+      setTemplateSaving(false);
     }
   }
 
@@ -311,6 +481,77 @@ export default function SalonSuitePage() {
 
   const openAppointments = appointments.filter((a) => ['Confirmed', 'Deposit Pending', 'Checked In'].includes(a.status));
 
+  const isLight = (() => {
+    try {
+      const saved = window.localStorage.getItem('pabandi-theme');
+      if (saved === 'light' || saved === 'dark') return saved === 'light';
+      return window.matchMedia('(prefers-color-scheme: light)').matches;
+    } catch {
+      return false;
+    }
+  })();
+
+  const toggleSimpleMode = () => {
+    setSimpleMode((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem('pbn-salon-simple', next ? 'true' : 'false');
+      } catch {
+        // The simple view still works for this session if storage is blocked.
+      }
+      return next;
+    });
+  };
+
+  const pendingDeposits = appointments.filter(
+    (a) => a.depositStatus === 'Pending' || a.depositStatus === 'DEPOSIT_PENDING',
+  ).length;
+  const shareable = appointments.find((a) => ['Confirmed', 'Deposit Pending', 'Checked In'].includes(a.status)) ?? null;
+
+  const updateOptional = (key: string, value: string) => {
+    setOptional((current) => ({ ...current, [key]: value }));
+  };
+
+  const getDetailsAction = (appointment: any): DetailsAction => {
+    if (!appointment.canManage) {
+      return { label: 'Message guest', variant: 'secondary', onClick: () => setWaOpen(appointment) };
+    }
+    if (appointment.status === 'Deposit Pending') {
+      return {
+        label: 'Confirm deposit',
+        variant: 'pbn',
+        onClick: () => {
+          setDetailsOpen(null);
+          setDepositOpen(appointment);
+        },
+      };
+    }
+    if (appointment.status === 'Confirmed') {
+      return {
+        label: 'Mark arrived',
+        variant: 'pbn',
+        onClick: () => {
+          setDetailsOpen(null);
+          runAction(appointment.id, 'mark_arrived');
+        },
+      };
+    }
+    if (appointment.status === 'Checked In' || appointment.status === 'In Chair') {
+      return {
+        label: 'Complete & cash',
+        variant: 'pbn',
+        onClick: () => {
+          setDetailsOpen(null);
+          setCompleteOpen(appointment);
+        },
+      };
+    }
+    return { label: 'Message guest', variant: 'secondary', onClick: () => setWaOpen(appointment) };
+  };
+
+  const detailsAction = detailsOpen ? getDetailsAction(detailsOpen) : null;
+  const activeTab: Tab = simpleMode ? 'today' : tab;
+
   if (loading) {
     return (
       <DashboardLayout osName="Contact OS" osIcon="C" osColor="#C77B9B">
@@ -328,34 +569,53 @@ export default function SalonSuitePage() {
 
   return (
     <DashboardLayout osName="Contact OS" osIcon="C" osColor="#C77B9B">
-      <div className="mx-auto max-w-7xl p-4 md:p-8">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#B98AA8]">Salon &amp; Beauty</p>
-            <h1 className="mt-1 text-2xl font-semibold text-slate-900 md:text-3xl">Today / Chair Board</h1>
-            <p className="mt-1 text-sm text-slate-600">Guests, chairs, protected deposits and waitlist recovery in one calm view.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-              aria-label="Board date"
-            />
-            <a href="/contact/salon/crud" className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Menu / guests</a>
-            <a href="/contact/settings/salon-setup" className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Setup</a>
-            <Button onClick={() => setCreateOpen(true)}>New appointment</Button>
-            {!applied ? <Button variant="secondary" onClick={() => setApplyOpen(true)}>Apply Salon suite</Button> : null}
-          </div>
-        </div>
+      <div className={`pbn-simple ${isLight ? 'is-light' : ''}`}>
+        <div className="pbn-ambient" aria-hidden="true" />
+        <div className="relative mx-auto max-w-7xl p-4 md:p-8">
+          <header className="pbn-hero">
+            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--pbn-accent)]">Salon &amp; Beauty</p>
+                <h1 className="pbn-type-display mt-1">Today / Chair Board</h1>
+                <p className="pbn-type-body mt-2 max-w-2xl text-[var(--pbn-text-muted)]">
+                  Guests, chairs, protected deposits and waitlist recovery in one calm view.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <span className="inline-flex min-h-[32px] items-center rounded-full border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] px-3 text-xs font-semibold text-[var(--pbn-text-muted)]">{date}</span>
+                  <span className="inline-flex min-h-[32px] items-center rounded-full border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] px-3 text-xs font-semibold text-[var(--pbn-text-muted)]">Rebook streak {dashboard?.rebookStreak ?? 0}</span>
+                  <span className="inline-flex min-h-[32px] items-center rounded-full border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] px-3 text-xs font-semibold text-[var(--pbn-text-muted)]">Deposit protected {dashboard?.depositProtectedPct ?? 0}%</span>
+                  <span className="inline-flex min-h-[32px] items-center rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-900">
+                    {pendingDeposits} pending deposit{pendingDeposits === 1 ? '' : 's'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="min-h-[44px] rounded-xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] px-3 text-sm text-[var(--pbn-text)]"
+                  aria-label="Board date"
+                />
+                {applied ? (
+                  <>
+                    <Button variant="pbn" onClick={() => setCreateOpen(true)}>+ New Booking</Button>
+                    <Button variant="secondary" onClick={() => setShareAppointment(shareable)}>Share booking link</Button>
+                  </>
+                ) : (
+                  <Button variant="pbn" onClick={() => setApplyOpen(true)}>Apply suite</Button>
+                )}
+                <Button variant="ghost" onClick={toggleSimpleMode}>{simpleMode ? 'Advanced / Full CRM' : 'Simple mode'}</Button>
+              </div>
+            </div>
+          </header>
 
-        {message ? (
-          <div className="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
-            {message}
-            <button className="ml-3 text-xs font-semibold text-[#1a73e8]" onClick={() => setMessage('')}>Dismiss</button>
-          </div>
-        ) : null}
+          {message ? (
+            <div className="mt-4 rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] px-4 py-3 text-sm text-[var(--pbn-text)]">
+              {message}
+              <button className="ml-3 text-xs font-semibold text-[var(--pbn-accent)]" onClick={() => setMessage('')}>Dismiss</button>
+            </div>
+          ) : null}
 
         {!applied ? (
           <div className="mt-6">
@@ -370,94 +630,48 @@ export default function SalonSuitePage() {
           </div>
         ) : (
           <>
-            <div className="mt-6 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
-              {[
-                ['No-Show Shield', `${dashboard?.noShowShield ?? 0}%`],
-                ['Chair Utilization', `${dashboard?.chairUtilization ?? 0}%`],
-                ['Recovered Revenue', formatPkr(dashboard?.recoveredRevenuePkr ?? 0)],
-                ['Rebook Streak', String(dashboard?.rebookStreak ?? 0)],
-                ['Deposit Protected', `${dashboard?.depositProtectedPct ?? 0}%`],
-                ['Bridal Pipeline', formatPkr(dashboard?.bridalPipelineValue ?? 0)],
-              ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-900">{value}</p>
+            {!simpleMode ? (
+              <>
+                <div className="mt-6 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    ['No-Show Shield', `${dashboard?.noShowShield ?? 0}%`],
+                    ['Chair Utilization', `${dashboard?.chairUtilization ?? 0}%`],
+                    ['Recovered Revenue', formatPkr(dashboard?.recoveredRevenuePkr ?? 0)],
+                    ['Rebook Streak', String(dashboard?.rebookStreak ?? 0)],
+                    ['Deposit Protected', `${dashboard?.depositProtectedPct ?? 0}%`],
+                    ['Bridal Pipeline', formatPkr(dashboard?.bridalPipelineValue ?? 0)],
+                  ].map(([label, value]) => (
+                    <div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+                      <p className="mt-1 text-lg font-semibold text-slate-900">{value}</p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
 
-            <div className="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200">
-              {([['today', 'Today / Chair'], ['bridal', 'Bridal & Events'], ['waitlist', 'Waitlist'], ['monetization', 'Monetization']] as [Tab, string][]).map(([key, label]) => (
-                <button
-                  key={key}
-                  onClick={() => setTab(key)}
-                  className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${tab === key ? 'border-[#1a73e8] text-[#1a73e8]' : 'border-transparent text-slate-600'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {tab === 'today' ? (
-              <div className="mt-4 space-y-4">
-                {grouped.length === 0 ? (
-                  <EmptyState
-                    icon="🪑"
-                    title="No chairs on this date"
-                    description="Add an appointment or move the date. Cash-at-salon slots still lock when the guest confirms."
-                    actionText="Add appointment"
-                    actionLabel="Add"
-                    onAction={() => setCreateOpen(true)}
-                  />
-                ) : (
-                  grouped.map(([stylist, items]) => (
-                    <section key={stylist} className="rounded-2xl border border-slate-200 bg-white">
-                      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                        <h2 className="font-semibold text-slate-900">{stylist}</h2>
-                        <span className="text-xs text-slate-500">{items.length} booked</span>
-                      </div>
-                      <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
-                        {items.map((appointment: any) => (
-                          <article key={appointment.id} className="rounded-xl border border-slate-200 p-3">
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <p className="font-semibold text-slate-900">{appointment.data.guest_name || 'Guest'}</p>
-                                <p className="text-sm text-slate-600">{appointment.data.service || 'Service'}</p>
-                              </div>
-                              <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${statusClass(appointment.status)}`}>{appointment.status}</span>
-                            </div>
-                            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
-                              <span className="font-semibold">{appointment.start_time || '—'}</span>
-                              <span className="text-slate-400">·</span>
-                              <span>{appointment.data.stylist || 'TBD stylist'}</span>
-                              <span className="text-slate-400">·</span>
-                              <span>{appointment.data.chair || 'TBD chair'}</span>
-                            </div>
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${depositClass(appointment.depositStatus)}`}>
-                                {appointment.depositStatus === 'No deposit' ? 'No deposit' : appointment.depositStatus}
-                              </span>
-                              {appointment.bridal ? <span className="rounded-full border border-fuchsia-200 bg-fuchsia-50 px-2 py-0.5 text-xs font-semibold text-fuchsia-800">Bridal priority</span> : null}
-                              {appointment.recoveredByWaitlist ? <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">Recovered by waitlist</span> : null}
-                            </div>
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              <Button size="sm" variant="secondary" onClick={() => setWaOpen(appointment)}>WhatsApp</Button>
-                              <Button size="sm" variant="secondary" onClick={() => runAction(appointment.id, 'mark_arrived')}>Arrived</Button>
-                              <Button size="sm" variant="secondary" onClick={() => runAction(appointment.id, 'in_chair')}>In chair</Button>
-                              {appointment.canManage ? <Button size="sm" variant="secondary" onClick={() => setDepositOpen(appointment)}>Deposit</Button> : null}
-                              {appointment.canManage ? <Button size="sm" variant="secondary" onClick={() => setCompleteOpen(appointment)}>Complete + cash</Button> : null}
-                              {appointment.canManage ? <Button size="sm" variant="danger" onClick={() => setCancelOpen(appointment)}>Cancel</Button> : null}
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-                    </section>
-                  ))
-                )}
-              </div>
+                <div className="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200">
+                  {([['today', 'Today / Chair'], ['bridal', 'Bridal & Events'], ['waitlist', 'Waitlist'], ['monetization', 'Monetization']] as [Tab, string][]).map(([key, label]) => (
+                    <button
+                      key={key}
+                      onClick={() => setTab(key)}
+                      className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === key ? 'border-[#1a73e8] text-[#1a73e8]' : 'border-transparent text-slate-600'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
             ) : null}
 
-            {tab === 'bridal' ? (
+            {activeTab === 'today' ? (
+              <TodayAppointments
+                appointments={appointments}
+                grouped={grouped}
+                onOpen={setDetailsOpen}
+                onAdd={() => setCreateOpen(true)}
+              />
+            ) : null}
+
+            {!simpleMode && activeTab === 'bridal' ? (
               <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {deals.length === 0 ? (
                   <EmptyState icon="👰" title="No bridal or event deals" description="Log a bridal trial or event inquiry; the kanban tracks inquiry → trial → advance deposit → confirmed → event day → completed." />
@@ -493,7 +707,7 @@ export default function SalonSuitePage() {
               </div>
             ) : null}
 
-            {tab === 'waitlist' ? (
+            {!simpleMode && activeTab === 'waitlist' ? (
               <div className="mt-4 space-y-3">
                 {waitlist.length === 0 ? (
                   <EmptyState icon="⏳" title="Waitlist is empty" description="When an appointment is cancelled, release the slot and offer it to the first waiting guest. The first claim locks the slot." />
@@ -518,8 +732,9 @@ export default function SalonSuitePage() {
               </div>
             ) : null}
 
-            {tab === 'monetization' ? (
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            {!simpleMode && activeTab === 'monetization' ? (
+              <>
+                <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <form onSubmit={saveProfile} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
                   <h2 className="text-lg font-semibold text-slate-900">Pabandi Billing &amp; protected deposit settings</h2>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -580,24 +795,49 @@ export default function SalonSuitePage() {
                   </div>
                 </div>
               </div>
+
+              <WhatsAppTemplateLibrary
+                templates={templates}
+                onDraftChange={handleTemplateDraftChange}
+                onSave={handleTemplateSave}
+                saving={templateSaving}
+                message={templateMessage}
+              />
+              </>
             ) : null}
           </>
         )}
       </div>
+      </div>
 
-      <Modal isOpen={applyOpen} onClose={() => setApplyOpen(false)} title="Apply Salon & Beauty suite">
-        <div className="space-y-3 text-sm text-slate-700">
-          <p>This creates seven idempotent objects: Guests, Service Menu, Appointments, Stylists &amp; Chairs, Bridal &amp; Events, Waitlist and Reminders.</p>
-          <p>Re-applying reuses existing objects and records; it will not duplicate them.</p>
+      <Sheet
+        isOpen={applyOpen}
+        onClose={() => setApplyOpen(false)}
+        title="Apply Salon & Beauty suite"
+        description="This creates seven idempotent objects. Re-applying reuses them and will not duplicate records."
+      >
+        <div className="space-y-3 text-sm text-[var(--pbn-text-muted)]">
+          <p>Guests, Service Menu, Appointments, Stylists &amp; Chairs, Bridal &amp; Events, Waitlist and Reminders.</p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={applySuite}>Apply suite</Button>
+            <Button variant="pbn" onClick={applySuite}>Apply suite</Button>
             <Button variant="secondary" onClick={() => setApplyOpen(false)}>Cancel</Button>
           </div>
         </div>
-      </Modal>
+      </Sheet>
 
-      <Modal isOpen={createOpen} onClose={() => setCreateOpen(false)} title="New appointment">
-        <form onSubmit={(e) => { e.preventDefault(); createAppointment(); }} className="space-y-3">
+      <Sheet
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="New booking"
+        description="Start with the essentials. Add colour, allergies, notes or rebook cadence under More details."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button type="button" onClick={() => createAppointment()}>Add booking</Button>
+          </>
+        }
+      >
+        <form id="new-booking-form" onSubmit={(e) => { e.preventDefault(); createAppointment(); }} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="Guest name *" value={form.guest_name} onChange={(e) => updateForm('guest_name', e.target.value)} required />
             <Input label="WhatsApp phone" value={form.guest_phone} onChange={(e) => updateForm('guest_phone', e.target.value)} placeholder="03001234567" />
@@ -608,22 +848,41 @@ export default function SalonSuitePage() {
             <Input label="Start time" type="time" value={form.start_time} onChange={(e) => updateForm('start_time', e.target.value)} />
             <Input label="End date" type="date" value={form.end_at} onChange={(e) => updateForm('end_at', e.target.value)} />
             <Input label="End time" type="time" value={form.end_time} onChange={(e) => updateForm('end_time', e.target.value)} />
+            <ClaySelect label="Deposit mode" value={form.deposit_mode} options={selectOptions(['Online Protected Deposit', 'Cash at Salon'])} onChange={(value) => updateForm('deposit_mode', value)} />
             <Input label="Deposit PKR" type="number" value={form.deposit_amount} onChange={(e) => updateForm('deposit_amount', e.target.value)} />
             <ClaySelect label="Payment mode" value={form.payment_mode} options={selectOptions(PAYMENT_MODES)} onChange={(value) => updateForm('payment_mode', value)} />
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={form.bridal_priority} onChange={(e) => updateForm('bridal_priority', e.target.checked)} />
-              Bridal priority
-            </label>
-            <Input label="Ref code" value={form.ref_code} onChange={(e) => updateForm('ref_code', e.target.value)} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">Add appointment</Button>
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-          </div>
+          <p className="text-xs text-[var(--pbn-text-muted)]">
+            Online Protected Deposit locks the slot with a deposit. Cash at Salon collects at the counter.
+          </p>
+          <button
+            type="button"
+            onClick={() => setMoreDetailsOpen((current) => !current)}
+            aria-expanded={moreDetailsOpen}
+            className="flex min-h-[48px] w-full items-center justify-between rounded-xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] px-4 text-sm font-semibold text-[var(--pbn-text)]"
+          >
+            {moreDetailsOpen ? 'Hide details' : 'More details'}
+            <span className="material-symbols-outlined">{moreDetailsOpen ? 'expand_less' : 'expand_more'}</span>
+          </button>
+          {moreDetailsOpen ? (
+            <div className="grid gap-3 rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4 sm:grid-cols-2">
+              <Input label="Preferred stylist" value={optional.preferred_stylist} onChange={(e) => updateOptional('preferred_stylist', e.target.value)} />
+              <Input label="Color formula / history" value={optional.color_formula} onChange={(e) => updateOptional('color_formula', e.target.value)} />
+              <Input label="Allergies" value={optional.allergies} onChange={(e) => updateOptional('allergies', e.target.value)} />
+              <Input label="Bridal trial / event date" type="date" value={optional.bridal_trial_date} onChange={(e) => updateOptional('bridal_trial_date', e.target.value)} />
+              <Input label="Notes" value={optional.notes} onChange={(e) => updateOptional('notes', e.target.value)} />
+              <Input label="Rebook cadence" value={optional.rebook_cadence} onChange={(e) => updateOptional('rebook_cadence', e.target.value)} />
+              <label className="flex items-center gap-2 text-sm text-[var(--pbn-text-muted)]">
+                <input type="checkbox" checked={form.bridal_priority} onChange={(e) => updateForm('bridal_priority', e.target.checked)} />
+                Bridal priority
+              </label>
+              <Input label="Ref code" value={form.ref_code} onChange={(e) => updateForm('ref_code', e.target.value)} />
+            </div>
+          ) : null}
         </form>
-      </Modal>
+      </Sheet>
 
-      <Modal isOpen={Boolean(waOpen)} onClose={() => setWaOpen(null)} title="Send WhatsApp link">
+      <Sheet isOpen={Boolean(waOpen)} onClose={() => setWaOpen(null)} title="Send WhatsApp link">
         {waOpen ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-700">
@@ -632,9 +891,15 @@ export default function SalonSuitePage() {
             <p className="text-sm text-slate-700">Ref code: <span className="font-semibold">{waOpen.refCode || '—'}</span></p>
             <ClaySelect
               label="Message template"
-              value={waTemplate}
+              value={waTemplateKey}
+              options={WA_TEMPLATE_KEYS.map((key) => ({ value: key, label: WA_TEMPLATE_LABELS[key] }))}
+              onChange={(value) => setWaTemplateKey(value as WaTemplateKey)}
+            />
+            <ClaySelect
+              label="Language"
+              value={waLocale}
               options={[{ value: 'en', label: 'English' }, { value: 'ur', label: 'Roman Urdu-friendly' }]}
-              onChange={(value) => setWaTemplate(value as 'en' | 'ur')}
+              onChange={(value) => setWaLocale(value as WaLocale)}
             />
             <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
               <p className="font-semibold">Protected deposit</p>
@@ -652,34 +917,21 @@ export default function SalonSuitePage() {
             <div className="rounded-xl border border-slate-200 bg-white p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Message preview</p>
               <pre className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-700">
-                {bookingMessage({
-                  id: waOpen.id,
-                  guestName: waOpen.data.guest_name,
-                  service: waOpen.data.service,
-                  start_at: waOpen.start_at,
-                  start_time: waOpen.start_time,
-                  depositAmount: waOpen.depositAmount,
-                  paymentMode: waOpen.paymentMode,
-                  refCode: waOpen.refCode,
-                }, waTemplate)}
+                {waPreview.text}
               </pre>
+              {waPreview.unknown.length > 0 ? (
+                <p className="mt-1 text-xs font-semibold text-rose-700">
+                  Unknown variables: {waPreview.unknown.map((name) => `{{${name}}}`).join(', ')}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 onClick={() => {
-                  const message = bookingMessage({
-                    id: waOpen.id,
-                    guestName: waOpen.data.guest_name,
-                    service: waOpen.data.service,
-                    start_at: waOpen.start_at,
-                    start_time: waOpen.start_time,
-                    depositAmount: waOpen.depositAmount,
-                    paymentMode: waOpen.paymentMode,
-                    refCode: waOpen.refCode,
-                  }, waTemplate);
+                  const message = waPreview.text;
                   window.open(buildWaMeUrl(waOpen.data.guest_phone ?? '', message), '_blank', 'noopener,noreferrer');
                 }}
-                disabled={!digits(waOpen.data.guest_phone ?? '')}
+                disabled={!digits(waOpen.data.guest_phone ?? '') || waPreview.unknown.length > 0}
               >
                 Open WhatsApp
               </Button>
@@ -687,9 +939,9 @@ export default function SalonSuitePage() {
             </div>
           </div>
         ) : null}
-      </Modal>
+      </Sheet>
 
-      <Modal isOpen={Boolean(depositOpen)} onClose={() => setDepositOpen(null)} title="Protected deposit details">
+      <Sheet isOpen={Boolean(depositOpen)} onClose={() => setDepositOpen(null)} title="Protected deposit details">
         {depositOpen ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-700">{depositOpen.data.guest_name || 'Guest'} · {depositOpen.data.service || 'Service'}</p>
@@ -716,9 +968,9 @@ export default function SalonSuitePage() {
             </div>
           </div>
         ) : null}
-      </Modal>
+      </Sheet>
 
-      <Modal isOpen={Boolean(cancelOpen)} onClose={() => setCancelOpen(null)} title="Cancel and recover slot">
+      <Sheet isOpen={Boolean(cancelOpen)} onClose={() => setCancelOpen(null)} title="Cancel and recover slot">
         {cancelOpen ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-700">{cancelOpen.data.guest_name || 'Guest'} · {cancelOpen.data.service || 'Service'} · {cancelOpen.start_time || '—'}</p>
@@ -757,9 +1009,9 @@ export default function SalonSuitePage() {
             </div>
           </div>
         ) : null}
-      </Modal>
+      </Sheet>
 
-      <Modal isOpen={Boolean(claimOpen)} onClose={() => setClaimOpen(null)} title="Offer a slot">
+      <Sheet isOpen={Boolean(claimOpen)} onClose={() => setClaimOpen(null)} title="Offer a slot">
         {claimOpen ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-700">{claimOpen.data.guest_name || 'Waitlist guest'} · {claimOpen.data.desired_service || 'Service TBD'}</p>
@@ -776,9 +1028,9 @@ export default function SalonSuitePage() {
             <Button variant="secondary" onClick={() => setClaimOpen(null)}>Cancel</Button>
           </div>
         ) : null}
-      </Modal>
+      </Sheet>
 
-      <Modal isOpen={Boolean(completeOpen)} onClose={() => setCompleteOpen(null)} title="Complete & cash receipt">
+      <Sheet isOpen={Boolean(completeOpen)} onClose={() => setCompleteOpen(null)} title="Complete & cash receipt">
         {completeOpen ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-700">{completeOpen.data.guest_name || 'Guest'} · {completeOpen.data.service || 'Service'} · {formatPkr(completeOpen.depositAmount)} deposit</p>
@@ -789,7 +1041,108 @@ export default function SalonSuitePage() {
             </div>
           </div>
         ) : null}
-      </Modal>
+      </Sheet>
+
+      <Sheet
+        isOpen={Boolean(detailsOpen)}
+        onClose={() => setDetailsOpen(null)}
+        title="Appointment details"
+        description={detailsOpen ? `${detailsOpen.data.guest_name || 'Guest'} · ${detailsOpen.data.service || 'Service'} · ${detailsOpen.start_time || '—'}` : undefined}
+        footer={
+          <>
+            <div className="relative">
+              <details className="relative">
+                <summary className="flex min-h-[48px] cursor-pointer list-none items-center rounded-xl px-3 text-sm font-semibold text-[var(--pbn-text-muted)]">
+                  More
+                  <span className="material-symbols-outlined ml-1 text-sm">unfold_more</span>
+                </summary>
+                <div className="absolute bottom-full right-0 mb-2 w-48 rounded-xl border border-[var(--pbn-border)] bg-[var(--pbn-bg-raised)] p-2 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => { setDetailsOpen(null); setCancelOpen(detailsOpen); }}
+                    className="w-full rounded-lg px-3 py-2 text-left text-sm text-[var(--pbn-text)] hover:bg-white/10"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setDetailsOpen(null); setCancelOpen(detailsOpen); }}
+                    className="w-full rounded-lg px-3 py-2 text-left text-sm text-[var(--pbn-text)] hover:bg-white/10"
+                  >
+                    Recover slot
+                  </button>
+                </div>
+              </details>
+            </div>
+            <Button variant="secondary" onClick={() => setWaOpen(detailsOpen)}>WhatsApp</Button>
+            {detailsAction ? <Button variant={detailsAction.variant} onClick={detailsAction.onClick}>{detailsAction.label}</Button> : null}
+          </>
+        }
+      >
+        {detailsOpen ? (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Detail label="Guest" value={detailsOpen.data.guest_name || '—'} />
+              <Detail label="WhatsApp" value={detailsOpen.data.guest_phone || '—'} />
+              <Detail label="Service" value={detailsOpen.data.service || '—'} />
+              <Detail label="Stylist / chair" value={`${detailsOpen.data.stylist || 'TBD'} · ${detailsOpen.data.chair || 'TBD'}`} />
+              <Detail label="When" value={`${detailsOpen.start_at || '—'} · ${detailsOpen.start_time || '—'}–${detailsOpen.end_time || '—'}`} />
+              <Detail label="Status" value={detailsOpen.status} />
+              <Detail label="Deposit" value={`${detailsOpen.depositStatus} · ${formatPkr(detailsOpen.depositAmount)}`} />
+              <Detail label="Payment mode" value={detailsOpen.paymentMode || '—'} />
+              <Detail label="Ref code" value={detailsOpen.refCode || '—'} />
+            </div>
+            <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4">
+              <p className="pbn-type-caption uppercase tracking-wide text-[var(--pbn-text-muted)]">Protected deposit</p>
+              <p className="mt-1 text-sm text-[var(--pbn-text)]">{detailsOpen.depositStatus} · {formatPkr(detailsOpen.depositAmount)} · {detailsOpen.paymentMode}</p>
+              <p className="mt-1 text-xs text-[var(--pbn-text-muted)]">Pabandi never holds or fronts PKR. The guest pays the merchant directly.</p>
+            </div>
+            {detailsOpen.data.notes || detailsOpen.data.color_formula || detailsOpen.data.allergies || detailsOpen.data.preferred_stylist || detailsOpen.data.bridal_trial_date || detailsOpen.data.rebook_cadence ? (
+              <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4">
+                <p className="pbn-type-caption uppercase tracking-wide text-[var(--pbn-text-muted)]">More details</p>
+                <div className="mt-2 grid gap-2 text-sm text-[var(--pbn-text)]">
+                  {detailsOpen.data.preferred_stylist ? <p><span className="text-[var(--pbn-text-muted)]">Preferred stylist:</span> {detailsOpen.data.preferred_stylist}</p> : null}
+                  {detailsOpen.data.color_formula ? <p><span className="text-[var(--pbn-text-muted)]">Color formula / history:</span> {detailsOpen.data.color_formula}</p> : null}
+                  {detailsOpen.data.allergies ? <p><span className="text-[var(--pbn-text-muted)]">Allergies:</span> {detailsOpen.data.allergies}</p> : null}
+                  {detailsOpen.data.bridal_trial_date ? <p><span className="text-[var(--pbn-text-muted)]">Bridal trial / event:</span> {detailsOpen.data.bridal_trial_date}</p> : null}
+                  {detailsOpen.data.rebook_cadence ? <p><span className="text-[var(--pbn-text-muted)]">Rebook cadence:</span> {detailsOpen.data.rebook_cadence}</p> : null}
+                  {detailsOpen.data.notes ? <p><span className="text-[var(--pbn-text-muted)]">Notes:</span> {detailsOpen.data.notes}</p> : null}
+                </div>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setDepositOpen(detailsOpen)}>Payment details</Button>
+              <Button variant="secondary" onClick={() => setShareAppointment(detailsOpen)}>Share booking link</Button>
+            </div>
+          </div>
+        ) : null}
+      </Sheet>
+
+      <Sheet
+        isOpen={Boolean(shareAppointment)}
+        onClose={() => setShareAppointment(null)}
+        title="Share booking link"
+        description="Send the client their private booking link. They open it to pay the protected deposit."
+      >
+        {shareAppointment ? (
+          <div className="space-y-3">
+            <p className="text-sm text-[var(--pbn-text-muted)]">
+              {shareAppointment.data.guest_name || 'Guest'} · {shareAppointment.data.service || 'Service'} · {shareAppointment.start_time || '—'}
+            </p>
+            <div className="break-all rounded-xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-3 font-mono text-xs text-[var(--pbn-text)]">
+              {publicMagicUrl(shareAppointment.id)}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => copy(publicMagicUrl(shareAppointment.id), 'Magic link')}>Copy link</Button>
+              <Button onClick={() => window.open(buildWaMeUrl(shareAppointment.data.guest_phone ?? '', `Booking link: ${publicMagicUrl(shareAppointment.id)}`), '_blank', 'noopener,noreferrer')}>
+                Share on WhatsApp
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-[var(--pbn-text-muted)]">No booking to share yet. Add an appointment first.</p>
+        )}
+      </Sheet>
 
       <InstallPrompt />
     </DashboardLayout>

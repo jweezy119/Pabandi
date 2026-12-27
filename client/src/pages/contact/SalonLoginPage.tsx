@@ -92,15 +92,33 @@ export default function SalonLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a1118] px-4 py-12 text-[#e8eef4]">
-      <div className="mx-auto w-full max-w-[440px] space-y-5">
-        <div className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300">
-            <Smartphone className="h-6 w-6" />
+    <div className="relative min-h-screen overflow-hidden bg-[#0a1118] px-4 py-10 text-[#e8eef4]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(800px_400px_at_15%_-10%,rgba(79,209,197,0.18),transparent_60%),radial-gradient(700px_400px_at_95%_10%,rgba(224,138,99,0.14),transparent_60%)]" aria-hidden="true" />
+      <div className="relative mx-auto w-full max-w-[440px] space-y-5">
+        <section className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">Salon &amp; Beauty · Owner sign-in</span>
+            <Smartphone className="h-5 w-5 text-emerald-300" />
           </div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Salon owner sign-in</h1>
-          <p className="mt-2 text-sm text-[#8a9aa8]">Use email + password, a one-time email code, or phone + PIN.</p>
-        </div>
+          <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-4xl">Salon owner sign-in</h1>
+          <p className="mt-2 text-sm text-[#8a9aa8]">Use email + password, a one-time email code, or phone + PIN. One place for the desk, the deposits and the day.</p>
+          <div className="mt-4 rounded-2xl bg-black/20 p-3">
+            <div className="flex items-center justify-between text-xs text-[#8a9aa8]">
+              <span>Today</span>
+              <span className="font-mono">04:20</span>
+            </div>
+            <div className="mt-2 space-y-2">
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2">
+                <span className="text-sm">Ayesha · Hair</span>
+                <span className="font-mono text-xs">10:00</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2">
+                <span className="text-sm">Sana · Chair 1</span>
+                <span className="text-xs text-amber-300">Deposit pending</span>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <div className="rounded-2xl border border-white/10 bg-[#101a24] p-5 shadow-2xl">
           <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-black/30 p-1">
@@ -133,7 +151,7 @@ export default function SalonLoginPage() {
                 onChange={(e) => setPassword(e.target.value)} placeholder="Your password"
                 className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm"
               />
-              <button type="submit" disabled={loading} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">
+              <button type="submit" disabled={loading} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl pbn-primary-btn px-4 py-3 text-sm font-bold disabled:opacity-50">
                 {loading ? 'Signing in…' : <>Sign in <ArrowRight className="h-4 w-4" /></>}
               </button>
             </form>
@@ -155,12 +173,12 @@ export default function SalonLoginPage() {
                     inputMode="numeric" placeholder="123456"
                     className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm"
                   />
-                  <button type="submit" disabled={loading || code.length < 6} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">
+                  <button type="submit" disabled={loading || code.length < 6} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl pbn-primary-btn px-4 py-3 text-sm font-bold disabled:opacity-50">
                     {loading ? 'Checking…' : 'Sign in with code'}
                   </button>
                 </>
               ) : (
-                <button type="submit" disabled={loading} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">
+                <button type="submit" disabled={loading} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl pbn-primary-btn px-4 py-3 text-sm font-bold disabled:opacity-50">
                   {loading ? 'Sending…' : <>Send code <Mail className="h-4 w-4" /></>}
                 </button>
               )}
@@ -187,7 +205,7 @@ export default function SalonLoginPage() {
                 placeholder="6-digit PIN" inputMode="numeric" maxLength={8}
                 className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm"
               />
-              <button type="submit" disabled={loading || !businessId || !phone || !pin} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">
+              <button type="submit" disabled={loading || !businessId || !phone || !pin} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl pbn-primary-btn px-4 py-3 text-sm font-bold disabled:opacity-50">
                 {loading ? 'Checking…' : <>Sign in <KeyRound className="h-4 w-4" /></>}
               </button>
             </form>

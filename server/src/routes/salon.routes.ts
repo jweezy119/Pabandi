@@ -537,6 +537,8 @@ router.post('/owner-claim', async (req: AuthRequest, res, next) => {
       createdBy: crm.userId,
       phone,
       pin,
+      ip: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
     });
     const base = process.env.PABANDI_PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     const link = `${base}/claim/${result.token}?biz=${encodeURIComponent(requestedBusinessId)}`;

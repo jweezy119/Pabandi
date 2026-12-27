@@ -57,6 +57,14 @@ jobs:
         working-directory: server
         run: npx prisma db push
 
+      # The append-only owner-claim trigger lives in raw SQL, not the Prisma
+      # schema, and prisma db push does not apply triggers. Apply the same
+      # bootstrap the production deploy hook uses before the integration suite
+      # runs, or the suite sees a table without its append-only trigger.
+      - name: Ensure raw-SQL schema
+        working-directory: server
+        run: node scripts/ensure-agent-tables.cjs
+
       - name: TypeScript Build (Zero Errors)
         working-directory: server
         run: npm run compile

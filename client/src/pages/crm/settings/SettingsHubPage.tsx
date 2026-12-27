@@ -1,11 +1,14 @@
 import DashboardLayout from '../../../components/DashboardLayout';
 import { useNavigate } from 'react-router-dom';
 import { Card } from '../../../components/primitives/Card';
+import { useAuthStore } from '../../../store/authStore';
 
 
 
 export function SettingsHubPage() {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const canManageBilling = user?.role === 'BUSINESS_OWNER' || user?.role === 'OWNER' || (user as any)?.isOwner === true;
 
   const settingsCards = [
     { id: 'profile', icon: 'storefront', title: 'Business Profile', desc: 'Name, logo, address, timezone', path: '/contact/settings/profile' },
@@ -35,23 +38,30 @@ export function SettingsHubPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {settingsCards.map(card => (
-            <Card 
-              key={card.id} 
-              padding="lg" 
-              className="cursor-pointer hover:shadow-md transition-shadow group flex items-start gap-4"
-              onClick={() => navigate(card.path)}
-            >
-              <div className="w-10 h-10 rounded-full bg-[var(--clay)]/10 flex items-center justify-center text-[var(--clay)] group-hover:bg-[var(--clay)] group-hover:text-[var(--warm-ink)] transition-colors">
-                <span className="material-symbols-outlined text-[20px]">{card.icon}</span>
-              </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-[var(--warm-ink)]">{card.title}</h3>
-                <p className="text-xs text-[var(--soft-stone)] mt-1 leading-relaxed">{card.desc}</p>
-              </div>
-              <span className="material-symbols-outlined text-[var(--soft-stone)] opacity-0 group-hover:opacity-100 transition-opacity">chevron_right</span>
-            </Card>
-          ))}
+          {settingsCards.map(card => {
+            const locked = card.id === 'salon-billing' && !canManageBilling;
+            return (
+              <Card
+                key={card.id}
+                padding="lg"
+                className="cursor-pointer hover:shadow-md transition-shadow group flex items-start gap-4"
+                onClick={locked ? undefined : () => navigate(card.path)}
+              >
+                <div className="w-10 h-10 rounded-full bg-[var(--clay)]/10 flex items-center justify-center text-[var(--clay)] group-hover:bg-[var(--clay)] group-hover:text-[var(--warm-ink)] transition-colors">
+                  <span className="material-symbols-outlined text-[20px]">{locked ? 'lock' : card.icon}</span>
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-semibold text-[var(--warm-ink)]">{card.title}</h3>
+                  <p className="text-xs text-[var(--soft-stone)] mt-1 leading-relaxed">
+                    {locked ? 'Managed by the business owner. Ask the owner to update billing or confirm receipts.' : card.desc}
+                  </p>
+                </div>
+                {!locked ? (
+                  <span className="material-symbols-outlined text-[var(--soft-stone)] opacity-0 group-hover:opacity-100 transition-opacity">chevron_right</span>
+                ) : null}
+              </Card>
+            );
+          })}
         </div>
       </div>
     </DashboardLayout>
