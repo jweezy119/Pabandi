@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'pbn';
   size?: 'sm' | 'md' | 'lg';
   href?: string;
   icon?: string;
@@ -44,6 +44,12 @@ export function Button({
     danger: {
       background: 'var(--pab-danger)',
       color: 'var(--pab-on-accent)',
+      boxShadow: 'var(--shadow-btn)',
+      border: 'none',
+    },
+    pbn: {
+      background: 'var(--pbn-accent, #4fd1c5)',
+      color: 'var(--pbn-on-accent, #06231f)',
       boxShadow: 'var(--shadow-btn)',
       border: 'none',
     },

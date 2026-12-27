@@ -45,6 +45,10 @@ export function buildContactNavGroups(
   const L = persona.navLabels;
   const enabled = new Set(settings?.enabledFeatures?.contact ?? []);
   const role = resolveContactRole(settings, roleOverride);
+  // A salon is not an auto-repair vertical. Keep the same CRM data model, but
+  // do not surface repair bays, technician bays or repair-order navigation on a
+  // salon desk. Auto Repair remains available to its own accounts and roles.
+  const isSalon = settings?.vertical === 'salon' || persona.id === 'salon';
 
   const visible = (feature: string | null) => feature === null || enabled.has(feature);
   const def = (
@@ -109,6 +113,7 @@ export function buildContactNavGroups(
   const toItems = (defs: NavDef[]) =>
     defs
       .filter((d) => visible(d.feature) && (!d.roles || d.roles.includes(role)))
+      .filter((d) => !(isSalon && d.item.path === '/auto-repair'))
       .filter((d) => {
         if (role !== 'TECHNICIAN') return true;
         return ['/contact', '/contact/clients', '/contact/jobs', '/contact/salon', '/contact/activities', '/contact/tasks'].includes(d.item.path);

@@ -68,14 +68,61 @@ export default {
         "headline": ["Outfit", "sans-serif"],
         "body": ["Plus Jakarta Sans", "sans-serif"],
         "label": ["Plus Jakarta Sans", "sans-serif"],
-        "sans": ["Plus Jakarta Sans", "sans-serif"]
+        "sans": ["Plus Jakarta Sans", "sans-serif"],
+        "pbn-headline": ["Space Grotesk", "Inter", "system-ui", "sans-serif"],
+        "pbn-body": ["Inter", "Plus Jakarta Sans", "system-ui", "sans-serif"],
+        "pbn-mono": ["Space Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+      },
+      fontSize: {
+        display: ["clamp(40px, 6vw, 56px)", { lineHeight: "1.1", fontWeight: "700", letterSpacing: "-0.02em" }],
+        h2: ["clamp(28px, 3vw, 32px)", { lineHeight: "1.15", fontWeight: "600", letterSpacing: "-0.015em" }],
+        h3: ["clamp(20px, 2vw, 22px)", { lineHeight: "1.25", fontWeight: "600", letterSpacing: "-0.01em" }],
+        body: ["16px", { lineHeight: "1.5" }],
+        meta: ["14px", { lineHeight: "1.5" }],
+        caption: ["12px", { lineHeight: "1.4" }],
+      },
+      spacing: {
+        'pbn-space-1': '4px',
+        'pbn-space-2': '8px',
+        'pbn-space-3': '16px',
+        'pbn-space-4': '24px',
+        'pbn-space-5': '32px',
+        'pbn-space-6': '48px',
+        'pbn-space-7': '64px',
+      },
+      colors: {
+        pbn: {
+          bg: '#0a1118',
+          bgLight: '#FBF8F3',
+          surface: 'rgba(255,255,255,0.04)',
+          surfaceLight: 'rgba(255,255,255,0.72)',
+          text: '#e8eef4',
+          textLight: '#1A2430',
+          muted: '#8a9aa8',
+          mutedLight: '#4B5563',
+          accent: '#4fd1c5',
+          accentLight: '#0F766E',
+        },
       },
       backgroundImage: {
+        'pbn-ambient':
+          'radial-gradient(900px 420px at 8% -8%, rgba(79,209,197,0.16), transparent 62%), radial-gradient(760px 380px at 96% 4%, rgba(224,138,99,0.14), transparent 62%), radial-gradient(640px 360px at 55% 108%, rgba(124,140,255,0.14), transparent 65%), #0a1118',
+        'pbn-ambient-light':
+          'radial-gradient(900px 420px at 8% -8%, rgba(15,118,110,0.12), transparent 62%), radial-gradient(760px 380px at 96% 4%, rgba(201,123,90,0.10), transparent 62%), radial-gradient(640px 360px at 55% 108%, rgba(124,140,255,0.10), transparent 65%), #FBF8F3',
         'glass-gradient': 'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%)',
         'glass-glow': 'linear-gradient(135deg, rgba(0, 240, 255, 0.15) 0%, rgba(168, 85, 247, 0.15) 100%)',
         'radial-glow': 'radial-gradient(circle at center, rgba(0, 240, 255, 0.15) 0%, transparent 70%)',
         'purple-glow': 'radial-gradient(circle at center, rgba(168, 85, 247, 0.15) 0%, transparent 70%)',
-      }
+      },
+      boxShadow: {
+        'pbn-glass': '0 18px 48px rgba(3, 8, 14, 0.22)',
+        'pbn-glass-elevated': '0 24px 64px rgba(3, 8, 14, 0.28)',
+        'pbn-focus': '0 0 0 3px rgba(79, 209, 197, 0.35)',
+      },
+      backdropBlur: {
+        'pbn-base': 'blur(20px) saturate(140%)',
+        'pbn-elevated': 'blur(28px) saturate(140%)',
+      },
     },
   },
   plugins: [],

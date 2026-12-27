@@ -260,3 +260,204 @@ html[data-pbn-text-size='large'] {
   line-height: 16px;
   color: var(--pbn-text-muted, #8a9aa8);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   8pt design system — Salon & Beauty / ContactOS simple mode
+   ----------------------------------------------------------------------------
+   The scale is strict: 4 / 8 / 16 / 24 / 32 / 48 / 64. Layout padding, gaps
+   and card spacing use these tokens; one-off pixels belong in a component's
+   own negative-margin or decorative geometry, not in rhythm.
+   Type: Space Grotesk for display/UI, Space Mono for PKR, refs, timestamps
+   and scores. The mobile display size still clears the 40px floor via clamp.
+   Glass: base cards sit at rgba(255,255,255,0.04) with a 20px blur and a
+   hairline top highlight; elevated/sheet layers go to 28px. Focus adds the
+   55% accent border and a 3px soft glow.
+   ========================================================================== */
+:root {
+  /* 8pt rhythm */
+  --pbn-space-7: 48px;
+  --pbn-space-8: 64px;
+
+  /* Type scale (Space Grotesk UI; Space Mono for data) */
+  --pbn-text-display: clamp(40px, 6vw, 56px) / 1.1 var(--pbn-font-ui);
+  --pbn-text-h2: clamp(28px, 3vw, 32px) / 1.15 var(--pbn-font-ui);
+  --pbn-text-h3: clamp(20px, 2vw, 22px) / 1.25 var(--pbn-font-ui);
+  --pbn-text-body: 16px / 24px var(--pbn-font-ui);
+  --pbn-text-meta: 14px / 22px var(--pbn-font-ui);
+  --pbn-text-caption: 12px / 18px var(--pbn-font-ui);
+
+  /* Layered glass */
+  --pbn-glass-base: rgba(255, 255, 255, 0.04);
+  --pbn-glass-elevated: rgba(255, 255, 255, 0.065);
+  --pbn-glass-border: rgba(255, 255, 255, 0.10);
+  --pbn-glass-highlight: rgba(255, 255, 255, 0.18);
+  --pbn-glass-blur-base: blur(20px) saturate(140%);
+  --pbn-glass-blur-elevated: blur(28px) saturate(140%);
+  --pbn-ambient-teal: rgba(79, 209, 197, 0.16);
+  --pbn-ambient-warm: rgba(224, 138, 99, 0.14);
+  --pbn-ambient-violet: rgba(124, 140, 255, 0.14);
+  --pbn-focus-glow: 0 0 0 3px rgba(79, 209, 197, 0.35);
+  --pbn-touch-target: 48px;
+}
+
+/* Light base: warm paper with deep ink; the salon page opts into it via
+   .is-light so the same component keeps its AA contrast in both themes. */
+html.light,
+html[data-theme='light'],
+.light,
+.pg-dashboard-light {
+  --pbn-bg: #FBF8F3;
+  --pbn-bg-raised: #F5EFE6;
+  --pbn-surface: rgba(255, 255, 255, 0.72);
+  --pbn-surface-hover: rgba(255, 255, 255, 0.92);
+  --pbn-border: rgba(26, 36, 48, 0.12);
+  --pbn-border-strong: rgba(26, 36, 48, 0.20);
+  --pbn-text: #1A2430;
+  --pbn-text-muted: #4B5563;
+  --pbn-text-faint: #6B7280;
+  --pbn-accent: #0F766E;
+  --pbn-glass-base: rgba(255, 255, 255, 0.72);
+  --pbn-glass-elevated: rgba(255, 255, 255, 0.90);
+  --pbn-glass-border: rgba(26, 36, 48, 0.10);
+  --pbn-glass-highlight: #FFFFFF;
+  --pbn-ambient-teal: rgba(15, 118, 110, 0.12);
+  --pbn-ambient-warm: rgba(201, 123, 90, 0.10);
+  --pbn-ambient-violet: rgba(124, 140, 255, 0.10);
+  --pbn-focus-glow: 0 0 0 3px rgba(15, 118, 110, 0.24);
+}
+
+/* Full-bleed simple-mode shell */
+.pbn-simple {
+  position: relative;
+  overflow-x: clip;
+  background:
+    radial-gradient(900px 420px at 8% -8%, var(--pbn-ambient-teal), transparent 62%),
+    radial-gradient(760px 380px at 96% 4%, var(--pbn-ambient-warm), transparent 62%),
+    radial-gradient(640px 360px at 55% 108%, var(--pbn-ambient-violet), transparent 65%),
+    var(--pbn-bg);
+  color: var(--pbn-text);
+  font-family: var(--pbn-font-ui, 'Space Grotesk', system-ui, sans-serif);
+}
+
+.pbn-simple.is-light {
+  background:
+    radial-gradient(900px 420px at 8% -8%, var(--pbn-ambient-teal), transparent 62%),
+    radial-gradient(760px 380px at 96% 4%, var(--pbn-ambient-warm), transparent 62%),
+    radial-gradient(640px 360px at 55% 108%, var(--pbn-ambient-violet), transparent 65%),
+    var(--pbn-bg);
+}
+
+.pbn-simple .pbn-ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pbn-simple .pbn-ambient::before,
+.pbn-simple .pbn-ambient::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+}
+
+.pbn-simple .pbn-ambient::before {
+  width: 520px;
+  height: 520px;
+  top: -160px;
+  left: -120px;
+  background: var(--pbn-ambient-teal);
+}
+
+.pbn-simple .pbn-ambient::after {
+  width: 620px;
+  height: 620px;
+  right: -220px;
+  top: 40px;
+  background: var(--pbn-ambient-warm);
+}
+
+.pbn-simple .pbn-hero {
+  position: relative;
+  padding: 32px 0 24px;
+  border-bottom: 1px solid var(--pbn-border);
+}
+
+.pbn-simple .pbn-glass {
+  background: var(--pbn-glass-base);
+  border: 1px solid var(--pbn-glass-border);
+  border-top-color: var(--pbn-glass-highlight);
+  border-radius: 24px;
+  -webkit-backdrop-filter: var(--pbn-glass-blur-base);
+  backdrop-filter: var(--pbn-glass-blur-base);
+  box-shadow: 0 18px 48px rgba(3, 8, 14, 0.22);
+}
+
+.pbn-simple .pbn-glass--elevated {
+  background: var(--pbn-glass-elevated);
+  -webkit-backdrop-filter: var(--pbn-glass-blur-elevated);
+  backdrop-filter: var(--pbn-glass-blur-elevated);
+  box-shadow: 0 24px 64px rgba(3, 8, 14, 0.28);
+}
+
+.pbn-simple .pbn-type-display {
+  font-size: var(--pbn-text-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.pbn-simple .pbn-type-h2 {
+  font-size: var(--pbn-text-h2);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.pbn-simple .pbn-type-h3 {
+  font-size: var(--pbn-text-h3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.pbn-simple .pbn-type-body {
+  font-size: var(--pbn-text-body);
+  line-height: 1.5;
+}
+
+.pbn-simple .pbn-type-meta {
+  font-family: var(--pbn-font-mono, 'Space Mono', ui-monospace, monospace);
+  font-size: var(--pbn-text-meta);
+}
+
+.pbn-simple .pbn-type-caption {
+  font-size: var(--pbn-text-caption);
+  line-height: 1.4;
+}
+
+.pbn-simple .pbn-grid-8 {
+  display: grid;
+  gap: var(--pbn-space-4);
+}
+
+.pbn-simple .pbn-touch {
+  min-height: var(--pbn-touch-target);
+  min-width: var(--pbn-touch-target);
+}
+
+.pbn-simple :where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--pbn-accent);
+  outline-offset: 2px;
+  box-shadow: var(--pbn-focus-glow);
+}
+
+.pbn-simple :where(a, button, input, select, textarea, summary):focus:not(:focus-visible) {
+  outline: none;
+}
+
+.pbn-primary-btn {
+  background: var(--pbn-accent, #4fd1c5);
+  color: var(--pbn-on-accent, #06231f);
+}

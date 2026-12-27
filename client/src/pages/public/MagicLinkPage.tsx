@@ -1155,8 +1155,15 @@ function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
           <h2 className="text-sm font-bold text-white" style={{ fontFamily: 'var(--pg-display)' }}>I’ve paid — enter reference</h2>
           <label className="block text-xs font-mono uppercase text-white/55">Unique ref code</label>
           <input value={refCode} onChange={(e) => setRefCode(e.target.value)} placeholder="Enter the ref code from the salon" className="w-full rounded-xl bg-black/30 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/30" required />
-          <label className="block text-xs font-mono uppercase text-white/55">Receipt file name (optional)</label>
-          <input value={receiptFileName} onChange={(e) => setReceiptFileName(e.target.value)} placeholder="e.g. receipt.jpg" className="w-full rounded-xl bg-black/30 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/30" />
+          <label className="block text-xs font-mono uppercase text-white/55">Receipt or reference (optional)</label>
+          <input
+              type="file"
+              accept="image/*,.pdf"
+              onChange={(e) => setReceiptFileName(e.target.files?.[0]?.name ?? '')}
+              aria-label="Upload receipt or reference"
+              className="w-full rounded-xl bg-black/30 border border-white/15 px-3 py-2 text-sm text-white file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white"
+            />
+            <p className="text-[11px] text-white/50">Photo or PDF of the receipt, or the reference text from the salon.</p>
           {message ? <p className="rounded-xl bg-white/5 p-3 text-xs text-white/75">{message}</p> : null}
           <button type="submit" disabled={submitting} className="w-full rounded-full bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">
             {submitting ? 'Sending…' : 'I’ve paid — send reference'}

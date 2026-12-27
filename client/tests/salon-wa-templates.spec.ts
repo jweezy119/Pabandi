@@ -82,6 +82,7 @@ const PROFILE = {
 
 async function injectAuth(page: import('@playwright/test').Page) {
   await page.addInitScript(() => {
+    localStorage.setItem('pabandi_install_prompt_dismissed', '1');
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({
@@ -131,6 +132,9 @@ test('edits, saves, persists, and uses a WhatsApp template', async ({ page }) =>
   await page.goto('/contact/salon');
   await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
 
+  const toggle = page.getByRole('button', { name: /Advanced|Simple mode/ }).first();
+  await expect(toggle).toBeVisible();
+  if ((await toggle.innerText()).includes('Advanced / Full CRM')) await toggle.click();
   await page.getByRole('button', { name: 'Monetization' }).click();
   await expect(page.getByRole('heading', { name: 'WhatsApp templates' })).toBeVisible();
 
@@ -146,6 +150,7 @@ test('edits, saves, persists, and uses a WhatsApp template', async ({ page }) =>
   await expect(page.getByLabel('Booking confirmation English message')).toHaveValue(custom);
 
   await page.getByRole('button', { name: 'Today / Chair' }).click();
+  await page.getByRole('button', { name: /Open details for Ayesha/ }).click();
   await page.getByRole('button', { name: 'WhatsApp' }).first().click();
   await expect(page.getByRole('heading', { name: 'Send WhatsApp link' })).toBeVisible();
   await expect(page.getByText(/Hi Ayesha, your Hair at Glow Beauty Studio on 2026-12-27 at 10:00\. Deposit PKR 5,000 ref SL123/)).toBeVisible();
@@ -156,6 +161,9 @@ test('flags unknown variables and blocks saving', async ({ page }) => {
   await injectAuth(page);
   await mockSalonApi(page);
   await page.goto('/contact/salon');
+  const toggle = page.getByRole('button', { name: /Advanced|Simple mode/ }).first();
+  await expect(toggle).toBeVisible();
+  if ((await toggle.innerText()).includes('Advanced / Full CRM')) await toggle.click();
   await page.getByRole('button', { name: 'Monetization' }).click();
 
   await page.getByLabel('Booking confirmation English message').fill('Hi {{guestName}} and {{notAVariable}}');
