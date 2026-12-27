@@ -45,6 +45,7 @@ const SQL_FILES = [
   'square-refunds.sql',
   'passport-verification.sql',
   'crm-timeline-next-step.sql',
+  'owner-claim-audit.sql',
 ];
 const SQL_DIR_CANDIDATES = [
   path.join(__dirname, '..', '..', 'sql'),
