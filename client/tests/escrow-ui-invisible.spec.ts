@@ -194,7 +194,7 @@ test.describe('Escrow/UI invisible guardrail', () => {
       await expect(page.getByText(column, { exact: true }).first()).toBeVisible();
     }
     // The reputation strip on the same dashboard: no token/wallet/escrow labels.
-    for (const label of ['Photo-Verified', 'Fair-Price Verified', 'DVI Completion', 'Zero-Dispute Streak']) {
+    for (const label of ['Photo-Verified', 'Fair-Price Verified', 'DVI Completion', 'No Manual-Review Holds']) {
       await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
     }
     await expectNoCryptoWording(page);

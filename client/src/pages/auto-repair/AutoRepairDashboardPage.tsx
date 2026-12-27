@@ -83,7 +83,10 @@ const estimateBreakdown = (order: any): EstimateBreakdown => {
   const supplies = Number(order?.itemizedEstimate?.shopSuppliesFee || 0);
   const tax = Number(order?.itemizedEstimate?.taxAmount || 0);
   const deposit = Number(order?.depositAmount || 0);
-  const total = Number(order?.totalAmount || 0) || parts + labor + supplies + tax + deposit;
+  const computedTotal = parts + labor + supplies + tax + deposit;
+  // Use the itemized breakdown as the bar denominator so the segments always
+  // sum to 100%; the order total can be stale or exclude a fee not itemized.
+  const total = items.length > 0 ? computedTotal : Number(order?.totalAmount || 0);
   return { parts, labor, supplies, tax, deposit, total };
 };
 
@@ -473,7 +476,7 @@ export default function AutoRepairDashboardPage() {
     const width = (value: number) => `${Math.max(0, Math.min(100, (value / breakdown.total) * 100))}%`;
     return (
       <div className="space-y-1">
-        <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
+        <div data-testid="estimate-bar" className="flex h-2 overflow-hidden rounded-full bg-white/10">
           <div style={{ width: width(breakdown.parts) || '0%', background: '#e08a63' }} />
           <div style={{ width: width(breakdown.labor) || '0%', background: '#7c8cff' }} />
           <div style={{ width: width(breakdown.supplies) || '0%', background: '#f0b46a' }} />
@@ -601,7 +604,7 @@ export default function AutoRepairDashboardPage() {
           </div>
           <div className="pg-glass p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-mono uppercase text-[var(--soft-stone)]">Zero-Dispute Streak</p>
+              <p className="text-[11px] font-mono uppercase text-[var(--soft-stone)]">No Manual-Review Holds</p>
               <span className="text-xs font-mono font-bold text-[#f0b46a]">
                 {cleanStreakCount}/{orders.length}
               </span>
@@ -612,7 +615,7 @@ export default function AutoRepairDashboardPage() {
                 style={{ width: `${orders.length ? Math.min(100, (cleanStreakCount / orders.length) * 100) : 0}%` }}
               />
             </div>
-            <p className="mt-1.5 text-[11px] text-[var(--soft-stone)]">No manual-review holds</p>
+            <p className="mt-1.5 text-[11px] text-[var(--soft-stone)]">Orders not held for coordinator review</p>
           </div>
         </div>
         <p className="text-[11px] text-[var(--soft-stone)] mt-2">

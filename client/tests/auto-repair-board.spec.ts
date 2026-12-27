@@ -118,6 +118,17 @@ test.describe('Auto Repair Bay Board', () => {
     await expect(page.getByText('Labor').first()).toBeVisible();
     await expect(page.getByText('Deposit').first()).toBeVisible();
 
+    // The estimate bar segments must reconcile to 100% even when the order
+    // total differs from the itemized components.
+    const barWidthSum = await page.getByTestId('estimate-bar').first().evaluate((el) =>
+      Array.from(el.children).reduce(
+        (sum, child) => sum + Number.parseFloat((child as HTMLElement).style.width),
+        0,
+      ),
+    );
+    expect(barWidthSum).toBeGreaterThan(99);
+    expect(barWidthSum).toBeLessThan(101);
+
     // Open the DVI photo workflow from the board card.
     await page.getByRole('button', { name: 'DVI Photos' }).first().click();
     await expect(page.getByRole('heading', { name: /DVI Photos & Vision Proof-of-Work/ })).toBeVisible();
