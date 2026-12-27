@@ -27,6 +27,12 @@
           if (t !== 'dark' && t !== 'light') {
             t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
           }
+          // Salon & Beauty public/auth surfaces are light-first by default, even
+          // when the OS is dark. The dashboard toggle still allows dark.
+          var salonPath = location.pathname === '/salon'
+            || location.pathname === '/contact/salon'
+            || location.pathname === '/contact/salon/login';
+          if (salonPath) t = 'light';
           document.documentElement.setAttribute('data-theme', t);
           document.documentElement.style.colorScheme = t;
           document.documentElement.classList.toggle('dark', t === 'dark');

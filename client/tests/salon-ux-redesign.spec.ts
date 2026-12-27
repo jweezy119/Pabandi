@@ -152,6 +152,8 @@ test.describe('Salon simple mode / ContactOS UX', () => {
     await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
     await expect(page.getByText("Today's appointments")).toBeVisible();
     await expect(page.getByText('Ayesha')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Service categories' })).toBeVisible();
+    await expect(page.getByTitle('Hair service')).toBeVisible();
     await expect(page.getByText('1 pending deposit')).toBeVisible();
     await expect(page.getByText('No-Show Shield')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Bridal & Events' })).toHaveCount(0);

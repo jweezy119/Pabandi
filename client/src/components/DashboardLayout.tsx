@@ -59,6 +59,8 @@ export interface DashboardLayoutProps {
   navGroups?: NavGroup[];
   children: React.ReactNode;
   theme?: 'dark' | 'light';
+  /** Explicit starting preference for OS-local surfaces (Salon & Beauty). */
+  initialThemeMode?: 'light' | 'dark' | 'system';
 }
 
 const colorMap: Record<string, { icon: string; active: string; activeBg: string; text: string; indicator: string }> = {
@@ -227,9 +229,11 @@ function DashboardLayoutShell({
   navGroups = [],
   children,
   theme = 'light',
+  initialThemeMode,
 }: DashboardLayoutProps) {
   const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(theme);
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>(() => {
+    if (initialThemeMode) return initialThemeMode;
     try {
       const saved = window.localStorage.getItem('pabandi-theme');
       if (saved === 'light' || saved === 'dark') return saved;
@@ -367,6 +371,9 @@ function DashboardLayoutShell({
       setResolvedTheme(next);
       document.documentElement.dataset.theme = next;
       try { window.localStorage.setItem('pabandi-theme', mode); } catch { /* private mode */ }
+      // Keep OS-local surfaces (Salon & Beauty) in sync with the dashboard's
+      // explicit choice, including when the dashboard follows the OS.
+      window.dispatchEvent(new CustomEvent('pabandi-theme-change', { detail: next }));
     };
     apply(themeMode);
     if (themeMode !== 'system') return undefined;

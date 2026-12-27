@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: /crm-builder-second-apply\.spec\.ts|magic-link-copy\.spec\.ts|auto-repair-board\.spec\.ts|escrow-ui-invisible\.spec\.ts|salon-suite\.spec\.ts|salon-wa-templates\.spec\.ts|salon-ux-redesign\.spec\.ts|salon-ux-screenshots\.spec\.ts/,
+  testMatch: /crm-builder-second-apply\.spec\.ts|magic-link-copy\.spec\.ts|auto-repair-board\.spec\.ts|escrow-ui-invisible\.spec\.ts|salon-suite\.spec\.ts|salon-wa-templates\.spec\.ts|salon-a11y\.spec\.ts|salon-ux-redesign\.spec\.ts|salon-ux-screenshots\.spec\.ts/,
   timeout: 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

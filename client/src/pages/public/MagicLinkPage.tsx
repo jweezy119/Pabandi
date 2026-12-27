@@ -20,8 +20,10 @@ import {
 } from 'lucide-react';
 import { PabandiCheckoutModal } from '../../components/PabandiCheckoutModal';
 import { ZkTrustBadge } from '../../components/ZkTrustBadge';
+import { categoryForService } from '../../components/salon/SalonShowcase';
 import { API_HOST } from '../../utils/apiHost';
 import '../../styles/pbn-tokens.css';
+import './SalonMagicPage.css';
 
 interface DviPhoto {
   kind: 'before' | 'after' | 'inspection';
@@ -1056,127 +1058,142 @@ function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
     merchant.iban ? { label: 'IBAN', value: merchant.iban } : null,
     merchant.jazzCash ? { label: 'JazzCash', value: merchant.jazzCash } : null,
     merchant.easyPaisa ? { label: 'EasyPaisa', value: merchant.easyPaisa } : null,
-    merchant.walletNumber ? { label: merchant.walletProvider || 'Mobile number', value: merchant.walletNumber } : null,
+    merchant.walletNumber ? { label: 'Mobile', value: merchant.walletNumber } : null,
   ].filter((item): item is { label: string; value: string } => Boolean(item));
 
+  const category = categoryForService(data.title ?? '');
+
   return (
-    <div className="pg-root pb-16">
-      <div className="pg-grid-bg" aria-hidden="true" />
-      <div className="pg-aurora a1" aria-hidden="true" />
-      <div className="pg-aurora a2" aria-hidden="true" />
-      <div className="max-w-lg mx-auto px-4 pt-5 space-y-4 relative z-10">
-        <div className="flex items-center justify-between pb-1">
-          <Link to="/" className="pg-logo">
-            <span className="pg-logo-mark">◈</span>
-            <span className="text-sm font-bold">Pabandi</span>
+    <div className="salon-magic-page">
+      <div className="salon-magic-shell">
+        <div className="salon-magic-top">
+          <Link to="/" className="salon-magic-logo">
+            <span className="salon-magic-mark">◈</span>
+            <span>Pabandi</span>
           </Link>
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-semibold" style={{ background: 'rgba(94, 227, 154, 0.12)', border: '1px solid rgba(94, 227, 154, 0.35)', color: 'var(--pg-green)' }}>
+          <div className="salon-magic-badge">
             <ShieldCheck size={11} />
             <span>Protected Deposit</span>
           </div>
         </div>
 
-        <div className="pg-glass p-4 sm:p-5 space-y-3" style={{ borderColor: 'rgba(94, 227, 154, 0.3)', background: 'linear-gradient(135deg, rgba(94,227,154,0.08), rgba(255,255,255,0.03))' }}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              {data.business.logoUrl ? (
-                <img src={data.business.logoUrl} alt={data.business.name} className="w-12 h-12 rounded-2xl object-cover border border-white/15 shrink-0" />
-              ) : (
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-bold shrink-0" style={{ background: 'linear-gradient(135deg, rgba(224,138,99,0.3), rgba(124,140,255,0.25))', border: '1px solid rgba(255,255,255,0.14)', color: '#fff' }}>
-                  {data.business.name.charAt(0)}
-                </div>
-              )}
-              <div className="min-w-0">
-                <h1 className="font-bold text-base text-white truncate" style={{ fontFamily: 'var(--pg-display)' }}>{data.business.name}</h1>
-                <p className="text-sm text-white/80 mt-0.5">{data.title}</p>
+        <section className="salon-magic-card">
+          <div className="salon-magic-business">
+            {data.business.logoUrl ? (
+              <img src={data.business.logoUrl} alt={data.business.name} className="salon-magic-logo-img" />
+            ) : (
+              <div className="salon-magic-initial">{data.business.name.charAt(0)}</div>
+            )}
+            <div className="min-w-0">
+              <div className="salon-magic-title-row">
+                <h1 className="salon-magic-title">{data.business.name}</h1>
+                <span
+                  className="salon-magic-category"
+                  style={{
+                    background: category.background,
+                    borderColor: category.border,
+                    color: category.color,
+                  }}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: category.color }} aria-hidden="true" />
+                  {category.label}
+                </span>
               </div>
+              <p className="salon-magic-sub">{data.title}</p>
             </div>
-            <span className={`shrink-0 rounded-full border px-2 py-1 text-[11px] font-mono font-bold ${data.isPaid ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-200' : 'border-amber-300/40 bg-amber-400/15 text-amber-100'}`}>
+            <span className={`salon-magic-status ${data.isPaid ? 'is-paid' : 'is-pending'}`}>
               {data.isPaid ? 'Deposit confirmed' : 'Deposit pending'}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
-              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Guest</span>
-              <span className="text-sm font-bold text-white">{data.guest?.name ?? 'Guest'}</span>
+          <div className="salon-magic-grid">
+            <div className="salon-magic-field">
+              <span className="salon-magic-field-label">Guest</span>
+              <span className="salon-magic-field-value">{data.guest?.name ?? 'Guest'}</span>
             </div>
-            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
-              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Stylist</span>
-              <span className="text-sm font-bold text-white">{data.stylist || 'TBD'}</span>
+            <div className="salon-magic-field">
+              <span className="salon-magic-field-label">Stylist</span>
+              <span className="salon-magic-field-value">{data.stylist || 'TBD'}</span>
             </div>
-            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
-              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>When</span>
-              <span className="text-sm font-bold text-white">{data.when ?? 'To confirm'}</span>
+            <div className="salon-magic-field">
+              <span className="salon-magic-field-label">When</span>
+              <span className="salon-magic-field-value">{data.when ?? 'To confirm'}</span>
             </div>
-            <div className="px-3 py-2 rounded-xl" style={{ background: 'rgba(7,9,18,0.45)', border: '1px solid var(--pg-line)' }}>
-              <span className="block text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Protected deposit</span>
-              <span className="text-sm font-bold text-white">PKR {Number(data.depositAmount ?? 0).toLocaleString()}</span>
+            <div className="salon-magic-field">
+              <span className="salon-magic-field-label">Protected deposit</span>
+              <span className="salon-magic-field-value">PKR {Number(data.depositAmount ?? 0).toLocaleString()}</span>
             </div>
           </div>
 
-          <div className="col-span-2 flex items-center justify-between gap-3 rounded-xl bg-black/25 px-3 py-2">
-            <span className="text-[10px] font-mono uppercase" style={{ color: 'var(--pg-dim)' }}>Ref code</span>
-            <span className="text-sm font-mono font-bold text-white">{data.refCode || '—'}</span>
+          <div className="salon-magic-ref">
+            <span className="salon-magic-ref-label">Ref code</span>
+            <span className="salon-magic-ref-value">{data.refCode || '—'}</span>
           </div>
-          <p className="text-xs text-white/65">{data.protectedDeposit ? 'Pabandi never holds or fronts PKR. The guest pays the merchant directly.' : 'This appointment has no online protected deposit.'}</p>
-        </div>
+          <p className="salon-magic-note">
+            {data.protectedDeposit
+              ? 'The salon never holds or fronts PKR. The guest pays the merchant directly.'
+              : 'This appointment has no online protected deposit.'}
+          </p>
+        </section>
 
-        <div className="pg-glass p-4 sm:p-5 space-y-3">
-          <h2 className="text-sm font-bold text-white" style={{ fontFamily: 'var(--pg-display)' }}>Pay the merchant directly</h2>
-          <p className="text-xs text-white/65">Use the merchant’s Raast / IBAN / JazzCash / EasyPaisa details below. Enter the unique ref code after sending.</p>
-          <div className="space-y-2">
+        <section className="salon-magic-card">
+          <h2>Pay the merchant directly</h2>
+          <p>Use the merchant’s Raast / IBAN / JazzCash / EasyPaisa details below. Enter the unique ref code after sending.</p>
+          <div className="salon-magic-methods">
             {paymentMethods.length === 0 ? (
-              <p className="text-sm text-white/70">No merchant payment details are configured yet. Contact the salon.</p>
+              <p className="salon-magic-hint">No merchant payment details are configured yet. Contact the salon.</p>
             ) : (
               paymentMethods.map((method) => (
-                <div key={method.label} className="flex items-center justify-between gap-3 rounded-xl bg-black/25 p-3">
-                  <span className="text-xs font-mono uppercase text-white/55">{method.label}</span>
-                  <span className="text-sm font-semibold text-white break-all">{method.value}</span>
-                  <button type="button" onClick={() => copy(method.value, method.label)} className="shrink-0 rounded-lg border border-white/15 p-2 text-white/70 hover:bg-white/10" aria-label={`Copy ${method.label}`}>
+                <div key={method.label} className="salon-magic-method">
+                  <span className="salon-magic-method-label">{method.label}</span>
+                  <span className="salon-magic-method-value">{method.value}</span>
+                  <button type="button" onClick={() => copy(method.value, method.label)} className="salon-magic-copy" aria-label={`Copy ${method.label}`}>
                     <Copy size={14} />
                   </button>
                 </div>
               ))
             )}
-            {merchant.accountTitle ? <p className="text-xs text-white/65">Account title: {merchant.accountTitle}</p> : null}
+            {merchant.accountTitle ? <p className="salon-magic-hint">Account title: {merchant.accountTitle}</p> : null}
           </div>
 
-          {qr ? <img src={qr} alt="Merchant protected deposit QR code" className="mx-auto h-52 w-52 rounded-2xl border border-white/15 bg-white p-2" /> : <div className="mx-auto grid h-44 place-items-center rounded-2xl border border-dashed border-white/20 text-xs text-white/60">Add merchant payment details to generate QR</div>}
-
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => saveQr(qr)} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Save QR to Photos</button>
-            <button type="button" onClick={() => shareQr(qr)} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Share QR</button>
-            <button type="button" onClick={() => copy(data.refCode ?? '', 'Ref code')} className="rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Copy ref code</button>
+          <div className="salon-magic-qr">
+            {qr ? <img src={qr} alt="Merchant protected deposit QR code" /> : <p className="salon-magic-qr-placeholder">Add merchant payment details to generate QR</p>}
           </div>
-        </div>
 
-        <form onSubmit={submit} className="pg-glass p-4 sm:p-5 space-y-3">
-          <h2 className="text-sm font-bold text-white" style={{ fontFamily: 'var(--pg-display)' }}>I’ve paid — enter reference</h2>
-          <label className="block text-xs font-mono uppercase text-white/55">Unique ref code</label>
-          <input value={refCode} onChange={(e) => setRefCode(e.target.value)} placeholder="Enter the ref code from the salon" className="w-full rounded-xl bg-black/30 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/30" required />
-          <label className="block text-xs font-mono uppercase text-white/55">Receipt or reference (optional)</label>
-          <input
+          <div className="salon-magic-actions">
+            <button type="button" onClick={() => saveQr(qr)} className="salon-magic-btn">Save QR to Photos</button>
+            <button type="button" onClick={() => shareQr(qr)} className="salon-magic-btn">Share QR</button>
+            <button type="button" onClick={() => copy(data.refCode ?? '', 'Ref code')} className="salon-magic-btn">Copy ref code</button>
+          </div>
+        </section>
+
+        <form onSubmit={submit} className="salon-magic-card salon-magic-form">
+          <h2>I’ve paid — enter reference</h2>
+          <label className="salon-magic-label">Unique ref code</label>
+          <input value={refCode} onChange={(e) => setRefCode(e.target.value)} placeholder="Enter the ref code from the salon" className="salon-magic-input" required />
+          <label className="salon-magic-label">Receipt or reference (optional)</label>
+          <label className="salon-magic-file">
+            <input
               type="file"
               accept="image/*,.pdf"
               onChange={(e) => setReceiptFileName(e.target.files?.[0]?.name ?? '')}
               aria-label="Upload receipt or reference"
-              className="w-full rounded-xl bg-black/30 border border-white/15 px-3 py-2 text-sm text-white file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white"
             />
-            <p className="text-[11px] text-white/50">Photo or PDF of the receipt, or the reference text from the salon.</p>
-          {message ? <p className="rounded-xl bg-white/5 p-3 text-xs text-white/75">{message}</p> : null}
-          <button type="submit" disabled={submitting} className="w-full rounded-full bg-emerald-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">
+          </label>
+          <p className="salon-magic-hint">Photo or PDF of the receipt, or the reference text from the salon.</p>
+          {message ? <p className="salon-magic-message">{message}</p> : null}
+          <button type="submit" disabled={submitting} className="salon-magic-submit">
             {submitting ? 'Sending…' : 'I’ve paid — send reference'}
           </button>
-          <p className="text-[11px] text-white/50">The owner/coordinator confirms after checking the receipt. This page does not move money.</p>
+          <p className="salon-magic-hint">The owner/coordinator confirms after checking the receipt. This page does not move money.</p>
         </form>
 
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3">
-          <div className="flex items-center gap-2 text-xs text-white/70">
+        <div className="salon-magic-foot">
+          <div className="salon-magic-foot-text">
             <Smartphone size={14} />
             <span>Need to change the appointment? Contact the salon directly.</span>
           </div>
-          <a href={data.whatsappShareUrl} target="_blank" rel="noreferrer" className="shrink-0 rounded-full border border-white/15 px-3 py-2 text-xs font-bold text-white hover:bg-white/10">Share</a>
+          <a href={data.whatsappShareUrl} target="_blank" rel="noreferrer" className="salon-magic-share">Share</a>
         </div>
       </div>
     </div>

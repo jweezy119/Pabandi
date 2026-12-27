@@ -142,11 +142,51 @@ async function setupSalon(page: Page) {
 
 test('salon home desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light' });
   await setupSalon(page);
   await page.goto('/contact/salon');
   await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
   await expect(page.getByText('Ayesha')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
   await page.screenshot({ path: `${OUT}/salon-home.png`, fullPage: true });
+});
+
+test('public salon hero light mode at phone and desktop widths', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/salon');
+    await expect(page.getByRole('heading', { name: /Protected Deposits for Busy Salons/ })).toBeVisible();
+    await expect(page.getByText(/Chair schedule, WhatsApp booking links/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Get started free/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /See how it works/ })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    if (width === 1280) {
+      const metrics = await page.locator('.salon-hero').evaluate((root) => {
+        const read = (selector: string) => {
+          const el = root.querySelector(selector) as HTMLElement;
+          const style = getComputedStyle(el);
+          return { height: el.getBoundingClientRect().height, lineHeight: parseFloat(style.lineHeight) };
+        };
+        return { h1: read('.salon-hero h1'), sub: read('.salon-hero-sub') };
+      });
+      expect(metrics.h1.height).toBeLessThanOrEqual(metrics.h1.lineHeight + 1);
+      expect(metrics.sub.height).toBeLessThanOrEqual(metrics.sub.lineHeight + 1);
+    }
+    await page.screenshot({ path: `${OUT}/public-salon-hero-${width}.png`, fullPage: false });
+  }
+});
+
+test('public salon dark mode toggle keeps layout within bounds', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/salon');
+  await page.getByRole('button', { name: /Switch to dark mode/ }).click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: `${OUT}/public-salon-hero-dark.png`, fullPage: false });
 });
 
 test('new booking sheet mobile', async ({ page }) => {
@@ -206,6 +246,7 @@ test('client magic link mobile', async ({ page }) => {
   await page.goto('/b/appt_salon_1');
   await expect(page.getByText('Protected Deposit', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: /I’ve paid/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
   await page.screenshot({ path: `${OUT}/magic-link.png`, fullPage: true });
 });
 
@@ -213,5 +254,6 @@ test('salon owner login desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/contact/salon/login');
   await expect(page.getByText('Salon owner sign-in')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
   await page.screenshot({ path: `${OUT}/login.png`, fullPage: true });
 });

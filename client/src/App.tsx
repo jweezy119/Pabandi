@@ -62,6 +62,7 @@ const PublicProposalPage = lazy(() => import('./pages/simulator/PublicProposalPa
 const DealSimulatorPage = lazy(() => import('./pages/sandbox/DealSimulator'));
 const TrustPassportPublicPage = lazy(() => import('./pages/public/TrustPassportPage'));
 const MagicLinkPage = lazy(() => import('./pages/public/MagicLinkPage'));
+const SalonLandingPage = lazy(() => import('./pages/public/SalonLandingPage'));
 const PlaceholderPage = lazy(() => import('./pages/PlaceholderPage'));
 const GigBoardPage = lazy(() => import('./pages/GigBoardPage'));
 const GigDetailPage = lazy(() => import('./pages/GigDetailPage'));
@@ -574,6 +575,7 @@ function AnimatedAppRoutes() {
               is where this app already puts standalone public pages. Moving them INTO
               <Layout> would wrap a self-contained screen in marketing chrome. */}
           <Route path="claim/:token" element={<SalonClaimPage />} />
+          <Route path="salon" element={<SalonLandingPage />} />
           <Route path="contact/salon/login" element={<SalonLoginPage />} />
           <Route path="b/:id" element={<MagicLinkPage />} />
           <Route path="pay/:invoiceId" element={<MagicLinkPage />} />

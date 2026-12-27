@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import DashboardLayout from '../../components/DashboardLayout';
+import { useTheme } from '../../hooks/useTheme';
 import InstallPrompt from '../../components/InstallPrompt';
 import { Button, EmptyState, Input, ClaySelect, Sheet } from '../../components/primitives';
 import { WhatsAppTemplateLibrary } from '../../components/WhatsAppTemplateLibrary';
@@ -29,6 +31,53 @@ const STAGES: Record<string, string> = {
   'Event Day': '#B98AA8',
   Completed: '#5C7A54',
 };
+
+const SERVICE_CATEGORIES = [
+  { key: 'hair', label: 'Hair', background: '#E6F2FF', color: '#0B4F6C', border: '#B9D9EE' },
+  { key: 'color', label: 'Color', background: '#FDE7EF', color: '#8A2346', border: '#F3B9CD' },
+  { key: 'facial', label: 'Facial', background: '#DDF7F1', color: '#0B5D57', border: '#A9E4D9' },
+  { key: 'makeup', label: 'Makeup', background: '#FFF0DC', color: '#8A4514', border: '#F3D2A8' },
+];
+
+const BRIDAL_CATEGORY = {
+  key: 'bridal',
+  label: 'Bridal',
+  background: '#FDE7EF',
+  color: '#8A2346',
+  border: '#F3B9CD',
+};
+
+const categoryForService = (service = '') => {
+  const value = service.toLowerCase();
+  if (value.includes('color') || value.includes('balayage') || value.includes('highlight')) {
+    return SERVICE_CATEGORIES[1];
+  }
+  if (value.includes('facial') || value.includes('glow') || value.includes('skincare')) {
+    return SERVICE_CATEGORIES[2];
+  }
+  if (value.includes('makeup') || value.includes('party') || value.includes('bridal')) {
+    return SERVICE_CATEGORIES[3];
+  }
+  return SERVICE_CATEGORIES[0];
+};
+
+function CategoryPill({ service, bridal = false }: { service?: string; bridal?: boolean }) {
+  const category = bridal ? BRIDAL_CATEGORY : categoryForService(service ?? '');
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+      style={{
+        background: category.background,
+        borderColor: category.border,
+        color: category.color,
+      }}
+      title={`${category.label} service`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: category.color }} aria-hidden="true" />
+      {category.label}
+    </span>
+  );
+}
 
 const formatPkr = (value: number) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
 const selectOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
@@ -85,6 +134,24 @@ function TodayAppointments({ appointments, grouped, onOpen, onAdd }: {
         </div>
       </div>
 
+      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Service categories">
+        <span className="pbn-type-caption text-[var(--pbn-text-muted)]">Service color</span>
+        {[...SERVICE_CATEGORIES, BRIDAL_CATEGORY].map((category) => (
+          <span
+            key={category.key}
+            className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+            style={{
+              background: category.background,
+              borderColor: category.border,
+              color: category.color,
+            }}
+          >
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: category.color }} aria-hidden="true" />
+            {category.label}
+          </span>
+        ))}
+      </div>
+
       {appointments.length === 0 ? (
         <div className="mt-4">
           <EmptyState
@@ -128,6 +195,7 @@ function TodayAppointments({ appointments, grouped, onOpen, onAdd }: {
                       <span>{appointment.data.chair || 'TBD chair'}</span>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
+                      <CategoryPill service={appointment.data.service} bridal={appointment.bridal} />
                       <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${depositClass(appointment.depositStatus)}`}>
                         {appointment.depositStatus === 'No deposit' ? 'No deposit' : appointment.depositStatus}
                       </span>
@@ -481,15 +549,8 @@ export default function SalonSuitePage() {
 
   const openAppointments = appointments.filter((a) => ['Confirmed', 'Deposit Pending', 'Checked In'].includes(a.status));
 
-  const isLight = (() => {
-    try {
-      const saved = window.localStorage.getItem('pabandi-theme');
-      if (saved === 'light' || saved === 'dark') return saved === 'light';
-      return window.matchMedia('(prefers-color-scheme: light)').matches;
-    } catch {
-      return false;
-    }
-  })();
+  const { theme } = useTheme();
+  const isLight = theme === 'light';
 
   const toggleSimpleMode = () => {
     setSimpleMode((current) => {
@@ -554,7 +615,13 @@ export default function SalonSuitePage() {
 
   if (loading) {
     return (
-      <DashboardLayout osName="Contact OS" osIcon="C" osColor="#C77B9B">
+      <DashboardLayout
+        osName="Contact OS"
+        osIcon="C"
+        osColor="#C77B9B"
+        theme={theme}
+        initialThemeMode={theme}
+      >
         <div className="p-6 md:p-10">
           <div className="h-8 w-64 animate-pulse rounded bg-slate-200" />
           <div className="mt-6 grid gap-3 md:grid-cols-3">
@@ -568,7 +635,13 @@ export default function SalonSuitePage() {
   }
 
   return (
-    <DashboardLayout osName="Contact OS" osIcon="C" osColor="#C77B9B">
+    <DashboardLayout
+        osName="Contact OS"
+        osIcon="C"
+        osColor="#C77B9B"
+        theme={theme}
+        initialThemeMode={theme}
+      >
       <div className={`pbn-simple ${isLight ? 'is-light' : ''}`}>
         <div className="pbn-ambient" aria-hidden="true" />
         <div className="relative mx-auto max-w-7xl p-4 md:p-8">
@@ -649,17 +722,31 @@ export default function SalonSuitePage() {
                 </div>
 
                 <div className="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200">
-                  {([['today', 'Today / Chair'], ['bridal', 'Bridal & Events'], ['waitlist', 'Waitlist'], ['monetization', 'Monetization']] as [Tab, string][]).map(([key, label]) => (
-                    <button
-                      key={key}
-                      onClick={() => setTab(key)}
-                      className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === key ? 'border-[#1a73e8] text-[#1a73e8]' : 'border-transparent text-slate-600'}`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </>
+                                    {([['today', 'Today / Chair'], ['bridal', 'Bridal & Events'], ['waitlist', 'Waitlist'], ['monetization', 'Monetization']] as [Tab, string][]).map(([key, label]) => (
+                                      <button
+                                        key={key}
+                                        onClick={() => setTab(key)}
+                                        className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === key ? 'border-[#1a73e8] text-[#1a73e8]' : 'border-transparent text-slate-600'}`}
+                                      >
+                                        {label}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] px-4 py-3">
+                                    <p className="text-xs text-[var(--pbn-text-muted)]">
+                                      Protected Deposits · Verified receipts · Built for humans and AI agents
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                      <Link to="/trust/passports" className="rounded-full border border-[var(--pbn-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pbn-text)] hover:bg-[var(--pbn-surface-hover)]">
+                                        Trust Passport
+                                      </Link>
+                                      <Link to="/contact/money-flow" className="rounded-full border border-[var(--pbn-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pbn-text)] hover:bg-[var(--pbn-surface-hover)]">
+                                        Money
+                                      </Link>
+                                    </div>
+                                  </div>
+                                </>
             ) : null}
 
             {activeTab === 'today' ? (
@@ -682,6 +769,9 @@ export default function SalonSuitePage() {
                         <div>
                           <p className="font-semibold text-slate-900">{deal.data.guest_name || 'Bridal guest'}</p>
                           <p className="text-sm text-slate-600">{deal.data.event_date ? new Date(deal.data.event_date).toLocaleDateString() : 'Date TBD'}</p>
+                          <div className="mt-2">
+                            <CategoryPill service={deal.data.package_items} bridal />
+                          </div>
                         </div>
                         <span className="rounded-full border px-2 py-0.5 text-xs font-semibold" style={{ borderColor: STAGES[deal.stage] ?? '#cbd5e1', color: STAGES[deal.stage] ?? '#475569' }}>
                           {deal.stage}
