@@ -6,6 +6,9 @@ const { mockPrisma } = vi.hoisted(() => ({
     businessSettings: { findUnique: vi.fn(), upsert: vi.fn() },
     business: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
+    ownerClaimAudit: { create: vi.fn() },
+    $transaction: vi.fn(async (callback: any) => callback(mockPrisma)),
+    $queryRaw: vi.fn(async () => [{ id: 'biz_1' }]),
   },
 }));
 
@@ -80,7 +83,7 @@ describe('Salon owner claim / magic login', () => {
     const json: any = await response.json();
     expect(json.success).toBe(true);
     const url = new URL(json.data.link);
-    return { token: url.pathname.split('/').pop()!, businessId: url.searchParams.get('biz')!, pin: json.data.pin as string | undefined, expiresAt: json.data.claim.expiresAt as string };
+    return { token: url.pathname.split('/').pop()!, businessId: url.searchParams.get('biz')!, pin: json.data.pin as string | undefined, expiresAt: json.data.claim.expiresAt as string, claim: json.data.claim };
   }
 
   it('creates a single-use 20-minute owner claim and redeems it as OWNER', async () => {
@@ -136,7 +139,11 @@ describe('Salon owner claim / magic login', () => {
     });
     expect(response.status).toBe(400);
     expect((await response.json()).code).toBe('EXPIRED');
-    expect(customFields.SalonProfile.ownerClaimAudit.at(-1).code).toBe('EXPIRED');
+    const failedAudit = mockPrisma.ownerClaimAudit.create.mock.calls
+      .map(([call]: any[]) => call?.data)
+      .find((data: any) => data.action === 'claim_redeem_failed' && data.resultCode === 'EXPIRED');
+    expect(failedAudit).toBeDefined();
+    expect(failedAudit.claimId).toBe(claim.claim.id);
   });
 
   it('rejects a claim from another business', async () => {
@@ -169,5 +176,10 @@ describe('Salon owner claim / magic login', () => {
     });
     expect(second.status).toBe(400);
     expect((await second.json()).code).toBe('INVALID_PHONE_PIN');
+    const phoneFailed = mockPrisma.ownerClaimAudit.create.mock.calls
+      .map(([call]: any[]) => call?.data)
+      .find((data: any) => data.action === 'claim_phone_redeem_failed' && data.claimId === claim.claim.id);
+    expect(phoneFailed).toBeDefined();
+    expect(phoneFailed.resultCode).toBe('USED');
   });
 });

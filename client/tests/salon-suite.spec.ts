@@ -180,7 +180,7 @@ test.describe('Salon & Beauty suite', () => {
 
     await page.getByRole('button', { name: 'Monetization' }).click();
     await expect(page.getByText('Pabandi collection QR')).toBeVisible();
-    await expect(page.getByText('Pabandi never holds or fronts PKR')).toBeVisible();
+    await expect(page.getByText('Pabandi never holds or fronts PKR').first()).toBeVisible();
 
     const body = (await page.locator('main').last().innerText()).toLowerCase();
     expect(body).not.toMatch(/escrow|solana|\bwallet\b|\bpab\b/);

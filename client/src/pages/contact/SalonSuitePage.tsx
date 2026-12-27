@@ -3,7 +3,18 @@ import QRCode from 'qrcode';
 import DashboardLayout from '../../components/DashboardLayout';
 import InstallPrompt from '../../components/InstallPrompt';
 import { Button, Modal, EmptyState, Input, ClaySelect } from '../../components/primitives';
+import { WhatsAppTemplateLibrary } from '../../components/WhatsAppTemplateLibrary';
 import { apiClient } from '../../services/api';
+import {
+  buildWaTemplateVariables,
+  getWaTemplates,
+  renderWaTemplate,
+  WA_TEMPLATE_KEYS,
+  WA_TEMPLATE_LABELS,
+  type WaLocale,
+  type WaTemplate,
+  type WaTemplateKey,
+} from './whatsappTemplates';
 
 type Tab = 'today' | 'bridal' | 'waitlist' | 'monetization';
 
@@ -29,16 +40,6 @@ const buildWaMeUrl = (phone: string, message: string) => {
 };
 const publicMagicUrl = (appointmentId: string) => `${window.location.origin}/b/${appointmentId}`;
 
-const bookingMessage = (ctx: any, language: 'en' | 'ur') => {
-  const when = [ctx.start_at, ctx.start_time].filter(Boolean).join(' at ') || 'the scheduled time';
-  const deposit = formatPkr(ctx.depositAmount);
-  const link = publicMagicUrl(ctx.id);
-  const ref = ctx.refCode || '—';
-  if (language === 'ur') {
-    return `Assalam-o-Alaikum ${ctx.guestName || 'guest'}, aap ki ${ctx.service || 'service'} booking ${when} ke liye hai. Protected deposit: ${deposit} via ${ctx.paymentMode}. Ref: ${ref}. Protected deposit yahan complete karein: ${link}. Pabandi PKR hold ya front nahi karta; guest merchant ko direct pay karta hai. Message mein card number na bhejein.`;
-  }
-  return `Hi ${ctx.guestName || 'guest'}, your ${ctx.service || 'appointment'} is booked for ${when}. Protected deposit: ${deposit} via ${ctx.paymentMode}. Ref: ${ref}. Complete your protected deposit here: ${link}. Pabandi never holds or fronts PKR; the guest pays the merchant directly. Please do not send card numbers by message.`;
-};
 const statusClass = (status: string) => {
   if (['Completed', 'Confirmed', 'Paid', 'Confirmed Deposit'].includes(status)) return 'bg-emerald-50 text-emerald-800 border-emerald-200';
   if (['Cancelled', 'No-Show'].includes(status)) return 'bg-rose-50 text-rose-800 border-rose-200';
@@ -86,13 +87,32 @@ export default function SalonSuitePage() {
     ref_code: makeRef(),
   });
   const [profileForm, setProfileForm] = useState<any>({});
-  const [waTemplate, setWaTemplate] = useState<'en' | 'ur'>('en');
+  const [templates, setTemplates] = useState<WaTemplate[]>(() => getWaTemplates(null));
+  const [waTemplateKey, setWaTemplateKey] = useState<WaTemplateKey>('booking_confirmation');
+  const [waLocale, setWaLocale] = useState<WaLocale>('en');
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateMessage, setTemplateMessage] = useState('');
   const [merchantQr, setMerchantQr] = useState('');
   const [pabandiQr, setPabandiQr] = useState('');
   const [saving, setSaving] = useState(false);
 
   const appointmentObject = useMemo(() => objects.find((o) => o.pluralName === 'Appointments'), [objects]);
   const applied = objects.length > 0;
+
+  const waTemplate = useMemo(
+    () =>
+      templates.find((item) => item.key === waTemplateKey && item.locale === waLocale)
+      ?? templates.find((item) => item.key === 'booking_confirmation' && item.locale === waLocale)
+      ?? templates[0],
+    [templates, waTemplateKey, waLocale],
+  );
+  const waPreview = useMemo(
+    () =>
+      waTemplate
+        ? renderWaTemplate(waTemplate, buildWaTemplateVariables(waOpen, profile, publicMagicUrl))
+        : { text: '', unknown: [] as string[] },
+    [waTemplate, waOpen, profile],
+  );
 
   const merchantQrPayload = useMemo(() => {
     const m = profile?.merchantDeposit ?? {};
@@ -120,8 +140,11 @@ export default function SalonSuitePage() {
       setDeals(dataOf(bridalRes)?.deals ?? []);
       setWaitlist(dataOf(waitlistRes)?.entries ?? []);
       setDashboard(dataOf(dashboardRes));
-      setProfile(dataOf(profileRes)?.profile ?? null);
-      setProfileForm(dataOf(profileRes)?.profile ?? {});
+      const loadedProfile = dataOf(profileRes)?.profile ?? {};
+      const effectiveTemplates = getWaTemplates(loadedProfile);
+      setProfile(loadedProfile);
+      setTemplates(effectiveTemplates);
+      setProfileForm({ ...loadedProfile, whatsappTemplates: effectiveTemplates });
     } catch (err: any) {
       setMessage(err?.response?.data?.error ?? 'Could not load the salon suite.');
     } finally {
@@ -245,17 +268,42 @@ export default function SalonSuitePage() {
     }
   }
 
+  async function persistProfile(nextProfile: any) {
+    const res = await apiClient.put('/salon/profile', { profile: nextProfile });
+    const saved = res.data?.data?.profile ?? nextProfile;
+    setProfile(saved);
+    setProfileForm(saved);
+    return saved;
+  }
+
   async function saveProfile(event?: React.FormEvent) {
     event?.preventDefault();
     setSaving(true);
     try {
-      const res = await apiClient.put('/salon/profile', { profile: profileForm });
-      setProfile(res.data?.data?.profile ?? profileForm);
+      await persistProfile(profileForm);
       setMessage('Salon settings saved.');
     } catch (err: any) {
       setMessage(err?.response?.data?.error ?? 'Could not save salon settings.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  function handleTemplateDraftChange(next: WaTemplate[]) {
+    setProfileForm((current: any) => ({ ...current, whatsappTemplates: next }));
+  }
+
+  async function handleTemplateSave(next: WaTemplate[]) {
+    setTemplateSaving(true);
+    setTemplateMessage('');
+    try {
+      await persistProfile({ ...profileForm, whatsappTemplates: next });
+      setTemplates(next);
+      setTemplateMessage('WhatsApp templates saved.');
+    } catch (err: any) {
+      setTemplateMessage(err?.response?.data?.error ?? 'Could not save WhatsApp templates.');
+    } finally {
+      setTemplateSaving(false);
     }
   }
 
@@ -345,6 +393,7 @@ export default function SalonSuitePage() {
             />
             <a href="/contact/salon/crud" className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Menu / guests</a>
             <a href="/contact/settings/salon-setup" className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Setup</a>
+            <a href="/contact/settings" className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Settings</a>
             <Button onClick={() => setCreateOpen(true)}>New appointment</Button>
             {!applied ? <Button variant="secondary" onClick={() => setApplyOpen(true)}>Apply Salon suite</Button> : null}
           </div>
@@ -519,7 +568,8 @@ export default function SalonSuitePage() {
             ) : null}
 
             {tab === 'monetization' ? (
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <>
+                <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <form onSubmit={saveProfile} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
                   <h2 className="text-lg font-semibold text-slate-900">Pabandi Billing &amp; protected deposit settings</h2>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -580,6 +630,15 @@ export default function SalonSuitePage() {
                   </div>
                 </div>
               </div>
+
+              <WhatsAppTemplateLibrary
+                templates={templates}
+                onDraftChange={handleTemplateDraftChange}
+                onSave={handleTemplateSave}
+                saving={templateSaving}
+                message={templateMessage}
+              />
+              </>
             ) : null}
           </>
         )}
@@ -632,9 +691,15 @@ export default function SalonSuitePage() {
             <p className="text-sm text-slate-700">Ref code: <span className="font-semibold">{waOpen.refCode || '—'}</span></p>
             <ClaySelect
               label="Message template"
-              value={waTemplate}
+              value={waTemplateKey}
+              options={WA_TEMPLATE_KEYS.map((key) => ({ value: key, label: WA_TEMPLATE_LABELS[key] }))}
+              onChange={(value) => setWaTemplateKey(value as WaTemplateKey)}
+            />
+            <ClaySelect
+              label="Language"
+              value={waLocale}
               options={[{ value: 'en', label: 'English' }, { value: 'ur', label: 'Roman Urdu-friendly' }]}
-              onChange={(value) => setWaTemplate(value as 'en' | 'ur')}
+              onChange={(value) => setWaLocale(value as WaLocale)}
             />
             <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
               <p className="font-semibold">Protected deposit</p>
@@ -652,34 +717,21 @@ export default function SalonSuitePage() {
             <div className="rounded-xl border border-slate-200 bg-white p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Message preview</p>
               <pre className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-700">
-                {bookingMessage({
-                  id: waOpen.id,
-                  guestName: waOpen.data.guest_name,
-                  service: waOpen.data.service,
-                  start_at: waOpen.start_at,
-                  start_time: waOpen.start_time,
-                  depositAmount: waOpen.depositAmount,
-                  paymentMode: waOpen.paymentMode,
-                  refCode: waOpen.refCode,
-                }, waTemplate)}
+                {waPreview.text}
               </pre>
+              {waPreview.unknown.length > 0 ? (
+                <p className="mt-1 text-xs font-semibold text-rose-700">
+                  Unknown variables: {waPreview.unknown.map((name) => `{{${name}}}`).join(', ')}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 onClick={() => {
-                  const message = bookingMessage({
-                    id: waOpen.id,
-                    guestName: waOpen.data.guest_name,
-                    service: waOpen.data.service,
-                    start_at: waOpen.start_at,
-                    start_time: waOpen.start_time,
-                    depositAmount: waOpen.depositAmount,
-                    paymentMode: waOpen.paymentMode,
-                    refCode: waOpen.refCode,
-                  }, waTemplate);
+                  const message = waPreview.text;
                   window.open(buildWaMeUrl(waOpen.data.guest_phone ?? '', message), '_blank', 'noopener,noreferrer');
                 }}
-                disabled={!digits(waOpen.data.guest_phone ?? '')}
+                disabled={!digits(waOpen.data.guest_phone ?? '') || waPreview.unknown.length > 0}
               >
                 Open WhatsApp
               </Button>

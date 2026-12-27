@@ -1171,6 +1171,22 @@ model BusinessSettings {
   cancellationNoticeHours Int      @default(24)
 }
 
+model OwnerClaimAudit {
+  id          String   @id @default(cuid())
+  claimId     String
+  businessId  String
+  action      String
+  resultCode  String?
+  actorUserId String?
+  actorEmail  String?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([claimId, createdAt])
+}
+
 model BusinessHours {
   id         String   @id @default(cuid())
   businessId String

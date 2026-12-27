@@ -6,6 +6,7 @@ import { Button } from '../../../components/primitives/Button';
 import { Input } from '../../../components/primitives/Input';
 import { ClaySelect } from '../../../components/primitives/ClaySelect';
 import { apiClient } from '../../../services/api';
+import { useAuthStore } from '../../../store/authStore';
 
 const PACKS = [
   { label: 'PKR 10,000', amountPkr: 10000 },
@@ -23,6 +24,8 @@ type Request = {
 };
 
 export default function SalonBillingPage() {
+  const { user } = useAuthStore();
+  const canManageBilling = user?.role === 'BUSINESS_OWNER' || user?.role === 'OWNER' || (user as any)?.isOwner === true;
   const [profile, setProfile] = useState<any>({});
   const [requests, setRequests] = useState<Request[]>([]);
   const [amountPkr, setAmountPkr] = useState(10000);
@@ -36,6 +39,10 @@ export default function SalonBillingPage() {
   const collectionPayload = [collection.accountTitle, collection.raastId, collection.iban].filter(Boolean).join('\n');
 
   useEffect(() => {
+    if (!canManageBilling) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     (async () => {
       try {
@@ -53,7 +60,7 @@ export default function SalonBillingPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canManageBilling]);
 
   useEffect(() => {
     if (!collectionPayload) return;
@@ -102,6 +109,19 @@ export default function SalonBillingPage() {
     return (
       <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay">
         <div className="max-w-3xl mx-auto p-8 text-sm text-[var(--soft-stone)]">Loading Pabandi billing…</div>
+      </DashboardLayout>
+    );
+  }
+
+  if (!canManageBilling) {
+    return (
+      <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay">
+        <div className="max-w-3xl mx-auto space-y-4">
+          <h1 className="text-2xl font-bold text-[var(--warm-ink)]">Pabandi Billing</h1>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+            This page is managed by the business owner. Please ask the owner to update billing or confirm receipts.
+          </div>
+        </div>
       </DashboardLayout>
     );
   }
