@@ -5,6 +5,8 @@ export type BusinessRole = 'OWNER' | 'COORDINATOR' | 'TECHNICIAN';
 
 export interface ContactNavSettings {
   vertical?: string;
+  activeVertical?: string | null;
+  enabledBlueprintIds?: string[] | null;
   enabledFeatures?: Record<string, string[]> | null;
   role?: string | null;
   preferDispatch?: boolean;
@@ -110,10 +112,25 @@ export function buildContactNavGroups(
     def('/contact/settings', 'Settings', 'settings'),
   ];
 
+  const active = (settings?.activeVertical ?? settings?.vertical ?? '').toLowerCase();
+  const enabled = new Set(settings?.enabledBlueprintIds ?? []);
+  const salonActive =
+    active.includes('salon') ||
+    active.includes('beauty') ||
+    enabled.has('salon') ||
+    enabled.has('salon_beauty');
+  const repairActive =
+    active.includes('repair') || enabled.has('auto_repair') || enabled.has('repair');
+
   const toItems = (defs: NavDef[]) =>
     defs
       .filter((d) => visible(d.feature) && (!d.roles || d.roles.includes(role)))
       .filter((d) => !(isSalon && d.item.path === '/auto-repair'))
+      .filter((d) => {
+        if (salonActive && ['/auto-repair', '/coordinator/dispatch', '/coordinator'].includes(d.item.path)) return false;
+        if (repairActive && d.item.path.startsWith('/contact/salon')) return false;
+        return true;
+      })
       .filter((d) => {
         if (role !== 'TECHNICIAN') return true;
         return ['/contact', '/contact/clients', '/contact/jobs', '/contact/salon', '/contact/activities', '/contact/tasks'].includes(d.item.path);
