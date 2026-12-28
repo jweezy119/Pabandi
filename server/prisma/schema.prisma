@@ -1162,6 +1162,9 @@ model BusinessSettings {
   // PUT /settings/dashboard-layout 500'd on Prisma validation.
   dashboardTheme          Json?
   vertical                String?
+  activeBlueprintId       String?
+  enabledBlueprintIds     String[] @default([])
+  activePacks             String[] @default([])
   allowDisputes           Boolean  @default(true)
   maxAdvanceBookingDays   Int      @default(30)
   depositPercent          Float    @default(0)
@@ -1889,6 +1892,8 @@ model CrmObjectDefinition {
   color             String               @default("#C97B5A")
   description       String?
   position          Int                  @default(0)
+  blueprintId       String?
+  vertical          String?
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
   fields            CrmFieldDefinition[]

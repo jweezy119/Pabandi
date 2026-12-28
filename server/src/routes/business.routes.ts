@@ -683,6 +683,28 @@ router.use(authenticate);
 
 router.post('/', createBusiness);
 router.post('/:id/claim', claimBusiness);
+router.patch('/:id/blueprint', authenticate, authorize('BUSINESS_OWNER', 'ADMIN'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { blueprintId, mode = 'replace' } = (req.body ?? {}) as { blueprintId?: string; mode?: 'replace' | 'add' };
+    if (!blueprintId) return res.status(400).json({ success: false, error: 'blueprintId is required' });
+
+    const settings = await prisma.businessSettings.findUnique({ where: { businessId: id } });
+    if (!settings) return res.status(404).json({ success: false, error: 'Business settings not found' });
+
+    const current = settings.enabledBlueprintIds ?? [];
+    const next = mode === 'add' && !current.includes(blueprintId) ? [...current, blueprintId] : [blueprintId];
+    const updated = await prisma.businessSettings.update({
+      where: { businessId: id },
+      data: { activeBlueprintId: blueprintId, enabledBlueprintIds: next, activePacks: next },
+    });
+
+    res.json({ success: true, data: { activeBlueprintId: updated.activeBlueprintId, enabledBlueprintIds: updated.enabledBlueprintIds } });
+  } catch (e: any) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
 router.put('/:id', authorize('BUSINESS_OWNER', 'ADMIN'), updateBusiness);
 router.get('/:id/reservations', getBusinessReservations);
 router.get('/:id/analytics', getBusinessAnalytics);

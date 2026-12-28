@@ -220,7 +220,12 @@ function FeatureGate({ feature, children }: { feature: string; children: React.R
 
 import { AppShell } from './components/AppShell';
 import DashboardLayout from './components/DashboardLayout';
+<<<<<<< HEAD
 import { BusinessGuard, PersonalGuard, SalonGuard } from './components/RouteGuards';
+=======
+import { BlueprintRouteGuard } from './components/BlueprintRouteGuard';
+import { BusinessGuard, PersonalGuard } from './components/RouteGuards';
+>>>>>>> d2e0ba93 (feat(blueprint): pack switch API and route guards)
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
 import { hasLoggedOutFlag } from './store/authStore';
@@ -399,7 +404,7 @@ function AnimatedAppRoutes() {
 
           <Route path="business" element={<BusinessPage />} />
           {/* PropertyOS (formerly AbodeOS) - Property Management */}
-          <Route path="property" element={<PropertyOSGate><PropertyOSPage /></PropertyOSGate>} />
+          <Route path="property" element={<BlueprintRouteGuard required="property"><PropertyOSGate><PropertyOSPage /></PropertyOSGate></BlueprintRouteGuard>} />
           <Route path="property/tenants" element={<PropertyOSGate><PropertyTenantsPage /></PropertyOSGate>} />
           <Route path="property/tenants/:id" element={<PropertyOSGate><PropertyTenantDetailPage /></PropertyOSGate>} />
           <Route path="property/leases" element={<PropertyOSGate><PropertyLeasesPage /></PropertyOSGate>} />
@@ -416,9 +421,9 @@ function AnimatedAppRoutes() {
           {/* BookingOS (formerly Sitara) - Booking & Discovery. */}
           <Route path="simulator" element={<SimulatorPage />} />
 
-          <Route path="coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
-          <Route path="auto-repair" element={<BusinessGuard><AutoRepairDashboardPage /></BusinessGuard>} />
-          <Route path="contact/auto-repair" element={<BusinessGuard><AutoRepairDashboardPage /></BusinessGuard>} />
+          <Route path="coordinator" element={<BlueprintRouteGuard required="coordinator"><BusinessGuard><CoordinatorCommandSurface /></BusinessGuard></BlueprintRouteGuard>} />
+          <Route path="auto-repair" element={<BlueprintRouteGuard required="auto_repair"><BusinessGuard><AutoRepairDashboardPage /></BusinessGuard></BlueprintRouteGuard>} />
+          <Route path="contact/auto-repair" element={<BlueprintRouteGuard required="auto_repair"><BusinessGuard><AutoRepairDashboardPage /></BusinessGuard></BlueprintRouteGuard>} />
           <Route path="coordinator/dispatch" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
           <Route path="contact/coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
 
