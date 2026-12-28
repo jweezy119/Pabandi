@@ -220,12 +220,8 @@ function FeatureGate({ feature, children }: { feature: string; children: React.R
 
 import { AppShell } from './components/AppShell';
 import DashboardLayout from './components/DashboardLayout';
-<<<<<<< HEAD
-import { BusinessGuard, PersonalGuard, SalonGuard } from './components/RouteGuards';
-=======
 import { BlueprintRouteGuard } from './components/BlueprintRouteGuard';
-import { BusinessGuard, PersonalGuard } from './components/RouteGuards';
->>>>>>> d2e0ba93 (feat(blueprint): pack switch API and route guards)
+import { BusinessGuard, PersonalGuard, SalonGuard } from './components/RouteGuards';
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
 import { hasLoggedOutFlag } from './store/authStore';

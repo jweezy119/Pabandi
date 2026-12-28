@@ -113,19 +113,18 @@ export function buildContactNavGroups(
   ];
 
   const active = (settings?.activeVertical ?? settings?.vertical ?? '').toLowerCase();
-  const enabled = new Set(settings?.enabledBlueprintIds ?? []);
+  const enabledBlueprints = new Set(settings?.enabledBlueprintIds ?? []);
   const salonActive =
     active.includes('salon') ||
     active.includes('beauty') ||
-    enabled.has('salon') ||
-    enabled.has('salon_beauty');
+    enabledBlueprints.has('salon') ||
+    enabledBlueprints.has('salon_beauty');
   const repairActive =
-    active.includes('repair') || enabled.has('auto_repair') || enabled.has('repair');
+    active.includes('repair') || enabledBlueprints.has('auto_repair') || enabledBlueprints.has('repair');
 
   const toItems = (defs: NavDef[]) =>
     defs
       .filter((d) => visible(d.feature) && (!d.roles || d.roles.includes(role)))
-      .filter((d) => !(isSalon && d.item.path === '/auto-repair'))
       .filter((d) => {
         if (salonActive && ['/auto-repair', '/coordinator/dispatch', '/coordinator'].includes(d.item.path)) return false;
         if (repairActive && d.item.path.startsWith('/contact/salon')) return false;
