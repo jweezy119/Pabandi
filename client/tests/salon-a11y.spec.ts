@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 async function runAxe(page: import('@playwright/test').Page) {
-  const frame = page.mainFrame();
-  await frame.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  return frame.evaluate(async () => {
+  await page.evaluate(AXE_SOURCE);
+  return page.evaluate(async () => {
     const run = await (window as any).axe.run(document, { resultTypes: ['violations'] });
     return (run.violations || []).map((v: any) => ({
       id: v.id,

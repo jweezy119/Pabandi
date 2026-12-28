@@ -51,8 +51,14 @@ export function BlueprintRouteGuard({
 }) {
   const settings = useBusinessSettings((s) => s.settings);
   const location = useLocation();
+  const hasExplicitPackConfig =
+    Boolean(settings?.vertical?.trim()) ||
+    Boolean(settings?.activeBlueprintId?.trim()) ||
+    Boolean(settings?.enabledBlueprintIds && settings.enabledBlueprintIds.length > 0);
   const enabled = resolveEnabledPacks(settings);
-  const ok = enabled.has(required);
+  // Only block when the business has configured an active vertical/pack that excludes `required`.
+  // Unconfigured accounts (no vertical/pack selected yet) remain unrestricted.
+  const ok = !hasExplicitPackConfig || enabled.has(required);
 
   if (ok) return <>{children}</>;
 
