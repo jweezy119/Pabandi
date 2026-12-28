@@ -11,11 +11,6 @@ interface SalonNavProps {
   howItWorksHref?: string;
 }
 
-const DEFAULT_LINKS = [
-  { label: 'Salon types', href: '#salon-types' },
-  { label: 'How it works', href: '#how-it-works' },
-  { label: 'Pricing', href: '/pricing' },
-];
 
 export function SalonNav({
   ctaLabel = 'Owner login',

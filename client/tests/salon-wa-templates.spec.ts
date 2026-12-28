@@ -111,7 +111,8 @@ async function injectAuth(page: import('@playwright/test').Page) {
 async function mockSalonApi(page: import('@playwright/test').Page) {
   let profile = PROFILE;
   await page.route('**/api/v1/salon/objects', (route) => route.fulfill({ json: { success: true, data: { objects: SUITE_OBJECTS } } }));
-  await page.route('**/api/v1/salon/board*', (route) => route.fulfill({ json: { success: true, data: { date: '2026-12-27', appointments: [APPOINTMENT], stylists: [], canManage: true, role: 'BUSINESS_OWNER' } } }));
+  await page.route('**/api/v1/salon/calendar*', (route) => route.fulfill({ json: { success: true, data: { date: '2026-12-27', appointments: [APPOINTMENT], stylists: [], canManage: true, role: 'BUSINESS_OWNER' } } }));
+  await page.route('**/api/v1/salon/board', (route) => route.fulfill({ json: { success: true, data: { date: '2026-12-27', appointments: [APPOINTMENT], stylists: [], canManage: true, role: 'BUSINESS_OWNER' } } }));
   await page.route('**/api/v1/salon/bridal', (route) => route.fulfill({ json: { success: true, data: { deals: [] } } }));
   await page.route('**/api/v1/salon/waitlist', (route) => route.fulfill({ json: { success: true, data: { entries: [] } } }));
   await page.route('**/api/v1/salon/dashboard', (route) => route.fulfill({ json: { success: true, data: DASHBOARD } }));
@@ -135,24 +136,28 @@ test('edits, saves, persists, and uses a WhatsApp template', async ({ page }) =>
   const toggle = page.getByRole('button', { name: /Advanced|Simple mode/ }).first();
   await expect(toggle).toBeVisible();
   if ((await toggle.innerText()).includes('Advanced / Full CRM')) await toggle.click();
-  await page.getByRole('button', { name: 'Monetization' }).click();
+  await page.getByRole('button', { name: 'Sales / Money' }).first().click();
+  await page.getByRole('menuitem', { name: 'Monetization' }).click();
   await expect(page.getByRole('heading', { name: 'WhatsApp templates' })).toBeVisible();
 
   const custom = 'Hi {{guestName}}, your {{service}} at {{salonName}} on {{dateTime}}. Deposit {{depositPKR}} ref {{refCode}} {{magicLink}}';
   const body = page.getByLabel('Booking confirmation English message');
   await body.fill(custom);
   await page.getByRole('button', { name: 'Save WhatsApp templates' }).click();
-  await expect(page.getByText('WhatsApp templates saved.')).toBeVisible();
+  await expect(page.getByText('WhatsApp templates saved.').first()).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
-  await page.getByRole('button', { name: 'Monetization' }).click();
+  await page.getByRole('button', { name: 'Sales / Money' }).first().click();
+  await page.getByRole('menuitem', { name: 'Monetization' }).click();
   await expect(page.getByLabel('Booking confirmation English message')).toHaveValue(custom);
 
-  await page.getByRole('button', { name: 'Today / Chair' }).click();
-  await page.getByRole('button', { name: /Open details for Ayesha/ }).click();
+  await page.getByRole('button', { name: 'Sales / Money' }).first().click();
+  await page.getByRole('menuitem', { name: 'Dashboard' }).click();
+  await page.getByRole('button', { name: /Open details for Ayesha/ }).first().click();
   await page.getByRole('button', { name: 'WhatsApp' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Send WhatsApp link' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'WhatsApp message' })).toBeVisible();
+  await expect(page.getByText('Message preview')).toBeVisible();
   await expect(page.getByText(/Hi Ayesha, your Hair at Glow Beauty Studio on 2026-12-27 at 10:00\. Deposit PKR 5,000 ref SL123/)).toBeVisible();
   await expect(page.getByText(/b\/appt_1/).first()).toBeVisible();
 });
@@ -164,7 +169,8 @@ test('flags unknown variables and blocks saving', async ({ page }) => {
   const toggle = page.getByRole('button', { name: /Advanced|Simple mode/ }).first();
   await expect(toggle).toBeVisible();
   if ((await toggle.innerText()).includes('Advanced / Full CRM')) await toggle.click();
-  await page.getByRole('button', { name: 'Monetization' }).click();
+  await page.getByRole('button', { name: 'Sales / Money' }).first().click();
+  await page.getByRole('menuitem', { name: 'Monetization' }).click();
 
   await page.getByLabel('Booking confirmation English message').fill('Hi {{guestName}} and {{notAVariable}}');
   await expect(page.getByText(/Unknown variable\(s\)/)).toBeVisible();

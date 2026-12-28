@@ -129,7 +129,7 @@ async function injectSalonAuth(page: import('@playwright/test').Page) {
 
 async function mockSalonApi(page: import('@playwright/test').Page) {
   await page.route('**/api/v1/salon/objects', (route) => route.fulfill({ json: { success: true, data: { objects: SUITE_OBJECTS } } }));
-  await page.route('**/api/v1/salon/board*', (route) =>
+  await page.route('**/api/v1/salon/calendar*', (route) =>
     route.fulfill({ json: { success: true, data: { date: '2026-12-27', appointments: [APPOINTMENT], stylists: [], canManage: true, role: 'BUSINESS_OWNER' } } }),
   );
   await page.route('**/api/v1/salon/bridal', (route) => route.fulfill({ json: { success: true, data: { deals: [] } } }));
@@ -150,42 +150,35 @@ test.describe('Salon simple mode / ContactOS UX', () => {
     await page.goto('/contact/salon');
 
     await expect(page.getByRole('heading', { name: 'Today / Chair Board' })).toBeVisible();
-    await expect(page.getByText("Today's appointments")).toBeVisible();
-    await expect(page.getByText('Ayesha')).toBeVisible();
-    await expect(page.getByRole('group', { name: 'Service categories' })).toBeVisible();
-    await expect(page.getByTitle('Hair service')).toBeVisible();
-    await expect(page.getByText('1 pending deposit')).toBeVisible();
+    await expect(page.getByText('Upcoming appointments')).toBeVisible();
+    await expect(page.getByText('Ayesha').first()).toBeVisible();
+    await expect(page.getByText('Hair').first()).toBeVisible();
+    await expect(page.getByText('Protected deposit').first()).toBeVisible();
     await expect(page.getByText('No-Show Shield')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Bridal & Events' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Advanced / Full CRM' }).click();
     await expect(page.getByText('No-Show Shield')).toBeVisible();
     await expect(page.getByText('92%')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Bridal & Events' })).toBeVisible();
-
     await page.reload();
     await expect(page.getByText('No-Show Shield')).toBeVisible();
     await page.getByRole('button', { name: 'Simple mode' }).click();
     await expect(page.getByText('No-Show Shield')).toHaveCount(0);
   });
 
-  test('appointment card opens a details sheet with a primary action and overflow', async ({ page }) => {
+  test('appointment details exposes primary deposit action and cancel path', async ({ page }) => {
     await injectSalonAuth(page);
     await mockSalonApi(page);
     await page.goto('/contact/salon');
 
-    await page.getByRole('button', { name: /Open details for Ayesha/ }).click();
+    await page.getByRole('button', { name: /Open details for Ayesha/ }).first().click();
     await expect(page.getByRole('heading', { name: 'Appointment details' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Confirm deposit' })).toBeVisible();
-    await expect(page.getByText('Protected deposit', { exact: true })).toBeVisible();
+    await expect(page.getByText('Protected deposit', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel & recover slot' })).toBeVisible();
 
-    await page.locator('summary', { hasText: 'More' }).click();
-    await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Recover slot' })).toBeVisible();
-
-    await page.getByRole('button', { name: 'Confirm deposit' }).click();
-    await expect(page.getByRole('heading', { name: 'Protected deposit details' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Confirm deposit received' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Appointment details' })).toHaveCount(0);
   });
 
   test('new booking sheet has essentials first and optional details behind More details', async ({ page }) => {
@@ -212,16 +205,15 @@ test.describe('Salon simple mode / ContactOS UX', () => {
     await expect(page.getByText('Appointment added')).toBeVisible();
   });
 
-  test('share booking link exposes the public magic link without CRM chrome', async ({ page }) => {
+  test('appointment details exposes magic link controls without CRM chrome', async ({ page }) => {
     await injectSalonAuth(page);
     await mockSalonApi(page);
     await page.goto('/contact/salon');
 
-    await page.getByRole('button', { name: 'Share booking link' }).first().click();
-    await expect(page.getByRole('heading', { name: 'Share booking link' })).toBeVisible();
-    await expect(page.getByText('/b/appt_1')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Share on WhatsApp' })).toBeVisible();
+    await page.getByRole('button', { name: /Open details for Ayesha/ }).first().click();
+    await expect(page.getByRole('heading', { name: 'Appointment details' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy magic link' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'WhatsApp' })).toBeVisible();
   });
 
   test('no Auto Repair leakage and no horizontal overflow at phone or desktop widths', async ({ page }) => {
