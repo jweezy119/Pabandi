@@ -133,6 +133,7 @@ const ContactTeamMemberPage = lazy(() => import('./pages/crm/ContactTeamMemberPa
 const ContactAnalyticsPage = lazy(() => import('./pages/crm/ContactAnalyticsPage').then((m) => ({ default: m.ContactAnalyticsPage })));
 const InviteAcceptPage = lazy(() => import('./pages/auth/InviteAcceptPage').then((m) => ({ default: m.InviteAcceptPage })));
 const ModulesSettingsPage = lazy(() => import('./pages/crm/settings/ModulesSettingsPage'));
+const PackSettingsPage = lazy(() => import('./pages/contact/PackSettingsPage'));
 const SettingsHubPage = lazy(() => import('./pages/crm/settings/SettingsHubPage').then((m) => ({ default: m.SettingsHubPage })));
 const BusinessProfilePage = lazy(() => import('./pages/crm/settings/BusinessProfilePage').then((m) => ({ default: m.BusinessProfilePage })));
 const SalonSetupPage = lazy(() => import('./pages/contact/settings/SalonSetupPage').then((m) => ({ default: m.default })));
@@ -220,6 +221,7 @@ function FeatureGate({ feature, children }: { feature: string; children: React.R
 
 import { AppShell } from './components/AppShell';
 import DashboardLayout from './components/DashboardLayout';
+import { BlueprintRouteGuard } from './components/BlueprintRouteGuard';
 import { BusinessGuard, PersonalGuard, SalonGuard } from './components/RouteGuards';
 // import SitaraApp from './sitara/SitaraApp';
 import { useAuthStore } from './store/authStore';
@@ -399,7 +401,7 @@ function AnimatedAppRoutes() {
 
           <Route path="business" element={<BusinessPage />} />
           {/* PropertyOS (formerly AbodeOS) - Property Management */}
-          <Route path="property" element={<PropertyOSGate><PropertyOSPage /></PropertyOSGate>} />
+          <Route path="property" element={<BlueprintRouteGuard required="property"><PropertyOSGate><PropertyOSPage /></PropertyOSGate></BlueprintRouteGuard>} />
           <Route path="property/tenants" element={<PropertyOSGate><PropertyTenantsPage /></PropertyOSGate>} />
           <Route path="property/tenants/:id" element={<PropertyOSGate><PropertyTenantDetailPage /></PropertyOSGate>} />
           <Route path="property/leases" element={<PropertyOSGate><PropertyLeasesPage /></PropertyOSGate>} />
@@ -416,9 +418,9 @@ function AnimatedAppRoutes() {
           {/* BookingOS (formerly Sitara) - Booking & Discovery. */}
           <Route path="simulator" element={<SimulatorPage />} />
 
-          <Route path="coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
-          <Route path="auto-repair" element={<BusinessGuard><AutoRepairDashboardPage /></BusinessGuard>} />
-          <Route path="contact/auto-repair" element={<BusinessGuard><AutoRepairDashboardPage /></BusinessGuard>} />
+          <Route path="coordinator" element={<BlueprintRouteGuard required="coordinator"><BusinessGuard><CoordinatorCommandSurface /></BusinessGuard></BlueprintRouteGuard>} />
+          <Route path="auto-repair" element={<BlueprintRouteGuard required="auto_repair"><BusinessGuard><AutoRepairDashboardPage /></BusinessGuard></BlueprintRouteGuard>} />
+          <Route path="contact/auto-repair" element={<BlueprintRouteGuard required="auto_repair"><BusinessGuard><AutoRepairDashboardPage /></BusinessGuard></BlueprintRouteGuard>} />
           <Route path="coordinator/dispatch" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
           <Route path="contact/coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
 
@@ -452,6 +454,7 @@ function AnimatedAppRoutes() {
             <Route path="contact/settings/salon-setup" element={<SalonSetupPage />} />
             <Route path="contact/settings/salon-billing" element={<SalonBillingPage />} />
             <Route path="contact/settings/modules" element={<ModulesSettingsPage />} />
+            <Route path="contact/settings/packs" element={<PackSettingsPage />} />
             <Route path="business-os" element={<BusinessWorkspaceShell />} />
             <Route path="contact/settings/custom-fields" element={<CustomFieldsPage />} />
             <Route path="contact/settings/pipeline" element={<PipelineSettingsPage />} />

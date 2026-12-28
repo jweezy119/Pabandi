@@ -27,6 +27,12 @@
           if (t !== 'dark' && t !== 'light') {
             t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
           }
+          // Salon & Beauty public/auth surfaces are light-first by default, even
+          // when the OS is dark. The dashboard toggle still allows dark.
+          var salonPath = location.pathname === '/salon'
+            || location.pathname === '/contact/salon'
+            || location.pathname === '/contact/salon/login';
+          if (salonPath) t = 'light';
           document.documentElement.setAttribute('data-theme', t);
           document.documentElement.style.colorScheme = t;
           document.documentElement.classList.toggle('dark', t === 'dark');
@@ -44,8 +50,19 @@
     <link rel="canonical" href="https://pabandi.com/" />
     <!-- ARD: the machine-readable manifest AI agents use to discover Pabandi. -->
     <link rel="ard" href="/.well-known/ard.json" />
-    <!-- Telegram WebApp SDK for Mini Apps inside Telegram -->
-    <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+    <!-- Telegram WebApp SDK: load only when the URL carries Telegram Mini App
+       parameters. Loading it on every normal visit makes its stub throw an
+       uncaught `dataset` error in browsers outside Telegram. -->
+    <script>
+      (function () {
+        var haystack = window.location.search + ' ' + window.location.hash;
+        if (!/tgWebApp(Data|Version|Platform)=/.test(haystack) && !window.Telegram) return;
+        var script = document.createElement('script');
+        script.src = 'https://telegram.org/js/telegram-web-app.js';
+        script.defer = true;
+        document.head.appendChild(script);
+      })();
+    </script>
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
@@ -110,12 +127,12 @@
       }
     }
     </script>
-    <script type="module" crossorigin src="/assets/index-D269D_Pz.js"></script>
+    <script type="module" crossorigin src="/assets/index-DbU1mEhT.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/react-Box1sH94.js">
     <link rel="modulepreload" crossorigin href="/assets/router-C4_Cl9MZ.js">
     <link rel="modulepreload" crossorigin href="/assets/motion-CdFFQ9Lb.js">
     <link rel="modulepreload" crossorigin href="/assets/http-CGGAVFcv.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-BKdOyNIL.css">
+    <link rel="stylesheet" crossorigin href="/assets/index-CJTYlojh.css">
   <link rel="manifest" href="/manifest.webmanifest"></head>
   <body>
     <div id="root"></div>

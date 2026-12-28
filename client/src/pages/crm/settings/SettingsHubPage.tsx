@@ -2,6 +2,7 @@ import DashboardLayout from '../../../components/DashboardLayout';
 import { useNavigate } from 'react-router-dom';
 import { Card } from '../../../components/primitives/Card';
 import { useAuthStore } from '../../../store/authStore';
+import { PackSwitcherCard } from '../../contact/PackSettingsPage';
 
 
 
@@ -16,6 +17,7 @@ export function SettingsHubPage() {
     { id: 'salon-billing', icon: 'receipt_long', title: 'Pabandi Billing', desc: 'Top-up packs, receipts, prepaid balance (separate from guest deposits)', path: '/contact/settings/salon-billing' },
     { id: 'subscription', icon: 'paid', title: 'Subscription & Billing', desc: 'Tier, saas credit, invoices', path: '/contact/settings/subscription' },
     { id: 'modules', icon: 'extension', title: 'Modules', desc: 'Toggle features and CRM modules', path: '/contact/settings/modules' },
+    { id: 'packs', icon: 'widgets', title: 'Templates & Packs', desc: 'Switch or combine Salon, Auto Repair, Property & Freight packs', path: '/contact/settings/packs' },
     { id: 'custom-fields', icon: 'text_fields', title: 'Custom Fields', desc: 'Define fields for CRM records', path: '/contact/settings/custom-fields' },
     { id: 'pipeline', icon: 'view_kanban', title: 'Pipeline Settings', desc: 'Manage deal stages and probabilities', path: '/contact/settings/pipeline' },
     { id: 'services', icon: 'design_services', title: 'Service Catalog', desc: 'Manage your offered services', path: '/contact/settings/services' },
@@ -36,6 +38,8 @@ export function SettingsHubPage() {
           <h1 className="text-2xl font-bold" style={{ color: 'var(--warm-ink)' }}>Settings Hub</h1>
           <p className="text-sm text-[var(--soft-stone)] mt-0.5">Manage your workspace configuration</p>
         </div>
+
+        <PackSwitcherCard />
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {settingsCards.map(card => {
