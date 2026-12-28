@@ -46,6 +46,7 @@ const SQL_FILES = [
   'passport-verification.sql',
   'crm-timeline-next-step.sql',
   'owner-claim-audit.sql',
+  'blueprint-pack-isolation.sql',
 ];
 const SQL_DIR_CANDIDATES = [
   path.join(__dirname, '..', '..', 'sql'),

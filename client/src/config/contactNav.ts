@@ -4,8 +4,9 @@ import { getVerticalPersona } from './verticalPersonas';
 export type BusinessRole = 'OWNER' | 'COORDINATOR' | 'TECHNICIAN';
 
 export interface ContactNavSettings {
-  vertical?: string;
+  vertical?: string | null;
   activeVertical?: string | null;
+  activeBlueprintId?: string | null;
   enabledBlueprintIds?: string[] | null;
   enabledFeatures?: Record<string, string[]> | null;
   role?: string | null;
@@ -47,10 +48,15 @@ export function buildContactNavGroups(
   const L = persona.navLabels;
   const enabled = new Set(settings?.enabledFeatures?.contact ?? []);
   const role = resolveContactRole(settings, roleOverride);
-  // A salon is not an auto-repair vertical. Keep the same CRM data model, but
-  // do not surface repair bays, technician bays or repair-order navigation on a
-  // salon desk. Auto Repair remains available to its own accounts and roles.
-  const isSalon = settings?.vertical === 'salon' || persona.id === 'salon';
+  const active = (settings?.activeVertical ?? settings?.activeBlueprintId ?? settings?.vertical ?? '').toLowerCase();
+  const enabledBlueprints = new Set((settings?.enabledBlueprintIds ?? []).map((b) => b.toLowerCase()));
+  const hasExplicitBlueprints = enabledBlueprints.size > 0;
+  const salonActive = hasExplicitBlueprints
+    ? enabledBlueprints.has('salon') || enabledBlueprints.has('salon_beauty')
+    : active.includes('salon') || active.includes('beauty') || persona.id === 'salon';
+  const repairActive = hasExplicitBlueprints
+    ? enabledBlueprints.has('auto_repair') || enabledBlueprints.has('repair')
+    : active.includes('repair');
 
   const visible = (feature: string | null) => feature === null || enabled.has(feature);
   const def = (
@@ -69,7 +75,7 @@ export function buildContactNavGroups(
     def('/contact/jobs', label(L.jobs, 'Jobs'), 'work', 'jobs'),
   ];
 
-  if (settings?.vertical === 'salon') {
+  if (salonActive) {
     workspace.push(def('/contact/salon', 'Salon Suite', 'spa', null, ['OWNER', 'COORDINATOR', 'TECHNICIAN']));
   }
 
@@ -112,22 +118,12 @@ export function buildContactNavGroups(
     def('/contact/settings', 'Settings', 'settings'),
   ];
 
-  const active = (settings?.activeVertical ?? settings?.vertical ?? '').toLowerCase();
-  const enabledBlueprints = new Set(settings?.enabledBlueprintIds ?? []);
-  const salonActive =
-    active.includes('salon') ||
-    active.includes('beauty') ||
-    enabledBlueprints.has('salon') ||
-    enabledBlueprints.has('salon_beauty');
-  const repairActive =
-    active.includes('repair') || enabledBlueprints.has('auto_repair') || enabledBlueprints.has('repair');
-
   const toItems = (defs: NavDef[]) =>
     defs
       .filter((d) => visible(d.feature) && (!d.roles || d.roles.includes(role)))
       .filter((d) => {
-        if (salonActive && ['/auto-repair', '/coordinator/dispatch', '/coordinator'].includes(d.item.path)) return false;
-        if (repairActive && d.item.path.startsWith('/contact/salon')) return false;
+        if (salonActive && !repairActive && ['/auto-repair', '/coordinator/dispatch', '/coordinator'].includes(d.item.path)) return false;
+        if (repairActive && !salonActive && d.item.path.startsWith('/contact/salon')) return false;
         return true;
       })
       .filter((d) => {

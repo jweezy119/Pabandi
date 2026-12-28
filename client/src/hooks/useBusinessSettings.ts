@@ -45,7 +45,11 @@ import { persist } from 'zustand/middleware';
  * these flags on their own — see the comment there.
  */
 interface BusinessSettings {
+  businessId?: string | null;
   vertical: string | null;
+  activeBlueprintId?: string | null;
+  enabledBlueprintIds?: string[];
+  activePacks?: string[];
   enabledModules: string[];
   enabledFeatures: Record<string, string[]>;
   customFields: Record<string, any>;
@@ -59,6 +63,7 @@ interface SettingsStore {
   settings: BusinessSettings;
   setSettings: (settings: BusinessSettings) => void;
   setVertical: (vertical: string) => void;
+  applyBlueprintPack: (blueprintId: string, mode?: 'replace' | 'add', serverEnabled?: string[]) => void;
   toggleModule: (moduleId: string) => void;
   toggleFeature: (moduleId: string, featureId: string) => void;
   applyPreset: (vertical: string) => void;
@@ -172,8 +177,47 @@ export const useBusinessSettings = create<SettingsStore>()(
   },
   setSettings: (settings) => set({ settings }),
   setVertical: (vertical) => set((state) => ({
-    settings: { ...state.settings, vertical },
+    settings: {
+      ...state.settings,
+      vertical,
+      activeBlueprintId: vertical,
+      enabledBlueprintIds: [vertical],
+      activePacks: [vertical],
+    },
   })),
+  applyBlueprintPack: (blueprintId, mode = 'replace', serverEnabled) => set((state) => {
+    const current = state.settings.enabledBlueprintIds ?? [];
+    const nextEnabled =
+      serverEnabled && serverEnabled.length > 0
+        ? serverEnabled
+        : mode === 'add' && !current.includes(blueprintId)
+        ? [...current, blueprintId]
+        : [blueprintId];
+    const mappedVertical =
+      blueprintId === 'property'
+        ? 'real_estate'
+        : blueprintId === 'freight'
+        ? 'trades'
+        : blueprintId;
+    const preset = VERTICAL_PRESETS[mappedVertical];
+    const existingContact = state.settings.enabledFeatures?.contact ?? [];
+    const mergedContact = Array.from(new Set([...existingContact, ...(preset?.features?.contact ?? ['jobs'])]));
+    return {
+      settings: {
+        ...state.settings,
+        vertical: mappedVertical,
+        activeBlueprintId: blueprintId,
+        enabledBlueprintIds: nextEnabled,
+        activePacks: nextEnabled,
+        enabledModules: preset ? Array.from(new Set([...state.settings.enabledModules, ...preset.modules])) : state.settings.enabledModules,
+        enabledFeatures: {
+          ...state.settings.enabledFeatures,
+          ...(preset?.features ?? {}),
+          contact: mergedContact,
+        },
+      },
+    };
+  }),
   applyPreset: (vertical) => set((state) => {
     const preset = VERTICAL_PRESETS[vertical];
     if (!preset) return state;
@@ -181,6 +225,9 @@ export const useBusinessSettings = create<SettingsStore>()(
       settings: {
         ...state.settings,
         vertical,
+        activeBlueprintId: vertical,
+        enabledBlueprintIds: [vertical],
+        activePacks: [vertical],
         enabledModules: preset.modules,
         enabledFeatures: preset.features,
         pipelineStages: preset.pipelineStages.map((name, i) => ({ id: `stage-${i}`, name, order: i })),

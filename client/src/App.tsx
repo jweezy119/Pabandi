@@ -133,6 +133,7 @@ const ContactTeamMemberPage = lazy(() => import('./pages/crm/ContactTeamMemberPa
 const ContactAnalyticsPage = lazy(() => import('./pages/crm/ContactAnalyticsPage').then((m) => ({ default: m.ContactAnalyticsPage })));
 const InviteAcceptPage = lazy(() => import('./pages/auth/InviteAcceptPage').then((m) => ({ default: m.InviteAcceptPage })));
 const ModulesSettingsPage = lazy(() => import('./pages/crm/settings/ModulesSettingsPage'));
+const PackSettingsPage = lazy(() => import('./pages/contact/PackSettingsPage'));
 const SettingsHubPage = lazy(() => import('./pages/crm/settings/SettingsHubPage').then((m) => ({ default: m.SettingsHubPage })));
 const BusinessProfilePage = lazy(() => import('./pages/crm/settings/BusinessProfilePage').then((m) => ({ default: m.BusinessProfilePage })));
 const SalonSetupPage = lazy(() => import('./pages/contact/settings/SalonSetupPage').then((m) => ({ default: m.default })));
@@ -453,6 +454,7 @@ function AnimatedAppRoutes() {
             <Route path="contact/settings/salon-setup" element={<SalonSetupPage />} />
             <Route path="contact/settings/salon-billing" element={<SalonBillingPage />} />
             <Route path="contact/settings/modules" element={<ModulesSettingsPage />} />
+            <Route path="contact/settings/packs" element={<PackSettingsPage />} />
             <Route path="business-os" element={<BusinessWorkspaceShell />} />
             <Route path="contact/settings/custom-fields" element={<CustomFieldsPage />} />
             <Route path="contact/settings/pipeline" element={<PipelineSettingsPage />} />

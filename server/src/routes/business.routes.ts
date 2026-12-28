@@ -687,21 +687,57 @@ router.patch('/:id/blueprint', authenticate, authorize('BUSINESS_OWNER', 'ADMIN'
   try {
     const { id } = req.params;
     const { blueprintId, mode = 'replace' } = (req.body ?? {}) as { blueprintId?: string; mode?: 'replace' | 'add' };
-    if (!blueprintId) return res.status(400).json({ success: false, error: 'blueprintId is required' });
+    if (!blueprintId || !String(blueprintId).trim()) {
+      return res.status(400).json({ success: false, error: 'blueprintId is required' });
+    }
+    const cleanBlueprintId = String(blueprintId).trim();
 
-    const settings = await prisma.businessSettings.findUnique({ where: { businessId: id } });
-    if (!settings) return res.status(404).json({ success: false, error: 'Business settings not found' });
+    const business = await prisma.business.findUnique({
+      where: { id },
+      select: { id: true, ownerId: true },
+    });
+    if (!business) {
+      return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+    const caller = (req as any).user;
+    if (caller?.role !== 'ADMIN' && business.ownerId !== caller?.id) {
+      return res.status(403).json({ success: false, error: 'Forbidden: you do not own this business' });
+    }
 
-    const current = settings.enabledBlueprintIds ?? [];
-    const next = mode === 'add' && !current.includes(blueprintId) ? [...current, blueprintId] : [blueprintId];
-    const updated = await prisma.businessSettings.update({
+    const existing = await prisma.businessSettings.findUnique({ where: { businessId: id } });
+    const current = existing?.enabledBlueprintIds ?? [];
+    const next =
+      mode === 'add' && !current.includes(cleanBlueprintId)
+        ? [...current, cleanBlueprintId]
+        : [cleanBlueprintId];
+
+    const updated = await prisma.businessSettings.upsert({
       where: { businessId: id },
-      data: { activeBlueprintId: blueprintId, enabledBlueprintIds: next, activePacks: next },
+      create: {
+        businessId: id,
+        vertical: cleanBlueprintId,
+        activeBlueprintId: cleanBlueprintId,
+        enabledBlueprintIds: next,
+        activePacks: next,
+      },
+      update: {
+        vertical: cleanBlueprintId,
+        activeBlueprintId: cleanBlueprintId,
+        enabledBlueprintIds: next,
+        activePacks: next,
+      },
     });
 
-    res.json({ success: true, data: { activeBlueprintId: updated.activeBlueprintId, enabledBlueprintIds: updated.enabledBlueprintIds } });
+    return res.json({
+      success: true,
+      data: {
+        activeBlueprintId: updated.activeBlueprintId,
+        enabledBlueprintIds: updated.enabledBlueprintIds,
+        activePacks: updated.activePacks,
+      },
+    });
   } catch (e: any) {
-    res.status(500).json({ success: false, error: e.message });
+    return res.status(500).json({ success: false, error: e.message });
   }
 });
 

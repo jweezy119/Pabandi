@@ -4,20 +4,38 @@ import { useBusinessSettings } from '../hooks/useBusinessSettings';
 
 export type RequiredPack = 'salon' | 'auto_repair' | 'property' | 'freight' | 'coordinator';
 
-function activePackId(settings: { vertical?: string | null; enabledBlueprintIds?: string[] | null } | undefined): string {
-  const vertical = (settings?.vertical ?? '').toLowerCase();
-  if (vertical.includes('salon') || vertical.includes('beauty')) return 'salon';
-  if (vertical.includes('repair')) return 'auto_repair';
-  if (vertical.includes('property')) return 'property';
-  if (vertical.includes('freight')) return 'freight';
-  if (vertical.includes('coordinator')) return 'coordinator';
-  const enabled = (settings?.enabledBlueprintIds ?? []).map((v) => v.toLowerCase());
-  if (enabled.includes('salon') || enabled.includes('salon_beauty')) return 'salon';
-  if (enabled.includes('auto_repair') || enabled.includes('repair')) return 'auto_repair';
-  if (enabled.includes('property')) return 'property';
-  if (enabled.includes('freight')) return 'freight';
-  if (enabled.includes('coordinator')) return 'coordinator';
-  return '';
+function resolveEnabledPacks(
+  settings:
+    | {
+        vertical?: string | null;
+        activeBlueprintId?: string | null;
+        enabledBlueprintIds?: string[] | null;
+      }
+    | undefined,
+): Set<RequiredPack> {
+  const packs = new Set<RequiredPack>();
+  const addToken = (raw?: string | null) => {
+    const v = (raw ?? '').toLowerCase().trim();
+    if (!v) return;
+    if (v.includes('salon') || v.includes('beauty')) packs.add('salon');
+    if (v.includes('repair')) {
+      packs.add('auto_repair');
+      packs.add('coordinator');
+    }
+    if (v.includes('property') || v.includes('real_estate')) packs.add('property');
+    if (v.includes('freight') || v.includes('logistic')) packs.add('freight');
+    if (v.includes('coordinator') || v.includes('trade')) packs.add('coordinator');
+  };
+
+  const explicit = settings?.enabledBlueprintIds ?? [];
+  if (explicit.length > 0) {
+    explicit.forEach(addToken);
+  }
+  addToken(settings?.activeBlueprintId);
+  if (explicit.length === 0) {
+    addToken(settings?.vertical);
+  }
+  return packs;
 }
 
 /**
@@ -33,8 +51,8 @@ export function BlueprintRouteGuard({
 }) {
   const settings = useBusinessSettings((s) => s.settings);
   const location = useLocation();
-  const active = activePackId(settings);
-  const ok = active === required || (required === 'salon' && active === 'salon') || (required === 'auto_repair' && active === 'auto_repair');
+  const enabled = resolveEnabledPacks(settings);
+  const ok = enabled.has(required);
 
   if (ok) return <>{children}</>;
 
