@@ -54,15 +54,7 @@ jobs:
             exit 1
           fi
 
-      - name: Install client dependencies
-        working-directory: client
-        run: npm ci --legacy-peer-deps
 
-      - name: Build client
-        working-directory: client
-        env:
-          BUILD_SHA: ${{ github.sha }}
-        run: npm run build
 
       - name: Assert the shell references a bundle that exists
         working-directory: client
