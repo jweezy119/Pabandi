@@ -7,14 +7,6 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
   base: env.VITE_BASE || '/',
-  // The commit this bundle was built from, compiled in.
-  //
-  // Used by src/utils/staleTab.ts to notice when the tab is running an older build than
-  // the server is serving, and to reload instead. See that file for why a customer kept
-  // hitting a fixed bug for several deploys.
-  define: {
-    __BUILD_SHA__: JSON.stringify(process.env.BUILD_SHA || 'dev'),
-  },
   build: {
     rollupOptions: {
       output: {
@@ -75,6 +67,16 @@ export default defineConfig(({ mode }) => {
   },
   plugins: [
     react(),
+    // Stamp BUILD_SHA on <html data-build="..."> in index.html instead of compiling it
+    // into the entry JS chunk via `define`. Compiling github.sha into JS makes every
+    // post-commit CI build hash differently from pre-commit local/server builds.
+    {
+      name: 'pabandi-html-build-sha',
+      transformIndexHtml(html) {
+        const sha = (process.env.BUILD_SHA || 'dev').replace(/[^a-zA-Z0-9._-]/g, '');
+        return html.replace('<html ', `<html data-build="${sha || 'dev'}" `);
+      },
+    },
     // Precache OFF, and the service worker disabled entirely.
     //
     // This shipped a precache manifest listing hashed bundles — including ones from
