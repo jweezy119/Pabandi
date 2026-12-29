@@ -145,7 +145,8 @@ model User {
   passwordHash            String
   firstName               String
   lastName                String
-  companyName             String?
+  companyName               String?
+  activeBusinessId         String?
   role                    UserRole      @default(CUSTOMER)
   profileType             ProfileType?
   payoutMethod            PayoutMethod?

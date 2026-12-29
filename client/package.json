@@ -49,6 +49,7 @@
     "recharts": "^2.10.3",
     "tweetnacl": "^1.0.3",
     "tweetnacl-util": "^0.15.1",
+    "viem": "^2.57.8",
     "zustand": "^4.4.7"
   },
   "devDependencies": {
@@ -99,8 +100,8 @@
     "axios": "$axios",
     "zod": "4.6.7",
     "uuid": "11.1.1",
-        "parse5": "8.1.1",
-"ws@>=8.0.0 <8.23.0": "8.23.2",
+    "parse5": "8.1.1",
+    "ws@>=8.0.0 <8.23.0": "8.23.2",
     "@capacitor/cli": {
       "tar": "8.1.7"
     }

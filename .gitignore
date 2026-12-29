@@ -10,7 +10,7 @@ node_modules/
 .env.production.local
 server/.env
 client/.env
-env.txt
+env*.txt
 
 # Build outputs
 build/

@@ -266,7 +266,7 @@ jobs:
 
       - name: Playwright CRM builder / salon suite
         working-directory: client
-        run: npx playwright test --config=playwright.crm-builder.config.ts
+        run: npx playwright test --config=playwright.crm-builder.config.ts --workers=1
 
       - name: Playwright coordinator harness
         working-directory: client
