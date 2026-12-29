@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ModuleSwitcher } from './ModuleSwitcher';
+import { BusinessSwitcher } from './BusinessSwitcher';
 import { UserMenu } from './UserMenu';
 import { SupportWidget } from './SupportWidget';
 import { OfflineStatus } from './OfflineStatus';
@@ -86,6 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="flex items-center justify-center flex-1 mx-1 sm:mx-4">
           <ModuleSwitcher />
+          <BusinessSwitcher />
         </div>
 
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">

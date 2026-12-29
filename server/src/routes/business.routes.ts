@@ -595,15 +595,71 @@ router.get('/', rateLimiter, async (req, res, next) => {
 router.get('/me', authenticate, async (req: any, res, next) => {
   try {
     const { prisma } = await import('../utils/database');
-    const business = await prisma.business.findUnique({
-      where: { ownerId: req.user.id },
-      include: { settings: true, businessHours: true },
-    });
+    const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { activeBusinessId: true } });
+    const business = user?.activeBusinessId
+      ? await prisma.business.findUnique({ where: { id: user.activeBusinessId }, include: { settings: true, businessHours: true } })
+      : await prisma.business.findFirst({ where: { ownerId: req.user.id }, include: { settings: true, businessHours: true }, orderBy: { createdAt: 'desc' } });
     if (!business) {
       return res.json({ success: true, data: { business: null } });
     }
     res.json({ success: true, data: { business } });
   } catch (error) {
+    next(error);
+  }
+});
+
+// GET /businesses — all businesses/projects the user owns or manages
+router.get('/', authenticate, async (req: any, res, next) => {
+  try {
+    const { prisma } = await import('../utils/database');
+    const businesses = await prisma.business.findMany({
+      where: { ownerId: req.user.id },
+      include: { settings: true, _count: { select: { reservations: true, services: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json({
+      success: true,
+      data: businesses.map((b: any) => ({
+        id: b.id,
+        name: b.name,
+        slug: b.slug,
+        category: b.category,
+        vertical: b.settings?.vertical ?? null,
+        activeBlueprintId: b.settings?.activeBlueprintId ?? null,
+        enabledBlueprintIds: b.settings?.enabledBlueprintIds ?? [],
+        role: 'OWNER',
+        isActive: b.isActive,
+        counts: { reservations: b._count?.reservations ?? 0, services: b._count?.services ?? 0 },
+      })),
+    });
+  } catch (error: any) {
+    next(error);
+  }
+});
+
+// PATCH /businesses/:id/active — persist the user's active business across sessions/devices
+router.patch('/:id/active', authenticate, async (req: any, res, next) => {
+  try {
+    const { prisma } = await import('../utils/database');
+    const business = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      include: { settings: true },
+    });
+    if (!business || business.ownerId !== req.user.id) {
+      return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+    await prisma.user.update({ where: { id: req.user.id }, data: { activeBusinessId: business.id } });
+    res.json({
+      success: true,
+      data: {
+        id: business.id,
+        name: business.name,
+        vertical: business.settings?.vertical ?? null,
+        activeBlueprintId: business.settings?.activeBlueprintId ?? null,
+        enabledBlueprintIds: business.settings?.enabledBlueprintIds ?? [],
+      },
+    });
+  } catch (error: any) {
     next(error);
   }
 });
