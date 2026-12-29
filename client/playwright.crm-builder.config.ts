@@ -14,9 +14,9 @@ export default defineConfig({
   },
   projects: [{ name: 'desktop-chrome', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm run preview -- --port 4174 --host 127.0.0.1',
+    command: 'node ./node_modules/vite/bin/vite.js preview --port 4174 --host 127.0.0.1',
     url: 'http://127.0.0.1:4174/',
-    reuseExistingServer: false,
+    reuseExistingServer: true,
     timeout: 120_000,
   },
 });
