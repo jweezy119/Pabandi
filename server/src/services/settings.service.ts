@@ -45,6 +45,9 @@ export class SettingsService {
   static async updateSettings(businessId: string, data: any) {
     const WRITABLE_SETTINGS_FIELDS = [
       'vertical',
+      'activeBlueprintId',
+      'enabledBlueprintIds',
+      'activePacks',
       'enabledFeatures',
       'enabledModules',
       'customFields',

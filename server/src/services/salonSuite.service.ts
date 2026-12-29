@@ -226,6 +226,8 @@ export async function applySalonSuite(
               color: spec.color,
               description: 'Salon & Beauty vertical object.',
               position: spec.position,
+              blueprintId: 'salon',
+              vertical: 'salon',
               businessId,
               serviceBusinessId: businessId,
               fields: {

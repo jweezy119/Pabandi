@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 
 import { useBusinessSettings } from '../hooks/useBusinessSettings';
+import { useSyncBusinessSettings } from '../hooks/useSyncBusinessSettings';
 
 export type RequiredPack = 'salon' | 'auto_repair' | 'property' | 'freight' | 'coordinator';
 
@@ -49,7 +50,9 @@ export function BlueprintRouteGuard({
   required: RequiredPack;
   children: React.ReactNode;
 }) {
-  const settings = useBusinessSettings((s) => s.settings);
+  useSyncBusinessSettings();
+  const store = useBusinessSettings();
+  const settings = store?.settings;
   const location = useLocation();
   const hasExplicitPackConfig =
     Boolean(settings?.vertical?.trim()) ||

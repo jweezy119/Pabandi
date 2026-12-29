@@ -18,6 +18,59 @@ const objectScope = (businessId: string) => ({
   OR: [{ businessId }, { serviceBusinessId: businessId }],
 });
 
+export type CanonicalPackId = 'salon' | 'auto_repair' | 'property' | 'freight' | 'trades';
+
+export function normalizePackToken(raw?: string | null): CanonicalPackId | null {
+  const v = (raw ?? '').toLowerCase().trim();
+  if (!v || v === 'general') return null;
+  if (v.includes('salon') || v.includes('beauty')) return 'salon';
+  if (v.includes('repair')) return 'auto_repair';
+  if (v.includes('property') || v.includes('real_estate')) return 'property';
+  if (v.includes('freight') || v.includes('logistic')) return 'freight';
+  if (v.includes('trade') || v.includes('home_service') || v.includes('home-service')) return 'trades';
+  return null;
+}
+
+export function inferObjectPack(object: {
+  blueprintId?: string | null;
+  vertical?: string | null;
+  description?: string | null;
+  name?: string | null;
+  pluralName?: string | null;
+}): CanonicalPackId | null {
+  const explicit = normalizePackToken(object.blueprintId) ?? normalizePackToken(object.vertical);
+  if (explicit) return explicit;
+  if (object.description === 'Salon & Beauty vertical object.') return 'salon';
+  const names = `${object.name ?? ''}|${object.pluralName ?? ''}`.toLowerCase();
+  if (names.includes('beauty appointment') || names.includes('bridal & events') || names.includes('stylists & chairs')) {
+    return 'salon';
+  }
+  if (names.includes('repair order')) return 'auto_repair';
+  return null;
+}
+
+function resolveEnabledPacksFromSettings(settings?: {
+  vertical?: string | null;
+  activeBlueprintId?: string | null;
+  enabledBlueprintIds?: string[] | null;
+} | null): Set<CanonicalPackId> {
+  const packs = new Set<CanonicalPackId>();
+  const explicit = settings?.enabledBlueprintIds ?? [];
+  if (explicit.length > 0) {
+    for (const token of explicit) {
+      const normalized = normalizePackToken(token);
+      if (normalized) packs.add(normalized);
+    }
+  }
+  const active = normalizePackToken(settings?.activeBlueprintId);
+  if (active) packs.add(active);
+  if (packs.size === 0) {
+    const fallbackVertical = normalizePackToken(settings?.vertical);
+    if (fallbackVertical) packs.add(fallbackVertical);
+  }
+  return packs;
+}
+
 async function ownedObject(businessId: string, id: string) {
   return prisma.crmObjectDefinition.findFirst({
     where: { id, ...objectScope(businessId) },
@@ -37,7 +90,22 @@ router.get('/objects', async (req: AuthRequest, res: Response, next: NextFunctio
       },
       orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
     });
-    ok(res, objects);
+    if (String(req.query.includeInactivePacks || '') === 'true') {
+      return ok(res, objects);
+    }
+    const settings = await (prisma as any).businessSettings?.findUnique?.({
+      where: { businessId: crm.businessId! },
+      select: { vertical: true, activeBlueprintId: true, enabledBlueprintIds: true },
+    });
+    const enabledPacks = resolveEnabledPacksFromSettings(settings);
+    const visibleObjects =
+      enabledPacks.size === 0
+        ? objects
+        : objects.filter((object) => {
+            const pack = inferObjectPack(object as any);
+            return pack === null || enabledPacks.has(pack);
+          });
+    ok(res, visibleObjects);
   } catch (e) {
     next(e);
   }
@@ -64,6 +132,8 @@ async function createObjectForBusiness(businessId: string, input: any) {
       color: String(input?.color || '#C97B5A'),
       description: input?.description ? String(input.description) : null,
       position: Number(input?.position || 0),
+      ...(input?.blueprintId ? { blueprintId: String(input.blueprintId) } : {}),
+      ...(input?.vertical ? { vertical: String(input.vertical) } : {}),
       businessId,
       serviceBusinessId: businessId,
       fields: {
@@ -402,6 +472,15 @@ async function findReusableObject(businessId: string, data: any) {
   });
 }
 
+const TEMPLATE_PACK_METADATA: Record<string, { blueprintId: string; vertical: string }> = {
+  'builtin:property': { blueprintId: 'property', vertical: 'real_estate' },
+  'builtin:job': { blueprintId: 'trades', vertical: 'trades' },
+  'builtin:auto-repair': { blueprintId: 'auto_repair', vertical: 'auto_repair' },
+  'builtin:home-services': { blueprintId: 'trades', vertical: 'trades' },
+  'builtin:salon': { blueprintId: 'salon', vertical: 'salon' },
+  'builtin:salon-suite': { blueprintId: 'salon', vertical: 'salon' },
+};
+
 /** One-tap install: copy a template's fields into a new object. */
 router.post('/templates/:id/use', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -425,7 +504,8 @@ router.post('/templates/:id/use', async (req: AuthRequest, res: Response, next: 
       }
     }
     if (!template) throw new CustomError('Template not found', 404);
-    const data = template.data as any;
+    const packMeta = TEMPLATE_PACK_METADATA[req.params.id];
+    const data = packMeta ? { ...(template.data as any), ...packMeta } : (template.data as any);
     const existing = await findReusableObject(crm.businessId!, data);
     if (existing) return res.json({ success: true, data: existing, idempotent: true });
     const object = await createObjectForBusiness(crm.businessId!, data);

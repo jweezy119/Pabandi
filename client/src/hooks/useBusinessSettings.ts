@@ -64,6 +64,7 @@ interface SettingsStore {
   setSettings: (settings: BusinessSettings) => void;
   setVertical: (vertical: string) => void;
   applyBlueprintPack: (blueprintId: string, mode?: 'replace' | 'add', serverEnabled?: string[]) => void;
+  hydrateFromServer: (remote: Record<string, any> | null | undefined) => void;
   toggleModule: (moduleId: string) => void;
   toggleFeature: (moduleId: string, featureId: string) => void;
   applyPreset: (vertical: string) => void;
@@ -215,6 +216,79 @@ export const useBusinessSettings = create<SettingsStore>()(
           ...(preset?.features ?? {}),
           contact: mergedContact,
         },
+      },
+    };
+  }),
+  hydrateFromServer: (remote) => set((state) => {
+    const row = remote && typeof remote === 'object' && remote.data && typeof remote.data === 'object'
+      ? remote.data
+      : remote;
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return state;
+
+    const remoteBusinessId =
+      typeof row.businessId === 'string' && row.businessId.trim() ? row.businessId.trim() : null;
+    const remoteEnabled = Array.isArray(row.enabledBlueprintIds)
+      ? row.enabledBlueprintIds.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
+      : [];
+    const remoteActive =
+      typeof row.activeBlueprintId === 'string' && row.activeBlueprintId.trim()
+        ? row.activeBlueprintId.trim()
+        : null;
+    const remoteVertical =
+      typeof row.vertical === 'string' && row.vertical.trim() && row.vertical.trim() !== 'general'
+        ? row.vertical.trim()
+        : null;
+
+    const hasServerPack = Boolean(remoteActive) || remoteEnabled.length > 0;
+    const localHasPack =
+      Boolean(state.settings.activeBlueprintId) ||
+      Boolean(state.settings.enabledBlueprintIds && state.settings.enabledBlueprintIds.length > 0);
+    const shouldAdoptVertical = !hasServerPack && !localHasPack && Boolean(remoteVertical);
+
+    if (!remoteBusinessId && !hasServerPack && !shouldAdoptVertical) {
+      return state;
+    }
+
+    if (hasServerPack || shouldAdoptVertical) {
+      const primaryPack = (remoteActive ?? remoteEnabled[0] ?? remoteVertical)!;
+      const nextEnabled = remoteEnabled.length > 0 ? remoteEnabled : [primaryPack];
+      const mappedVertical =
+        primaryPack === 'property'
+          ? 'real_estate'
+          : primaryPack === 'freight'
+          ? 'trades'
+          : primaryPack;
+      const preset = VERTICAL_PRESETS[mappedVertical];
+      const existingContact = state.settings.enabledFeatures?.contact ?? [];
+      const mergedContact = Array.from(
+        new Set([...existingContact, ...(preset?.features?.contact ?? ['jobs'])]),
+      );
+
+      return {
+        settings: {
+          ...state.settings,
+          ...(remoteBusinessId ? { businessId: remoteBusinessId } : {}),
+          vertical: mappedVertical,
+          activeBlueprintId: primaryPack,
+          enabledBlueprintIds: nextEnabled,
+          activePacks: nextEnabled,
+          hasCompletedSetup: true,
+          enabledModules: preset
+            ? Array.from(new Set([...state.settings.enabledModules, ...preset.modules]))
+            : state.settings.enabledModules,
+          enabledFeatures: {
+            ...state.settings.enabledFeatures,
+            ...(preset?.features ?? {}),
+            contact: mergedContact,
+          },
+        },
+      };
+    }
+
+    return {
+      settings: {
+        ...state.settings,
+        ...(remoteBusinessId ? { businessId: remoteBusinessId } : {}),
       },
     };
   }),
