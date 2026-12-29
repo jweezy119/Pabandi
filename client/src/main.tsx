@@ -76,7 +76,10 @@ watchForStaleBuild();
 // the compiled-in sha in the bundle: exported but unimported, Rollup tree-shook it, so
 // the smoke check's "was this artifact built from the expected commit" assertion had
 // nothing to find and would have failed forever.
-document.documentElement.setAttribute('data-build', buildSha);
+// Ensure <html data-build> is populated even in dev/test DOMs where transformIndexHtml did not stamp a SHA.
+if (!document.documentElement.getAttribute('data-build')) {
+  document.documentElement.setAttribute('data-build', buildSha);
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

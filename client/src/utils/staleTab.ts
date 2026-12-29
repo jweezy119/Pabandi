@@ -35,8 +35,6 @@
  * someone is in the middle of using.
  */
 
-declare const __BUILD_SHA__: string;
-
 /** sessionStorage key marking that we have already reloaded once for staleness. */
 const RELOADED_KEY = 'pabandi:stale-reloaded';
 
@@ -191,5 +189,8 @@ export function watchForStaleBuild(): void {
   });
 }
 
-/** Exposed for tests and for the smoke check. */
-export const buildSha = typeof __BUILD_SHA__ === 'string' ? __BUILD_SHA__ : 'dev';
+/** Exposed for tests and for diagnostics; stamped on <html data-build="..."> at build time. */
+export const buildSha =
+  typeof document !== 'undefined'
+    ? document.documentElement?.getAttribute('data-build') || 'dev'
+    : 'dev';
