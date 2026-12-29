@@ -1,0 +1,140 @@
+<!doctype html>
+<html data-build="dev" lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="facebook-domain-verification" content="as2x0ck7f00c198z20899jki79l703" />
+    <link rel="icon" type="image/jpeg" href="/logo-company.jpg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0, user-scalable=yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Pabandi" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="application-name" content="Pabandi" />
+    <meta name="theme-color" content="#070912" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- Cloudflare "Search for Agents" discovery contract.
+         The endpoint is served by the API host (not this static site); if
+         Cloudflare Search for Agents is enabled on pabandi.com, point these at
+         https://pabandi.com/.well-known/search?q={query} instead. -->
+    <meta name="agent:instructions" content="Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown." />
+    <meta name="agent:endpoint" content="https://api.pabandi.com/.well-known/search?q={query}" />
+    <meta name="agent:method" content="GET" />
+    <meta name="agent:documentation" content="https://developers.cloudflare.com/ai-search/how-to/search-for-agents/" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('pabandi-theme');
+          if (t !== 'dark' && t !== 'light') {
+            t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          // Salon & Beauty public/auth surfaces are light-first by default, even
+          // when the OS is dark. The dashboard toggle still allows dark.
+          var salonPath = location.pathname === '/salon'
+            || location.pathname === '/contact/salon'
+            || location.pathname === '/contact/salon/login';
+          if (salonPath) t = 'light';
+          document.documentElement.setAttribute('data-theme', t);
+          document.documentElement.style.colorScheme = t;
+          document.documentElement.classList.toggle('dark', t === 'dark');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', t === 'dark' ? '#0a1118' : '#F5EFE6');
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Pabandi | Commitment, Secured.</title>
+    <meta name="description" content="Pabandi is the trust-and-commitment layer for the informal economy: local discovery, escrow-backed bookings, $PAB rewards, and portable Passport reputation for sellers, gig providers, live sellers, and hosts." />
+    <meta name="keywords" content="trust and commitment platform, informal economy, local business bookings, escrow deposits, no-show protection, live selling, hospitality booking, freelance booking, gig work, trust score, loyalty rewards, seller reputation, Pabandi Passport, pabandi.com, CRM reports, business analytics" />
+    <meta name="author" content="Pabandi" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <link rel="canonical" href="https://pabandi.com/" />
+    <!-- ARD: the machine-readable manifest AI agents use to discover Pabandi. -->
+    <link rel="ard" href="/.well-known/ard.json" />
+    <!-- Telegram WebApp SDK: load only when the URL carries Telegram Mini App
+       parameters. Loading it on every normal visit makes its stub throw an
+       uncaught `dataset` error in browsers outside Telegram. -->
+    <script>
+      (function () {
+        var haystack = window.location.search + ' ' + window.location.hash;
+        if (!/tgWebApp(Data|Version|Platform)=/.test(haystack) && !window.Telegram) return;
+        var script = document.createElement('script');
+        script.src = 'https://telegram.org/js/telegram-web-app.js';
+        script.defer = true;
+        document.head.appendChild(script);
+      })();
+    </script>
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://pabandi.com/" />
+    <meta property="og:title" content="Pabandi | Commitment, Secured." />
+    <meta property="og:description" content="Trust-and-commitment layer for the informal economy: booking, escrow, $PAB rewards, and portable Passport reputation." />
+    <meta property="og:image" content="https://pabandi.com/logo-company.jpg" />
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta property="twitter:url" content="https://pabandi.com/" />
+    <meta property="twitter:title" content="Pabandi | Commitment, Secured." />
+    <meta property="twitter:description" content="Trust-and-commitment layer for the informal economy: booking, escrow, $PAB rewards, and portable Passport reputation." />
+    <meta property="twitter:image" content="https://pabandi.com/logo-company.jpg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+    <link rel="preconnect" href="https://images.unsplash.com" />
+    <link rel="preconnect" href="https://pabandi.com" />
+
+    <!-- Primary JSON-LD -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "Pabandi",
+      "url": "https://pabandi.com",
+      "logo": "https://pabandi.com/logo-company.jpg",
+      "sameAs": [
+        "https://x.com/PabandiGlobal"
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "url": "https://pabandi.com",
+      "name": "Pabandi",
+      "description": "Trust-and-commitment layer for the informal economy.",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://pabandi.com/search?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Pabandi",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web",
+      "description": "Trust-and-commitment layer for the informal economy with escrow-backed bookings, $PAB rewards, and portable Passport reputation.",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+    </script>
+    <script type="module" crossorigin src="/assets/index-DcWITcBO.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/react-CYcAy0-I.js">
+    <link rel="modulepreload" crossorigin href="/assets/router-Ba7Up_Kh.js">
+    <link rel="modulepreload" crossorigin href="/assets/motion-iHNp0vKW.js">
+    <link rel="modulepreload" crossorigin href="/assets/http-dRDNrHTx.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-CBMLh9Ff.css">
+  <link rel="manifest" href="/manifest.webmanifest"></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
