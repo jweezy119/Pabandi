@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBusinessSettings } from '../hooks/useBusinessSettings';
+import { useAuthStore } from '../store/authStore';
 
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 
@@ -34,7 +35,7 @@ export function BusinessSwitcher() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/businesses`, { headers: { Authorization: `Bearer ${localStorage.getItem('pabandi_token') || ''}` } });
+      const res = await fetch(`${API_BASE}/api/v1/businesses`, { headers: { Authorization: `Bearer ${useAuthStore.getState().token || ''}` } });
       if (res.ok) {
         const data = (await res.json()).data || [];
         setBusinesses(data);
@@ -54,11 +55,11 @@ export function BusinessSwitcher() {
     try {
       const res = await fetch(`${API_BASE}/api/v1/businesses/${id}/active`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('pabandi_token') || ''}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useAuthStore.getState().token || ''}` },
         body: JSON.stringify({}),
       });
       if (!res.ok) return;
-      const me = await fetch(`${API_BASE}/api/v1/businesses/me`, { headers: { Authorization: `Bearer ${localStorage.getItem('pabandi_token') || ''}` } });
+      const me = await fetch(`${API_BASE}/api/v1/businesses/me`, { headers: { Authorization: `Bearer ${useAuthStore.getState().token || ''}` } });
       setActiveId(id);
       setOpen(false);
       navigate(0);
@@ -88,7 +89,30 @@ export function BusinessSwitcher() {
         <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-lg">
           <div className="px-2 py-1 text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">Your businesses</div>
           {loading && <div className="px-2 py-2 text-sm text-[var(--muted-foreground)]">Loading…</div>}
-          {!loading && businesses.length === 0 && <div className="px-2 py-2 text-sm text-[var(--muted-foreground)]">No businesses yet</div>}
+          {!loading && businesses.length === 0 && (
+            <div className="px-2 py-2 text-sm text-[var(--muted-foreground)]">
+              <div>No businesses yet.</div>
+              <button
+                type="button"
+                className="mt-1 w-full rounded-lg bg-[var(--primary)] px-2 py-1.5 text-left text-sm text-[var(--primary-foreground)]"
+                onClick={async () => {
+                  const name = window.prompt('Business / project name');
+                  if (!name?.trim()) return;
+                  const vertical = window.prompt('Vertical (salon_beauty, auto_repair, home_services, general_crm)', 'salon_beauty');
+                  try {
+                    await fetch(`${API_BASE}/api/v1/businesses`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useAuthStore.getState().token || ''}` },
+                      body: JSON.stringify({ name: name.trim(), vertical: vertical || 'salon_beauty' }),
+                    });
+                    await load();
+                  } catch { /* keep the empty state */ }
+                }}
+              >
+                + New Business / Project
+              </button>
+            </div>
+          )}
           {businesses.map((b) => (
             <button
               key={b.id}
