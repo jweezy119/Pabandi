@@ -614,7 +614,7 @@ router.get('/', authenticate, async (req: any, res, next) => {
     const { prisma } = await import('../utils/database');
     const businesses = await prisma.business.findMany({
       where: { ownerId: req.user.id },
-      include: { settings: true, _count: { select: { reservations: true, services: true } } },
+      include: { settings: true },
       orderBy: { createdAt: 'desc' },
     });
     res.json({
@@ -629,7 +629,6 @@ router.get('/', authenticate, async (req: any, res, next) => {
         enabledBlueprintIds: b.settings?.enabledBlueprintIds ?? [],
         role: 'OWNER',
         isActive: b.isActive,
-        counts: { reservations: b._count?.reservations ?? 0, services: b._count?.services ?? 0 },
       })),
     });
   } catch (error: any) {
