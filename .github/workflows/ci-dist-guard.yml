@@ -1,0 +1,18 @@
+name: ci-dist-guard
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  dist-current:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Build and compare committed dist
+        working-directory: client
+        run: bash scripts/verify-dist-current.sh
