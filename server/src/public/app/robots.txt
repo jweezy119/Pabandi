@@ -1,39 +1,25 @@
-User-agent: *
-Allow: /
-
-Disallow: /dashboard
-Disallow: /wallet
-Disallow: /reservations
-Disallow: /profile
-Disallow: /business/register
-Disallow: /business/crm
-Disallow: /business/settings
-Disallow: /business/analytics
-Disallow: /outreach
-Disallow: /reset-password
-Disallow: /passport
-
-# Invite AI / LLM crawlers for brand/support/answer-engine indexing
-#
-# Agentmap tells agent crawlers where the machine-readable manifest lives.
-# Generated + validated by ard-publish; see client/public/.well-known/ard.json.
 User-agent: GPTBot
 Allow: /
-User-agent: ChatGPT-User
-Allow: /
+
 User-agent: ClaudeBot
 Allow: /
+
 User-agent: PerplexityBot
 Allow: /
-User-agent: Google-Extended
-Allow: /
-User-agent: OmgiliBot
-Allow: /
-User-agent: Omgili
+
+User-agent: Googlebot
 Allow: /
 
-# Agentmap points agent crawlers at the machine-readable ARD manifest.
-# Generated and validated with ard-publish (client/public/.well-known/ard.json).
-Agentmap: /.well-known/ard.json
+User-agent: Bingbot
+Allow: /
 
-Sitemap: https://pabandi.com/sitemap.xml
+User-agent: DuckAssistBot
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: *
+Disallow: /api/
+Disallow: /mcp
+Allow: /
