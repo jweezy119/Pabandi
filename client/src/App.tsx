@@ -421,8 +421,8 @@ function AnimatedAppRoutes() {
           <Route path="coordinator" element={<BlueprintRouteGuard required="coordinator"><BusinessGuard><CoordinatorCommandSurface /></BusinessGuard></BlueprintRouteGuard>} />
           <Route path="auto-repair" element={<BlueprintRouteGuard required="auto_repair"><BusinessGuard><AutoRepairDashboardPage /></BusinessGuard></BlueprintRouteGuard>} />
           <Route path="contact/auto-repair" element={<BlueprintRouteGuard required="auto_repair"><BusinessGuard><AutoRepairDashboardPage /></BusinessGuard></BlueprintRouteGuard>} />
-          <Route path="coordinator/dispatch" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
-          <Route path="contact/coordinator" element={<BusinessGuard><CoordinatorCommandSurface /></BusinessGuard>} />
+          <Route path="coordinator/dispatch" element={<BlueprintRouteGuard required="coordinator"><BusinessGuard><CoordinatorCommandSurface /></BusinessGuard></BlueprintRouteGuard>} />
+          <Route path="contact/coordinator" element={<BlueprintRouteGuard required="coordinator"><BusinessGuard><CoordinatorCommandSurface /></BusinessGuard></BlueprintRouteGuard>} />
 
           {/* Contact OS - CRM & Sales (persistent DashboardLayout across navigations) */}
           <Route element={<ContactOSLayoutRoute />}>
@@ -588,9 +588,9 @@ function AnimatedAppRoutes() {
             chrome. Keeping them under the shared shell leaks escrow/wallet nav
             onto salon screens. */}
           <Route element={<SalonGuard />}>
-            <Route path="contact/salon" element={<SalonStudioPage />} />
-            <Route path="contact/salon/today" element={<SalonSuitePage />} />
-            <Route path="contact/salon/crud" element={<SalonCrudPage />} />
+            <Route path="contact/salon" element={<BlueprintRouteGuard required="salon"><SalonStudioPage /></BlueprintRouteGuard>} />
+            <Route path="contact/salon/today" element={<BlueprintRouteGuard required="salon"><SalonSuitePage /></BlueprintRouteGuard>} />
+            <Route path="contact/salon/crud" element={<BlueprintRouteGuard required="salon"><SalonCrudPage /></BlueprintRouteGuard>} />
           </Route>
 
           {/* ALL other routes inside Layout */}

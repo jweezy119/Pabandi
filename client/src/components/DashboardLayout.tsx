@@ -151,6 +151,7 @@ const OS_ROOT: Record<string, string> = {
 };
 
 import { useBusinessSettings } from '../hooks/useBusinessSettings';
+import { useSyncBusinessSettings } from '../hooks/useSyncBusinessSettings';
 import { getVerticalPersona } from '../config/verticalPersonas';
 
 function buildNavFromSettings(settings: any, osName: string, defaultNav?: NavItem[]): NavItem[] {
@@ -243,6 +244,7 @@ function DashboardLayoutShell({
     }
   });
   const isLight = resolvedTheme === 'light';
+  useSyncBusinessSettings();
   const { settings } = useBusinessSettings();
   // Owner-built objects become first-class CRM navigation items, just like
   // clients or deals. The More drawer and mobile bar pick them up automatically.

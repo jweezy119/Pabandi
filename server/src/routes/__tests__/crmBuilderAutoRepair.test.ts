@@ -3,8 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 const { mockPrisma } = vi.hoisted(() => {
   const mockPrisma: any = {
-    crmObjectDefinition: { findFirst: vi.fn(), create: vi.fn() },
+    crmObjectDefinition: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn() },
     crmBuilderProgress: { findUnique: vi.fn(), upsert: vi.fn() },
+    businessSettings: { findUnique: vi.fn() },
   };
   return { mockPrisma };
 });
@@ -191,6 +192,7 @@ describe('Auto Repair blueprint idempotency', () => {
     expect(firstBody.idempotent).toBeUndefined();
     const salonPayload = mockPrisma.crmObjectDefinition.create.mock.calls[0][0].data;
     expect(salonPayload.fields.create).toHaveLength(23);
+    expect(salonPayload.blueprintId).toBe('salon');
 
     const second = await fetch(`${baseUrl}/api/v1/crm/builder/templates/builtin:salon/use`, {
       method: 'POST',
@@ -201,5 +203,34 @@ describe('Auto Repair blueprint idempotency', () => {
     expect(secondBody.data.id).toBe('obj_beauty_appointments');
     expect(secondBody.data.fields).toHaveLength(23);
     expect(mockPrisma.crmObjectDefinition.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters inactive vertical pack objects on GET /objects while keeping owner custom objects', async () => {
+    const allObjects = [
+      { id: 'obj_repair', name: 'Repair Order', pluralName: 'Repair Orders', blueprintId: 'auto_repair', fields: [] },
+      { id: 'obj_bridal', name: 'Bridal / Event', pluralName: 'Bridal & Events', description: 'Salon & Beauty vertical object.', blueprintId: null, fields: [] },
+      { id: 'obj_custom', name: 'Warranty Claim', pluralName: 'Warranty Claims', blueprintId: null, fields: [] },
+    ];
+    mockPrisma.crmObjectDefinition.findMany.mockResolvedValue(allObjects);
+    mockPrisma.businessSettings.findUnique.mockResolvedValueOnce({
+      vertical: 'auto_repair',
+      activeBlueprintId: 'auto_repair',
+      enabledBlueprintIds: ['auto_repair'],
+    });
+
+    const filteredRes = await fetch(`${baseUrl}/api/v1/crm/builder/objects`);
+    expect(filteredRes.status).toBe(200);
+    const filteredBody: any = await filteredRes.json();
+    expect(filteredBody.data.map((o: any) => o.id)).toEqual(['obj_repair', 'obj_custom']);
+
+    // Multi-pack enabled ('add' mode) returns both auto_repair and salon objects
+    mockPrisma.businessSettings.findUnique.mockResolvedValueOnce({
+      vertical: 'auto_repair',
+      activeBlueprintId: 'auto_repair',
+      enabledBlueprintIds: ['auto_repair', 'salon'],
+    });
+    const multiRes = await fetch(`${baseUrl}/api/v1/crm/builder/objects`);
+    const multiBody: any = await multiRes.json();
+    expect(multiBody.data.map((o: any) => o.id)).toEqual(['obj_repair', 'obj_bridal', 'obj_custom']);
   });
 });

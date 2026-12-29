@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import DashboardLayout from '../../components/DashboardLayout';
 import { Card } from '../../components/primitives/Card';
 import { useBusinessSettings } from '../../hooks/useBusinessSettings';
+import { resetBusinessSettingsSyncCache } from '../../hooks/useSyncBusinessSettings';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 
@@ -14,17 +15,29 @@ const BLUEPRINTS = [
 ];
 
 export function PackSwitcherCard() {
-  const settings = useBusinessSettings((s) => s.settings);
-  const applyBlueprintPack = useBusinessSettings((s) => s.applyBlueprintPack);
+  const store = useBusinessSettings();
+  const settings = store?.settings;
+  const applyBlueprintPack = store?.applyBlueprintPack;
   const user = useAuthStore((s) => s.user);
   const [blueprintId, setBlueprintId] = useState<string>(
     settings?.activeBlueprintId ?? settings?.vertical ?? 'salon',
   );
+  const [userEdited, setUserEdited] = useState(false);
   const [mode, setMode] = useState<'replace' | 'add'>('replace');
   const [status, setStatus] = useState('');
 
+  useEffect(() => {
+    if (!userEdited && (settings?.activeBlueprintId || settings?.vertical)) {
+      const next = settings.activeBlueprintId ?? settings.vertical ?? 'salon';
+      if (BLUEPRINTS.some((b) => b.id === next)) {
+        setBlueprintId(next);
+      }
+    }
+  }, [settings?.activeBlueprintId, settings?.vertical, userEdited]);
+
   const apply = async () => {
     setStatus('Saving…');
+    resetBusinessSettingsSyncCache();
     // Immediately update persisted client settings so nav & route guards react without delay
     applyBlueprintPack(blueprintId, mode);
 
@@ -68,7 +81,10 @@ export function PackSwitcherCard() {
             aria-label="Blueprint"
             className="mt-1 w-full rounded-lg border border-black/15 bg-white/80 dark:bg-black/30 px-3 py-2 text-sm"
             value={blueprintId}
-            onChange={(e) => setBlueprintId(e.target.value)}
+            onChange={(e) => {
+              setUserEdited(true);
+              setBlueprintId(e.target.value);
+            }}
           >
             {BLUEPRINTS.map((b) => (
               <option key={b.id} value={b.id}>

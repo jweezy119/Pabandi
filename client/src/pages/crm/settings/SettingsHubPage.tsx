@@ -2,6 +2,7 @@ import DashboardLayout from '../../../components/DashboardLayout';
 import { useNavigate } from 'react-router-dom';
 import { Card } from '../../../components/primitives/Card';
 import { useAuthStore } from '../../../store/authStore';
+import { useBusinessSettings } from '../../../hooks/useBusinessSettings';
 import { PackSwitcherCard } from '../../contact/PackSettingsPage';
 
 
@@ -9,7 +10,15 @@ import { PackSwitcherCard } from '../../contact/PackSettingsPage';
 export function SettingsHubPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const store = useBusinessSettings();
+  const settings = store?.settings;
   const canManageBilling = user?.role === 'BUSINESS_OWNER' || user?.role === 'OWNER' || (user as any)?.isOwner === true;
+
+  const enabledPacks = (settings?.enabledBlueprintIds ?? []).map((p) => p.toLowerCase());
+  const activePack = (settings?.activeBlueprintId ?? settings?.vertical ?? '').toLowerCase();
+  const hasExplicitNonSalonPack =
+    (enabledPacks.length > 0 && !enabledPacks.some((p) => p.includes('salon') || p.includes('beauty'))) ||
+    (enabledPacks.length === 0 && Boolean(activePack) && activePack !== 'general' && !activePack.includes('salon') && !activePack.includes('beauty'));
 
   const settingsCards = [
     { id: 'profile', icon: 'storefront', title: 'Business Profile', desc: 'Name, logo, address, timezone', path: '/contact/settings/profile' },
@@ -29,7 +38,12 @@ export function SettingsHubPage() {
     { id: 'tags', icon: 'sell', title: 'Tags & Lists', desc: 'Client segments, tags, and taxonomy', path: '/contact/settings/tags' },
     { id: 'api-keys', icon: 'key', title: 'API Keys', desc: 'Generate and manage API keys', path: '/contact/settings/api-keys' },
     { id: 'webhooks', icon: 'webhook', title: 'Webhooks', desc: 'Event subscriptions and delivery logs', path: '/contact/settings/webhooks' },
-  ];
+  ].filter((card) => {
+    if (hasExplicitNonSalonPack && (card.id === 'salon-setup' || card.id === 'salon-billing')) {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <DashboardLayout osName="Contact OS" osIcon="C" osColor="clay" >
