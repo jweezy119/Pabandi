@@ -369,7 +369,7 @@ export default function SalonStudioPage() {
       };
       await apiClient.post('/salon/appointments', payload);
       setCreateOpen(false);
-      setMessage(isCash ? 'Cash-at-Salon booking confirmed.' : 'Booking added. Share the WhatsApp link to lock the protected deposit.');
+      setMessage(isCash ? 'Appointment added (Cash at Salon).' : 'Appointment added. Share the WhatsApp link to lock the protected deposit.');
       await load();
     } catch (err: any) {
       const msg = err?.response?.data?.error ?? 'Could not add the appointment.';

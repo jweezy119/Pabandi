@@ -67,7 +67,7 @@ export default function SalonAppointmentSheet({
 
   if (!appointment) return null;
   const data = appointment.data ?? {};
-  const waMsg = `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'our salon'} is on ${appointment.dateKey || appointment.start_at || 'TBD'} at ${appointment.start_time || 'TBD'}. Protected deposit: ${formatPkr(appointment.depositAmount)} (Ref ${appointment.refCode || '—'}). Details: ${publicMagicUrl(appointment.id)}`;
+  const waMsg = `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'your salon'} on ${appointment.dateKey || appointment.start_at || 'your appointment'} at ${appointment.start_time || 'a time to confirm'}. Deposit PKR ${Number(appointment.depositAmount || 0).toLocaleString('en-PK')} ref ${appointment.refCode || '—'}. ${publicMagicUrl(appointment.id)}`;
   const waUrl = buildWaMeUrl(data.guest_phone ?? '', waMsg);
   const canConfirm = appointment.status === 'Deposit Pending';
   const canArrive = appointment.status === 'Confirmed';

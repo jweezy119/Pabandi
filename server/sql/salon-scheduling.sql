@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS "SalonChair" (
   "active" BOOLEAN NOT NULL DEFAULT true,
   "notes" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "SalonChair_pkey" PRIMARY KEY ("id")
 );
 CREATE INDEX IF NOT EXISTS "SalonChair_businessId_idx" ON "SalonChair"("businessId");
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS "SalonShift" (
   "isOff" BOOLEAN NOT NULL DEFAULT false,
   "notes" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "SalonShift_pkey" PRIMARY KEY ("id")
 );
 CREATE INDEX IF NOT EXISTS "SalonShift_businessId_idx" ON "SalonShift"("businessId");
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS "SalonTimeOff" (
   "recurrence" TEXT DEFAULT 'none',
   "active" BOOLEAN NOT NULL DEFAULT true,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "SalonTimeOff_pkey" PRIMARY KEY ("id")
 );
 CREATE INDEX IF NOT EXISTS "SalonTimeOff_businessId_idx" ON "SalonTimeOff"("businessId");
