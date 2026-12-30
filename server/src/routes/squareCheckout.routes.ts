@@ -5,6 +5,7 @@ import {
   handleSquareWebhook,
   createSquareRefund,
   processSquarePayment,
+  verifySalonSquareReturn,
 } from '../controllers/squareCheckout.controller';
 import { authenticate } from '../middleware/auth.middleware';
 
@@ -18,6 +19,9 @@ router.post('/process-payment', processSquarePayment);
 
 // Public zero-login Magic Link hosted checkout (amount & note are strictly resolved from DB, never client body)
 router.post('/public-checkout', createSquareCheckout);
+
+// Public server-to-server verification on Square Hosted Checkout return (?square_return=1)
+router.post('/verify-salon-return/:id', verifySalonSquareReturn);
 
 // Protected routes (require auth)
 router.post('/checkout', authenticate, createSquareCheckout);

@@ -1002,6 +1002,7 @@ function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefr
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutRail, setCheckoutRail] = useState<'square' | 'solana'>('square');
   const [localPaid, setLocalPaid] = useState(Boolean(data.isPaid));
+  const [verifyingReturn, setVerifyingReturn] = useState(false);
   const [localCash, setLocalCash] = useState(
     ['CASH_AT_SALON', 'Cash at Salon'].includes(String(data.depositStatus ?? '')),
   );
@@ -1009,6 +1010,38 @@ function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefr
   const isUS = data.country === 'US' || String(data.currency ?? '').toUpperCase() === 'USD';
   const depositAmount = Number(data.depositAmount ?? data.amount ?? 0);
   const isPaid = localPaid || Boolean(data.isPaid);
+
+  const verifySquarePayment = async () => {
+    setVerifyingReturn(true);
+    setMessage('Confirming your Square payment…');
+    try {
+      const resp = await fetch(`${API_HOST}/api/v1/square-checkout/verify-salon-return/${encodeURIComponent(data.id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const json = await resp.json().catch(() => null);
+      if (resp.ok && json?.settled) {
+        setLocalPaid(true);
+        setMessage('Protected deposit confirmed! Your appointment slot is locked.');
+        onRefresh?.();
+      } else {
+        setMessage(json?.message || json?.error || 'Payment not confirmed yet. If you just paid, tap Check payment status again in a moment.');
+      }
+    } catch {
+      setMessage('Could not reach Square verification right now. Please try again.');
+    } finally {
+      setVerifyingReturn(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isUS || isPaid || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('square_return') === '1') {
+      void verifySquarePayment();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isUS, isPaid, data.id]);
   const amountLabel = isUS
     ? `$${depositAmount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(depositAmount) ? 0 : 2, maximumFractionDigits: 2 })}`
     : `PKR ${depositAmount.toLocaleString()}`;
@@ -1254,6 +1287,17 @@ function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefr
                   </button>
                 ) : null}
 
+                {data.squareConfigured !== false ? (
+                  <button
+                    type="button"
+                    className="salon-magic-btn w-full"
+                    disabled={verifyingReturn}
+                    onClick={() => void verifySquarePayment()}
+                  >
+                    {verifyingReturn ? 'Checking Square payment…' : 'Already paid on Square? Confirm status'}
+                  </button>
+                ) : null}
+
                 {message ? <p className="salon-magic-message">{message}</p> : null}
               </div>
             )}
@@ -1267,7 +1311,7 @@ function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefr
               referenceId={data.id}
               squareNote={data.squareNote || `pabandi:salon_appointment:${data.id}`}
               customerEmail={data.client?.email || ''}
-              redirectUrl={`${window.location.origin}/b/${data.id}`}
+              redirectUrl={`${window.location.origin}/b/${data.id}?square_return=1`}
               initialRail={checkoutRail}
               onSuccess={() => {
                 setCheckoutOpen(false);
