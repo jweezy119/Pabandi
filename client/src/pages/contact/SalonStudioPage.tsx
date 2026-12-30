@@ -268,6 +268,22 @@ export default function SalonStudioPage() {
     }
   }
 
+  async function handleCalendarAction(action: string) {
+    // Calendar-level actions. Route the real scheduling/team surfaces so the
+    // Actions menu is live instead of a "next salon update" stub.
+    if (action === 'view-team-member') {
+      setView('team');
+      setMessage('Opening the Team workspace.');
+      return;
+    }
+    if (action === 'edit-shift' || action === 'add-time-off') {
+      setView('team');
+      setMessage('Shifts and time-off are managed in the Team workspace.');
+      return;
+    }
+    setMessage('That action is not available yet.');
+  }
+
   async function runAction(action: string, appointment: any) {
     try {
       const response = await apiClient.post(`/salon/appointments/${appointment.id}/action`, { action });
@@ -345,7 +361,7 @@ export default function SalonStudioPage() {
             onViewChange={setCalendarView}
             onOpen={setDetailsOpen}
             onAdd={openCreate}
-            onAction={(action) => setMessage(`${action} is available in the next salon update.`)}
+            onAction={handleCalendarAction}
           />
         );
       case 'today':
@@ -359,7 +375,7 @@ export default function SalonStudioPage() {
             onViewChange={setCalendarView}
             onOpen={setDetailsOpen}
             onAdd={openCreate}
-            onAction={(action) => setMessage(`${action} is available in the next salon update.`)}
+            onAction={handleCalendarAction}
           />
         );
       case 'addons':
