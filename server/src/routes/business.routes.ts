@@ -612,12 +612,38 @@ router.get('/me', authenticate, async (req: any, res, next) => {
 router.get('/', authenticate, async (req: any, res, next) => {
   try {
     const { prisma } = await import('../utils/database');
-    const businesses = await prisma.business.findMany({
-      where: { ownerId: req.user.id },
-      include: { settings: true },
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({
+    const businesses: any[] = await prisma.business.findMany({
+              where: { ownerId: req.user.id },
+              include: { settings: true },
+              orderBy: { createdAt: 'desc' },
+            });
+        // Orphan backfill: users with CRM objects but no Business workspace get a default
+        // workspace and their business-less objects are linked so the switcher never shows
+        // "No businesses yet" while objects exist.
+        if (businesses.length === 0) {
+          const orphanObjects = await prisma.crmObjectDefinition.findMany({
+            where: { businessId: null, OR: [{ serviceBusinessId: null }, { serviceBusinessId: req.user.id }] },
+            take: 20,
+          });
+          const defaultBiz: any = await prisma.business.create({
+                      data: {
+                        name: 'My Business',
+                        ownerId: req.user.id,
+                        category: 'OTHER',
+                        address: {} as any,
+                        settings: { create: { vertical: 'general_crm', activeBlueprintId: null, enabledBlueprintIds: [] } },
+                      },
+                      include: { settings: true },
+                    } as any);
+          if (orphanObjects.length > 0) {
+            await prisma.crmObjectDefinition.updateMany({
+              where: { id: { in: orphanObjects.map((o) => o.id) } },
+              data: { businessId: defaultBiz.id },
+            });
+          }
+          businesses.push(defaultBiz);
+        }
+        res.json({
       success: true,
       data: businesses.map((b: any) => ({
         id: b.id,
