@@ -9,6 +9,7 @@ import DealFormModal from '../crm/components/DealFormModal';
 import CSVImportModal from '../crm/components/CSVImportModal';
 import { getAuthToken } from '../../utils/authToken';
 import { DEAL_STAGES, DEAL_STAGE_LABELS, STAGE_PROBABILITY, type DealStage } from '@shared/crm';
+import { authedFetch } from '../../lib/authedFetch';
 
 
 
@@ -70,9 +71,9 @@ export default function ContactDealsPage() {
       const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
       const [dealsRes, clientsRes, settingsRes] = await Promise.all([
-        fetch(`${baseUrl}/api/v1/crm/deals`, { headers }),
-        fetch(`${baseUrl}/api/v1/crm/clients`, { headers }),
-        fetch(`${baseUrl}/api/v1/crm/settings`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/deals`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/clients`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/settings`, { headers }),
       ]);
 
       if (dealsRes.ok) setDeals((await dealsRes.json()).data || []);
@@ -91,7 +92,7 @@ export default function ContactDealsPage() {
   async function handleCreateDeal(form: any) {
     try {
       const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const res = await fetch(`${baseUrl}/api/v1/crm/deals`, {
+      const res = await authedFetch(`${baseUrl}/api/v1/crm/deals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
         body: JSON.stringify({ ...form, value: parseFloat(form.value) || 0, probability: parseInt(form.probability) || 10 }),
@@ -111,7 +112,7 @@ export default function ContactDealsPage() {
     // the page falls back to localhost. With VITE_API_URL unset, a developer's test import
     // would have written deals into the live database.
     const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-    const res = await fetch(`${baseUrl}/api/v1/crm/import/deals`, {
+    const res = await authedFetch(`${baseUrl}/api/v1/crm/import/deals`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -141,7 +142,7 @@ export default function ContactDealsPage() {
 
   async function bulkUpdateStage(ids: string[], stage: string) {
     const baseUrl = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-    const res = await fetch(`${baseUrl}/api/v1/crm/deals/bulk`, {
+    const res = await authedFetch(`${baseUrl}/api/v1/crm/deals/bulk`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
       body: JSON.stringify({ ids, stage }),
@@ -153,7 +154,7 @@ export default function ContactDealsPage() {
   async function submitStageUpdate(dealId: string, stage: string, reason?: string) {
     try {
       const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const res = await fetch(`${baseUrl}/api/v1/crm/deals/${dealId}`, {
+      const res = await authedFetch(`${baseUrl}/api/v1/crm/deals/${dealId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
         // Probability follows the stage unless overridden — STAGE_PROBABILITY is the

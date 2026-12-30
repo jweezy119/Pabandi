@@ -10,6 +10,7 @@ import { TaskCalendar } from './components/TaskCalendar';
 import { TaskFormModal } from './components/TaskFormModal';
 import { getAuthToken } from '../../utils/authToken';
 import { readList } from '../../utils/crmResponse';
+import { authedFetch } from '../../lib/authedFetch';
 
 
 
@@ -51,10 +52,10 @@ export function ContactTasksPage() {
     setLoading(true);
     try {
       const [taskRes, cliRes, dealRes, settingsRes] = await Promise.all([
-        fetch(taskQuery, { headers: getHeaders() }),
-        fetch(`${API_BASE}/api/v1/crm/clients?businessId=${businessId}`, { headers: getHeaders() }),
-        fetch(`${API_BASE}/api/v1/crm/deals?businessId=${businessId}`, { headers: getHeaders() }),
-        fetch(`${API_BASE}/api/v1/crm/settings?businessId=${businessId}`, { headers: getHeaders() }),
+        authedFetch(taskQuery, { headers: getHeaders() }),
+        authedFetch(`${API_BASE}/api/v1/crm/clients?businessId=${businessId}`, { headers: getHeaders() }),
+        authedFetch(`${API_BASE}/api/v1/crm/deals?businessId=${businessId}`, { headers: getHeaders() }),
+        authedFetch(`${API_BASE}/api/v1/crm/settings?businessId=${businessId}`, { headers: getHeaders() }),
       ]);
       if (settingsRes.ok) {
         const settings = (await settingsRes.json()).data;
@@ -79,13 +80,13 @@ export function ContactTasksPage() {
   const handleSaveTask = async (data: any) => {
     try {
       if (selectedTask) {
-        await fetch(`${API_BASE}/api/v1/crm/tasks/${selectedTask.id}?businessId=${businessId}`, {
+        await authedFetch(`${API_BASE}/api/v1/crm/tasks/${selectedTask.id}?businessId=${businessId}`, {
           method: 'PATCH',
           headers: getHeaders(),
           body: JSON.stringify({ ...data, businessId })
         });
       } else {
-        await fetch(`${API_BASE}/api/v1/crm/tasks?businessId=${businessId}`, {
+        await authedFetch(`${API_BASE}/api/v1/crm/tasks?businessId=${businessId}`, {
           method: 'POST',
           headers: getHeaders(),
           body: JSON.stringify({ ...data, businessId })
@@ -100,7 +101,7 @@ export function ContactTasksPage() {
 
   const handleBulkStatus = async (ids: string[], status: string) => {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/crm/tasks/bulk`, {
+      const res = await authedFetch(`${API_BASE}/api/v1/crm/tasks/bulk`, {
         method: 'PATCH',
         headers: getHeaders(),
         body: JSON.stringify({ ids, status }),
@@ -114,7 +115,7 @@ export function ContactTasksPage() {
 
   const handleToggleTask = async (id: string, currentCompleted: boolean) => {
     try {
-      await fetch(`${API_BASE}/api/v1/crm/tasks/${id}?businessId=${businessId}`, {
+      await authedFetch(`${API_BASE}/api/v1/crm/tasks/${id}?businessId=${businessId}`, {
         method: 'PATCH',
         headers: getHeaders(),
         body: JSON.stringify({ status: currentCompleted ? 'TODO' : 'DONE' })
@@ -136,7 +137,7 @@ export function ContactTasksPage() {
    * would reload the list, show the task still there, and look like nothing happened.
    */
   const handleDeleteTask = async (id: string) => {
-    const res = await fetch(`${API_BASE}/api/v1/crm/tasks/${id}?businessId=${businessId}`, {
+    const res = await authedFetch(`${API_BASE}/api/v1/crm/tasks/${id}?businessId=${businessId}`, {
       method: 'DELETE',
       headers: getHeaders(),
     });

@@ -24,6 +24,7 @@ import { TrustProofButton } from './components/TrustProofButton';
 import { QuickFriendlyMessageCard } from './components/QuickFriendlyMessageCard';
 import { useVerticalPersona } from '../../config/verticalPersonas';
 import CrmRecordPanel from '../../components/CrmRecordPanel';
+import { authedFetch } from '../../lib/authedFetch';
 
 // 'Property' is the tenancy half of this person. It was absent because a tenant and
 // a CRM client were unrelated records; they are now linked by a real foreign key
@@ -59,7 +60,7 @@ export default function ContactClientDetailPage() {
       const form = new FormData();
       form.append('file', file);
       form.append('clientId', id!);
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/files/upload`, {
+      const res = await authedFetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/files/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${getAuthToken()}` },
         body: form,
@@ -81,12 +82,12 @@ export default function ContactClientDetailPage() {
 
     try {
       const [clientRes, invRes, actRes, dealsRes, jobsRes, filesRes] = await Promise.all([
-        fetch(`${baseUrl}/api/v1/crm/clients/${id}`, { headers }),
-        fetch(`${baseUrl}/api/v1/crm/invoices?clientId=${id}`, { headers }),
-        fetch(`${baseUrl}/api/v1/crm/activities?clientId=${id}`, { headers }),
-        fetch(`${baseUrl}/api/v1/crm/deals?clientId=${id}`, { headers }),
-        fetch(`${baseUrl}/api/v1/crm/jobs?clientId=${id}`, { headers }),
-        fetch(`${baseUrl}/api/v1/crm/files?clientId=${id}`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/clients/${id}`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/invoices?clientId=${id}`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/activities?clientId=${id}`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/deals?clientId=${id}`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/jobs?clientId=${id}`, { headers }),
+        authedFetch(`${baseUrl}/api/v1/crm/files?clientId=${id}`, { headers }),
       ]);
 
       if (clientRes.ok) setClient((await clientRes.json()).data);
@@ -129,7 +130,7 @@ export default function ContactClientDetailPage() {
   const handleClientUpdate = async (field: string, value: any) => {
     const token = getAuthToken();
     const baseUrl = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-    const res = await fetch(`${baseUrl}/api/v1/crm/clients/${id}`, {
+    const res = await authedFetch(`${baseUrl}/api/v1/crm/clients/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ [field]: value }),
@@ -142,7 +143,7 @@ export default function ContactClientDetailPage() {
     e.preventDefault();
     try {
       const baseUrl = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-      const res = await fetch(`${baseUrl}/api/v1/crm/activities`, {
+      const res = await authedFetch(`${baseUrl}/api/v1/crm/activities`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
         body: JSON.stringify({ ...activityForm, clientId: id }),
@@ -257,7 +258,7 @@ export default function ContactClientDetailPage() {
                 clientEmail={client.email}
                 onLogActivity={async (payload) => {
                   const baseUrl = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-                  const res = await fetch(`${baseUrl}/api/v1/crm/activities`, {
+                  const res = await authedFetch(`${baseUrl}/api/v1/crm/activities`, {
                     method: 'POST',
                     headers: {
                       'Content-Type': 'application/json',

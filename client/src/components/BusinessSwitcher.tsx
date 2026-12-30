@@ -11,6 +11,7 @@ import { invalidateCustomObjectsCache } from '../hooks/useCustomObjects';
 import { resetBusinessSettingsSyncCache } from '../hooks/useSyncBusinessSettings';
 import { useAuthStore } from '../store/authStore';
 import { CreateBusinessModal, type OrphanObjectSummary } from './CreateBusinessModal';
+import { authedFetch } from '../lib/authedFetch';
 
 export type WorkspaceSummary = {
   id: string;
@@ -50,7 +51,7 @@ export function BusinessSwitcher() {
     }
     setLoading(true);
     try {
-      const res = await fetch(`${getClientApiHost()}/api/v1/businesses`, {
+      const res = await authedFetch(`${getClientApiHost()}/api/v1/businesses`, {
         headers: buildAuthenticatedHeaders(),
       });
       if (res.ok) {
@@ -81,7 +82,7 @@ export function BusinessSwitcher() {
 
   const switchTo = async (biz: WorkspaceSummary) => {
     try {
-      const res = await fetch(`${getClientApiHost()}/api/v1/businesses/${encodeURIComponent(biz.id)}/active`, {
+      const res = await authedFetch(`${getClientApiHost()}/api/v1/businesses/${encodeURIComponent(biz.id)}/active`, {
         method: 'PATCH',
         headers: buildAuthenticatedHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({}),

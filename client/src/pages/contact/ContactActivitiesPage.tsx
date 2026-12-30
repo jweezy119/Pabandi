@@ -4,6 +4,7 @@ import { ClaySkeletonCard } from '../../components/primitives/ClaySkeleton';
 import { getAuthToken } from '../../utils/authToken';
 import { useVisibleRows } from '../../hooks/useVisibleRows';
 import { LoadMoreButton } from '../../components/primitives/LoadMoreButton';
+import { authedFetch } from '../../lib/authedFetch';
 
 const navItems = [
   { path: '/contact/leads', label: 'Leads', icon: 'person_add' },
@@ -18,7 +19,7 @@ export default function ContactActivitiesPage() {
   useEffect(() => {
     async function fetchActivities() {
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/jobs`, {
+        const res = await authedFetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/jobs`, {
           headers: { Authorization: `Bearer ${getAuthToken() ?? ''}` },
         });
         if (res.ok) {

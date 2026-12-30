@@ -4,6 +4,7 @@ import DashboardLayout from '../../components/DashboardLayout';
 import { TrustPanel } from '../../components/TrustPanel';
 import { getAuthToken } from '../../utils/authToken';
 import CrmRecordPanel from '../../components/CrmRecordPanel';
+import { authedFetch } from '../../lib/authedFetch';
 
 function ClayCard({ children, className = '', hover = true, ...props }: any) {
   return (
@@ -85,8 +86,8 @@ export default function ContactJobDetailPage() {
     const h = { Authorization: `Bearer ${getAuthToken()}` };
     const API = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
     Promise.all([
-      fetch(`${API}/api/v1/crm/jobs/${id}`, { headers: h }),
-      fetch(`${API}/api/v1/crm/clients/${job?.clientId || ''}`, { headers: h }),
+      authedFetch(`${API}/api/v1/crm/jobs/${id}`, { headers: h }),
+      authedFetch(`${API}/api/v1/crm/clients/${job?.clientId || ''}`, { headers: h }),
     ]).then(async ([jr, cr]) => {
       if (jr.ok) setJob((await jr.json()).data);
       if (cr.ok) setClient((await cr.json()).data);
@@ -97,7 +98,7 @@ export default function ContactJobDetailPage() {
     setShowCheckIn(false);
     const now = new Date();
     const API = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-    await fetch(`${API}/api/v1/crm/jobs/${id}/checkin`, {
+    await authedFetch(`${API}/api/v1/crm/jobs/${id}/checkin`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
       body: JSON.stringify({ status: 'in progress' }),
@@ -110,7 +111,7 @@ export default function ContactJobDetailPage() {
     setShowCheckOut(false);
     const now = new Date();
     const API = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-    await fetch(`${API}/api/v1/crm/jobs/${id}/checkout`, {
+    await authedFetch(`${API}/api/v1/crm/jobs/${id}/checkout`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
       body: JSON.stringify({ status: 'complete' }),
@@ -122,7 +123,7 @@ export default function ContactJobDetailPage() {
   const cancelJob = async () => {
     if (!confirm('Cancel this job?')) return;
     const API = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-    await fetch(`${API}/api/v1/crm/jobs/${id}/status`, {
+    await authedFetch(`${API}/api/v1/crm/jobs/${id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
       body: JSON.stringify({ status: 'cancelled' }),
@@ -133,7 +134,7 @@ export default function ContactJobDetailPage() {
   const delJob = async () => {
     if (!confirm('Delete this job? This cannot be undone.')) return;
     const API = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-    await fetch(`${API}/api/v1/crm/jobs/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` } }).catch(console.error);
+    await authedFetch(`${API}/api/v1/crm/jobs/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${getAuthToken()}` } }).catch(console.error);
     navigate('/contact/jobs');
   };
 
@@ -164,7 +165,7 @@ export default function ContactJobDetailPage() {
                   const svc = (document.getElementById('new-deal-svc') as HTMLInputElement).value;
                   const price = parseFloat((document.getElementById('new-deal-price') as HTMLInputElement).value || '0');
                   const API = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-                  await fetch(`${API}/api/v1/crm/jobs`, {
+                  await authedFetch(`${API}/api/v1/crm/jobs`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
                     body: JSON.stringify({ serviceType: svc || 'New Deal', price, status: 'PENDING' }),

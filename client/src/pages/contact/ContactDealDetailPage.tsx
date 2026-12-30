@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import DashboardLayout from '../../components/DashboardLayout';
-import { Button, Chip, EmptyState } from '../../components/primitives';
+import { EmptyState } from '../../components/primitives';
 import ClientTimeline from '../crm/components/ClientTimeline';
 import { TrustPanel } from '../../components/TrustPanel';
 import { InlineEdit } from '../../components/primitives/InlineEdit';
@@ -9,6 +9,7 @@ import { getAuthToken } from '../../utils/authToken';
 import { DEAL_STAGES, DEAL_STAGE_LABELS, options } from '@shared/crm';
 import { readList } from '../../utils/crmResponse';
 import CrmRecordPanel from '../../components/CrmRecordPanel';
+import { authedFetch } from '../../lib/authedFetch';
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -40,7 +41,7 @@ export default function ContactDealDetailPage() {
     const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
     try {
-      const dealRes = await fetch(`${baseUrl}/api/v1/crm/deals/${id}`, { headers });
+      const dealRes = await authedFetch(`${baseUrl}/api/v1/crm/deals/${id}`, { headers });
       if (dealRes.ok) {
         const dData = await dealRes.json();
         setDeal(dData.data);
@@ -48,9 +49,9 @@ export default function ContactDealDetailPage() {
         // Fetch related entities. Activities related to deal:
         if (dData.data.clientId) {
           const [actRes, invRes, jobsRes] = await Promise.all([
-            fetch(`${baseUrl}/api/v1/crm/activities?clientId=${dData.data.clientId}`, { headers }),
-            fetch(`${baseUrl}/api/v1/crm/invoices?clientId=${dData.data.clientId}`, { headers }),
-            fetch(`${baseUrl}/api/v1/crm/jobs?clientId=${dData.data.clientId}`, { headers }),
+            authedFetch(`${baseUrl}/api/v1/crm/activities?clientId=${dData.data.clientId}`, { headers }),
+            authedFetch(`${baseUrl}/api/v1/crm/invoices?clientId=${dData.data.clientId}`, { headers }),
+            authedFetch(`${baseUrl}/api/v1/crm/jobs?clientId=${dData.data.clientId}`, { headers }),
           ]);
           // readList: /crm/activities answers with a bare array, so `.data` was
           // always undefined and this timeline never rendered anything.
@@ -73,7 +74,7 @@ export default function ContactDealDetailPage() {
   const handleDealUpdate = async (field: string, value: any) => {
     const token = getAuthToken();
     const baseUrl = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-    const res = await fetch(`${baseUrl}/api/v1/crm/deals/${id}`, {
+    const res = await authedFetch(`${baseUrl}/api/v1/crm/deals/${id}`, {
       // PATCH, not PUT. The server has always exposed PATCH /crm/deals/:id; the
       // PUT here matched nothing, so every inline edit on a deal 404'd and the
       // field reverted. Changing the verb rather than adding a PUT alias, because

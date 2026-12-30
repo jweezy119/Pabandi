@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/DashboardLayout';
 import { Button } from '../../components/primitives';
 import { getAuthToken } from '../../utils/authToken';
+import { authedFetch } from '../../lib/authedFetch';
 
 
 // Reused Clay primitives from booking/BookingOSPage.tsx
@@ -184,7 +185,7 @@ export default function ContactJobsPage() {
     setLoading(true);
     try {
       // Fetch clients for the dropdown
-      const clientsRes = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/clients`, {
+      const clientsRes = await authedFetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/clients`, {
         headers: { Authorization: `Bearer ${getAuthToken()}` },
       });
       if (clientsRes.ok) {
@@ -249,7 +250,7 @@ export default function ContactJobsPage() {
       queryParams.append('sortBy', sortField);
       queryParams.append('sortOrder', sortOrder);
       
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/jobs?${queryParams.toString()}`, {
+      const res = await authedFetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/jobs?${queryParams.toString()}`, {
         headers: { Authorization: `Bearer ${getAuthToken()}` },
       });
       
@@ -307,7 +308,7 @@ export default function ContactJobsPage() {
         Object.entries(jobData).filter(([_, value]) => value !== undefined && value !== '')
       );
       
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/jobs`, {
+      const res = await authedFetch(`${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm/jobs`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
