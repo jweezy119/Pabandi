@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../utils/database';
 import { getPublicComplianceStatus } from '../services/passport/publicVerification';
+import { resolveSquareCredentials, salonAppointmentNote } from '../services/square-connection.service';
 import { logger } from '../utils/logger';
 
 const router = Router();
@@ -79,6 +80,25 @@ router.post('/:id/salon-deposit', async (req: Request, res: Response) => {
       && Boolean(data.guest_name)
       && Boolean(data.start_at);
     if (!isSalonAppointment) return res.status(404).json({ success: false, error: 'Salon appointment not found' });
+
+    const mode = String(req.body?.mode ?? '').toLowerCase();
+    if (mode === 'cash_at_salon') {
+      if (['Completed', 'Cancelled', 'No-Show'].includes(String(data.status ?? ''))) {
+        return res.status(409).json({ success: false, error: 'This appointment is no longer open' });
+      }
+      if (data.deposit_status === 'CONFIRMED' && data.deposit_paid === true) {
+        return res.json({ success: true, idempotent: true, data: { depositStatus: 'CONFIRMED', paymentMode: data.payment_mode } });
+      }
+      data.deposit_status = 'CASH_AT_SALON';
+      data.payment_mode = 'Cash at Salon';
+      data.deposit_paid = false;
+      data.audit_log = [
+        ...(Array.isArray(data.audit_log) ? data.audit_log : []),
+        { at: new Date().toISOString(), action: 'guest_selected_cash_at_salon' },
+      ];
+      await prisma.crmCustomRecord.update({ where: { id: salonRecord.id }, data: { data } });
+      return res.json({ success: true, data: { depositStatus: 'CASH_AT_SALON', paymentMode: 'Cash at Salon' } });
+    }
 
     const refCode = String(req.body?.refCode ?? data.ref_code ?? '').trim();
     if (!refCode || refCode !== String(data.ref_code ?? '')) {
@@ -321,7 +341,17 @@ router.get('/:id', async (req: Request, res: Response) => {
           businessId
             ? prisma.business.findUnique({
                 where: { id: businessId },
-                select: { id: true, name: true, logoUrl: true, slug: true, currency: true, trustScore: true, isVerified: true },
+                select: {
+                  id: true,
+                  name: true,
+                  logoUrl: true,
+                  slug: true,
+                  country: true,
+                  currency: true,
+                  timezone: true,
+                  trustScore: true,
+                  isVerified: true,
+                },
               })
             : null,
           businessId
@@ -332,21 +362,34 @@ router.get('/:id', async (req: Request, res: Response) => {
         const salonProfile = custom.SalonProfile && typeof custom.SalonProfile === 'object'
           ? (custom.SalonProfile as Record<string, any>)
           : {};
+        const rawCountry = String(salonProfile.country ?? business?.country ?? 'PK').trim().toUpperCase();
+        const isUS = rawCountry === 'US' || rawCountry === 'USA' || rawCountry === 'UNITED STATES' || String(salonProfile.currency ?? '').toUpperCase() === 'USD';
+        const country = isUS ? 'US' : 'PK';
+        const currency = isUS ? 'USD' : String(salonProfile.currency ?? 'PKR').toUpperCase();
+        const squareCreds = isUS && businessId ? await resolveSquareCredentials(businessId).catch(() => null) : null;
+        const squareConfigured = Boolean(squareCreds?.accessToken && squareCreds?.locationId);
+        const squareEnv = (process.env.SQUARE_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
+
         const merchantDeposit = salonProfile.merchantDeposit ?? {};
         const refCode = String(data.ref_code ?? '');
         const depositAmount = Number(data.deposit_amount ?? 0);
+        const totalAmount = Number(data.total_amount ?? data.price_usd ?? data.price_pkr ?? depositAmount);
         const depositStatus = String(data.deposit_status ?? (data.deposit_paid ? 'Paid' : 'None'));
-        const paymentMode = String(data.payment_mode ?? 'Cash at Salon');
+        const paymentMode = String(data.payment_mode ?? (isUS ? 'Square' : 'Cash at Salon'));
         const guestName = String(data.guest_name ?? 'Guest');
         const serviceName = String(data.service ?? 'Service appointment');
         const stylist = String(data.stylist ?? 'TBD');
+        const chair = String(data.chair ?? '');
         const startAt = data.start_at ? String(data.start_at) : '';
         const startTime = data.start_time ? ` ${data.start_time}` : '';
         const endAt = data.end_at ? String(data.end_at) : '';
         const endTime = data.end_time ? ` ${data.end_time}` : '';
         const when = startAt ? `${startAt}${startTime}${endAt ? ` – ${endAt}${endTime}` : ''}` : 'Date/time to confirm';
         const bizName = business?.name ?? 'Pabandi Salon';
-        const shareText = `Hi ${guestName}, your ${serviceName} appointment at ${bizName} is ${when}. Protected deposit via ${paymentMode}: ${depositAmount} PKR. Ref ${refCode || '—'}. Please do not send card numbers by message.`;
+        const amountLabel = isUS ? `$${depositAmount.toFixed(2)}` : `${depositAmount} PKR`;
+        const shareText = isUS
+          ? `Hi ${guestName}, your ${serviceName} appointment at ${bizName} is ${when}. Protected deposit: ${amountLabel}. Confirm online: https://pabandi.com/b/${salonRecord.id}`
+          : `Hi ${guestName}, your ${serviceName} appointment at ${bizName} is ${when}. Protected deposit via ${paymentMode}: ${depositAmount} PKR. Ref ${refCode || '—'}. Please do not send card numbers by message.`;
         const isPaid = ['CONFIRMED', 'PAID', 'Paid', 'Confirmed'].includes(depositStatus) || Boolean(data.deposit_paid);
         const isDepositPending = ['DEPOSIT_PENDING', 'Pending'].includes(depositStatus) || (!isPaid && !['NONE', 'None', 'CASH_AT_SALON', 'Cash at Salon'].includes(depositStatus));
 
@@ -358,15 +401,26 @@ router.get('/:id', async (req: Request, res: Response) => {
             title: serviceName,
             description: `${guestName}${stylist ? ` · ${stylist}` : ''} · ${when}`,
             amount: depositAmount,
-            currency: 'PKR',
-            pkrAmount: depositAmount,
+            totalAmount,
+            country,
+            currency,
+            usdAmount: isUS ? depositAmount : undefined,
+            pkrAmount: isUS ? Math.round(depositAmount * GUARANTEED_RATE) : depositAmount,
             status: isDepositPending ? 'Deposit Pending' : (data.status ?? 'Confirmed'),
             isPaid,
             depositStatus,
             paymentMode,
             depositAmount,
+            squareConfigured,
+            squareEnv,
+            squareNote: salonAppointmentNote(salonRecord.id, refCode || undefined),
+            squarePaymentId: data.square_payment_id ?? null,
+            squareReceiptUrl: data.square_receipt_url ?? null,
+            cashAtSalonEnabled: salonProfile.cashAtSalonEnabled !== false,
+            usdcDepositEnabled: Boolean(salonProfile.usdcDepositEnabled),
             guest: { name: guestName, phone: data.guest_phone ?? null },
             stylist,
+            chair,
             when,
             bridal: Boolean(data.bridal_priority),
             protectedDeposit: true,
@@ -383,6 +437,7 @@ router.get('/:id', async (req: Request, res: Response) => {
             refCode,
             whatsappShareText: shareText,
             whatsappShareUrl: `https://wa.me/?text=${encodeURIComponent(shareText)}`,
+            smsShareUrl: data.guest_phone ? `sms:${String(data.guest_phone).replace(/[^\d+]/g, '')}?body=${encodeURIComponent(shareText)}` : null,
             business: {
               id: business?.id ?? null,
               name: bizName,

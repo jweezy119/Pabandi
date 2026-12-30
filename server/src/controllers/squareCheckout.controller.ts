@@ -11,16 +11,19 @@ import {
   parseAgentEscrowNote,
   parseUniversalEscrowNote,
   parseRepairOrderNote,
+  parseSalonAppointmentNote,
   invoiceNote,
   bookingNote,
   agentEscrowNote,
   universalEscrowNote,
   repairOrderNote,
+  salonAppointmentNote,
 } from '../services/square-connection.service';
 import {
   settleSquareInvoice,
   settleSquareBooking,
   settleSquareRepairOrder,
+  settleSquareSalonAppointment,
   getRepairOrderAmountDueCents,
   getInvoiceTotals,
 } from '../services/squareSettlement';
@@ -37,7 +40,7 @@ import { recordSquareAnomaly } from '../services/square-anomaly.service';
 
 
 type SquareCheckoutTarget = {
-  kind: 'invoice' | 'booking' | 'agentEscrow' | 'universalEscrow' | 'repairOrder';
+  kind: 'invoice' | 'booking' | 'agentEscrow' | 'universalEscrow' | 'repairOrder' | 'salonAppointment';
   referenceId: string;
   amountCents: number;
   currency: string;
@@ -178,6 +181,28 @@ async function resolveSquareCheckoutTarget(args: {
       currency: 'USD',
       note: repairOrderNote(repairOrder.id, repairRef.stage),
       // RepairOrder funds are held in Pabandi UniversalEscrow first and released on pickup.
+      hasPayoutMethod: true,
+    };
+  }
+
+  const salonRef = parseSalonAppointmentNote(args.note) || parseSalonAppointmentNote(args.referenceId);
+  if (salonRef) {
+    const record = await prisma.crmCustomRecord.findUnique({
+      where: { id: salonRef.appointmentId },
+      include: { object: true },
+    });
+    if (!record || record.object?.pluralName !== 'Appointments') return null;
+    const data = ((record.data && typeof record.data === 'object' ? record.data : {}) as Record<string, any>);
+    if (['Cancelled', 'No-Show', 'Completed'].includes(String(data.status ?? ''))) return null;
+    if (data.deposit_status === 'CONFIRMED' && data.deposit_paid === true) return null;
+    const amountCents = Math.round(Math.max(0, Number(data.deposit_amount ?? 0)) * 100);
+    if (amountCents <= 0) return null;
+    return {
+      kind: 'salonAppointment',
+      referenceId: record.id,
+      amountCents,
+      currency: 'USD',
+      note: salonAppointmentNote(record.id, data.ref_code ? String(data.ref_code) : undefined),
       hasPayoutMethod: true,
     };
   }
@@ -664,6 +689,32 @@ const finalizePayment = async (result: any, res: Response) => {
           return res.status(500).json({ received: false, error: 'Repair order settlement failed; Square will retry' });
         }
       }
+
+      if (result.salonAppointmentId) {
+        try {
+          const outcome = await settleSquareSalonAppointment({
+            appointmentId: result.salonAppointmentId,
+            paymentId: result.paymentId,
+            eventId: result.eventId ?? null,
+            orderId: result.orderId ?? null,
+            receiptUrl: result.receiptUrl ?? null,
+            amountCents: result.amountCents ?? null,
+            currency: result.currency ?? null,
+            source: 'square-webhook',
+          });
+          if (outcome.status === 'settled') {
+            logger.info(`[SquareWebhook] Salon appointment ${outcome.appointmentId} settled -> ${outcome.nextStatus}.`);
+          } else if (outcome.status === 'duplicate') {
+            logger.info(`[SquareWebhook] Salon appointment ${outcome.appointmentId} already settled; duplicate ack.`);
+          } else {
+            logger.warn(`[SquareWebhook] Salon appointment ${outcome.appointmentId} ignored: ${outcome.reason}.`);
+          }
+          return await finalizePayment(result, res);
+        } catch (salonErr: any) {
+          logger.error(`[SquareWebhook] salon appointment settlement failed for ${result.salonAppointmentId}: ${salonErr}`);
+          return res.status(500).json({ received: false, error: 'Salon deposit settlement failed; Square will retry' });
+        }
+      }
       // Find payment by Square payment ID and update status
       const payment = await prisma.payment.findUnique({
         where: { transactionId: result.paymentId },
@@ -706,6 +757,26 @@ const finalizePayment = async (result: any, res: Response) => {
           logger.error(`[SquareWebhook] reconciliation failed for ${result.paymentId}: ${reconErr}`);
         }
       }
+    }
+
+    if (
+      result.type === 'PAYMENT_UPDATED' &&
+      result.salonAppointmentId &&
+      ['FAILED', 'CANCELED'].includes(String(result.status ?? '').toUpperCase())
+    ) {
+      await recordSquareAnomaly({
+        type: 'SALON_DEPOSIT_PAYMENT_FAILED',
+        externalId: result.paymentId || `evt_${Date.now()}`,
+        localEntityId: result.salonAppointmentId,
+        severity: 'MEDIUM',
+        payload: {
+          appointmentId: result.salonAppointmentId,
+          status: result.status,
+          paymentId: result.paymentId,
+          amountCents: result.amountCents,
+        },
+        metadata: { source: 'square-webhook' },
+      }).catch(() => undefined);
     }
 
     res.json({ received: true, result });
@@ -890,6 +961,80 @@ export const processSquarePayment = async (req: Request, res: Response, next: Ne
       return res.status(409).json({
         success: false,
         error: `Payment received but repair order not settled: ${outcome.reason}`,
+        payment,
+      });
+    }
+
+    // Zero-Login US Salon Protected Deposit in-modal Card / Apple Pay / Google Pay token settlement
+    const salonRef = parseSalonAppointmentNote(note || referenceId);
+    if (salonRef) {
+      const record = await prisma.crmCustomRecord.findUnique({
+        where: { id: salonRef.appointmentId },
+        include: { object: true },
+      });
+      if (!record || record.object?.pluralName !== 'Appointments') {
+        return res.status(404).json({ success: false, error: 'Referenced salon appointment not found' });
+      }
+      const data = ((record.data && typeof record.data === 'object' ? record.data : {}) as Record<string, any>);
+      if (['Cancelled', 'No-Show', 'Completed'].includes(String(data.status ?? ''))) {
+        return res.status(409).json({ success: false, error: 'This appointment is no longer open for deposit payment.' });
+      }
+      if (data.deposit_status === 'CONFIRMED' && data.deposit_paid === true) {
+        return res.status(409).json({ success: false, error: 'This appointment deposit is already confirmed.' });
+      }
+      const expectedCents = Math.round(Math.max(0, Number(data.deposit_amount ?? 0)) * 100);
+      if (expectedCents <= 0) {
+        return res.status(400).json({ success: false, error: 'No online deposit amount is configured for this appointment.' });
+      }
+      const amountCents = Math.round((Number(amount) || 0) * 100);
+      if (amountCents !== expectedCents) {
+        return res.status(400).json({
+          success: false,
+          code: 'AMOUNT_MISMATCH',
+          error: `Payment amount (${amountCents} cents) does not match deposit due (${expectedCents} cents)`,
+        });
+      }
+      const canonicalNote = salonAppointmentNote(record.id, data.ref_code ? String(data.ref_code) : undefined);
+      const key =
+        idempotencyKey ||
+        req.header('idempotency-key') ||
+        `pbn_salon_${record.id}_${expectedCents}_${String(sourceId).slice(0, 12)}`;
+
+      const payment: any = await squareService.processPaymentToken({
+        sourceId,
+        amountCents: expectedCents,
+        currency: 'USD',
+        referenceId: record.id,
+        note: canonicalNote,
+        customerEmail,
+        idempotencyKey: key,
+      });
+
+      const paidCents = Number(payment.amount_money?.amount ?? 0);
+      const paidCurrency = payment.amount_money?.currency || 'USD';
+      if (payment.status !== 'COMPLETED') {
+        return res.status(202).json({
+          success: true,
+          status: 'pending',
+          payment,
+          note: 'The Square webhook will settle this salon deposit.',
+        });
+      }
+      const outcome = await settleSquareSalonAppointment({
+        appointmentId: record.id,
+        paymentId: payment.id,
+        orderId: payment.order_id ?? null,
+        receiptUrl: payment.receipt_url ?? null,
+        amountCents: paidCents,
+        currency: paidCurrency,
+        source: 'square-token',
+      });
+      if (outcome.status === 'settled' || outcome.status === 'duplicate') {
+        return res.json({ success: true, payment, settlement: outcome });
+      }
+      return res.status(409).json({
+        success: false,
+        error: `Payment received but salon deposit not settled: ${outcome.reason}`,
         payment,
       });
     }

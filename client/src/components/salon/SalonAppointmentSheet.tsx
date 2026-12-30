@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { apiClient } from '../../services/api';
 import { Button, Input, Sheet } from '../primitives';
+import { formatSalonMoney, type SalonCurrency } from '../../utils/salonCurrency';
 
 type Appointment = any;
-
-const formatPkr = (value: number) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
 
 const statusClass = (status: string) => {
   if (['Completed', 'Confirmed', 'Paid', 'Confirmed Deposit'].includes(status)) {
@@ -31,6 +30,7 @@ export default function SalonAppointmentSheet({
   onRescheduled,
   onMessage,
   salonName = '',
+  currency = 'PKR',
 }: {
   appointment: Appointment | null;
   onClose: () => void;
@@ -38,7 +38,10 @@ export default function SalonAppointmentSheet({
   onRescheduled?: () => void;
   onMessage: (message: string) => void;
   salonName?: string;
+  currency?: SalonCurrency;
 }) {
+  const isUS = currency === 'USD';
+  const formatAmount = (value: number) => formatSalonMoney(value, currency);
   const [waPreview, setWaPreview] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
@@ -67,7 +70,12 @@ export default function SalonAppointmentSheet({
 
   if (!appointment) return null;
   const data = appointment.data ?? {};
-  const waMsg = `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'your salon'} on ${appointment.dateKey || appointment.start_at || 'your appointment'} at ${appointment.start_time || 'a time to confirm'}. Deposit PKR ${Number(appointment.depositAmount || 0).toLocaleString('en-PK')} ref ${appointment.refCode || '—'}. ${publicMagicUrl(appointment.id)}`;
+  const waMsg = isUS
+    ? `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'our salon'} is on ${appointment.dateKey || appointment.start_at || 'TBD'} at ${appointment.start_time || 'TBD'}. Protected deposit ${formatAmount(appointment.depositAmount)} (Ref ${appointment.refCode || '—'}). Pay & confirm: ${publicMagicUrl(appointment.id)}`
+    : `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'your salon'} on ${appointment.dateKey || appointment.start_at || 'your appointment'} at ${appointment.start_time || 'a time to confirm'}. Deposit PKR ${Number(appointment.depositAmount || 0).toLocaleString('en-PK')} ref ${appointment.refCode || '—'}. ${publicMagicUrl(appointment.id)}`;
+  const smsUrl = data.guest_phone
+    ? `sms:${String(data.guest_phone).replace(/[^\d+]/g, '')}?body=${encodeURIComponent(waMsg)}`
+    : '';
   const waUrl = buildWaMeUrl(data.guest_phone ?? '', waMsg);
   const canConfirm = appointment.status === 'Deposit Pending';
   const canArrive = appointment.status === 'Confirmed';
@@ -139,7 +147,7 @@ export default function SalonAppointmentSheet({
           </div>
           <div>
             <p className="salon-eyebrow">Protected deposit</p>
-            <p className="mt-1 text-sm font-semibold">{appointment.depositStatus} · {formatPkr(appointment.depositAmount)}</p>
+            <p className="mt-1 text-sm font-semibold">{appointment.depositStatus} · {formatAmount(appointment.depositAmount)}</p>
           </div>
           <div>
             <p className="salon-eyebrow">Payment mode</p>
@@ -172,10 +180,20 @@ export default function SalonAppointmentSheet({
         <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4">
           <p className="salon-eyebrow">Protected deposit</p>
           <p className="mt-1 text-sm">
-            {appointment.depositStatus} · {formatPkr(appointment.depositAmount)} · {appointment.paymentMode}
+            {appointment.depositStatus} · {formatAmount(appointment.depositAmount)} · {appointment.paymentMode}
           </p>
+          {data.square_payment_id ? (
+            <p className="mt-1 font-mono text-xs text-emerald-700">
+              Square Payment: {data.square_payment_id}
+              {data.square_receipt_url ? (
+                <> · <a href={data.square_receipt_url} target="_blank" rel="noreferrer" className="underline">Receipt</a></>
+              ) : null}
+            </p>
+          ) : null}
           <p className="mt-1 text-xs text-[var(--pbn-text-muted)]">
-            Pabandi never holds or fronts PKR. The guest pays the merchant directly.
+            {isUS
+              ? 'Square card & Apple Pay payments confirm automatically via webhook. Cash at Salon collects at the counter.'
+              : 'Pabandi never holds or fronts PKR. The guest pays the merchant directly.'}
           </p>
         </div>
 
@@ -208,6 +226,20 @@ export default function SalonAppointmentSheet({
           {isOpen ? (
             <Button variant="secondary" onClick={() => setRescheduleOpen((v) => !v)}>
               Reschedule
+            </Button>
+          ) : null}
+          {isUS ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (smsUrl) window.open(smsUrl, '_blank', 'noopener,noreferrer');
+                else {
+                  navigator.clipboard?.writeText(publicMagicUrl(appointment.id)).catch(() => {});
+                  onMessage('SMS not configured — booking link copied so you can text it manually.');
+                }
+              }}
+            >
+              Send SMS link
             </Button>
           ) : null}
           <Button

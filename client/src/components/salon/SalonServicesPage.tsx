@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../../services/api';
 import { Button, ClaySelect, EmptyState, Input, Sheet } from '../primitives';
+import { formatSalonMoney, type SalonCurrency } from '../../utils/salonCurrency';
 
 const CATEGORIES = ['Bridal', 'Party Makeup', 'Hair', 'Color', 'Skin', 'Nails', 'Waxing'];
 
@@ -14,17 +15,19 @@ const CATEGORY_STYLE: Record<string, { bg: string; color: string; border: string
   Waxing: { bg: '#FEF3C7', color: '#92400E', border: '#FDE68A' },
 };
 
-const formatPkr = (n: number) => `PKR ${Number(n || 0).toLocaleString('en-PK')}`;
-
 export default function SalonServicesPage({
   chairs,
+  currency = 'PKR',
   onMessage,
   onServicesChanged,
 }: {
   chairs: any[];
+  currency?: SalonCurrency;
   onMessage: (msg: string) => void;
   onServicesChanged?: () => void;
 }) {
+  const isUS = currency === 'USD';
+  const formatPrice = (n: number) => formatSalonMoney(n, currency);
   const [services, setServices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -136,6 +139,20 @@ export default function SalonServicesPage({
     }
   }
 
+  async function seedUsStarter() {
+    setSaving(true);
+    try {
+      const res = await apiClient.post('/salon/services/seed-starter');
+      onMessage(`Loaded ${res.data?.data?.added ?? 5} editable USD starter services.`);
+      await load();
+      onServicesChanged?.();
+    } catch (err: any) {
+      onMessage(err?.response?.data?.error ?? 'Could not load starter services.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="salon-team">
       <div className="salon-dashboard__head">
@@ -143,10 +160,19 @@ export default function SalonServicesPage({
           <p className="salon-eyebrow">Catalog</p>
           <h1 className="salon-display">Service Menu</h1>
           <p className="salon-subhead">
-            PKR pricing, duration, turnover buffer, protected deposit rules and chair requirements.
+            {isUS
+              ? 'USD pricing, duration, turnover buffer, Square protected deposit rules and chair requirements.'
+              : 'PKR pricing, duration, turnover buffer, protected deposit rules and chair requirements.'}
           </p>
         </div>
-        <Button onClick={openCreate}>+ Add service</Button>
+        <div className="salon-dashboard__actions">
+          {isUS && services.length === 0 ? (
+            <Button variant="secondary" disabled={saving} onClick={seedUsStarter}>
+              Load US starter services ($)
+            </Button>
+          ) : null}
+          <Button onClick={openCreate}>+ Add service</Button>
+        </div>
       </div>
 
       <div className="salon-toolbar">
@@ -209,7 +235,7 @@ export default function SalonServicesPage({
                         {d.category || 'Hair'}
                       </span>
                     </td>
-                    <td className="font-mono font-semibold">{formatPkr(d.price_pkr)}</td>
+                    <td className="font-mono font-semibold">{formatPrice(d.price_pkr)}</td>
                     <td className="font-mono">{d.duration_min ?? 60}m{Number(d.buffer_min ?? 0) > 0 ? ` + ${d.buffer_min}m` : ''}</td>
                     <td>{d.deposit_rule || 'None'}</td>
                     <td>{d.required_chair_room || 'Any'}</td>
@@ -247,10 +273,10 @@ export default function SalonServicesPage({
             options={CATEGORIES.map((c) => ({ value: c, label: c }))}
             onChange={(val) => setForm((f) => ({ ...f, category: val }))}
           />
-          <Input label="Price (PKR)" type="number" value={form.price_pkr ?? 0} onChange={(e) => setForm((f) => ({ ...f, price_pkr: Number(e.target.value) }))} />
+          <Input label={`Price (${currency})`} type="number" value={form.price_pkr ?? 0} onChange={(e) => setForm((f) => ({ ...f, price_pkr: Number(e.target.value) }))} />
           <Input label="Duration (min)" type="number" value={form.duration_min ?? 60} onChange={(e) => setForm((f) => ({ ...f, duration_min: Number(e.target.value) }))} />
           <Input label="Turnover buffer (min)" type="number" value={form.buffer_min ?? 0} onChange={(e) => setForm((f) => ({ ...f, buffer_min: Number(e.target.value) }))} />
-          <Input label="Protected deposit rule" value={form.deposit_rule ?? ''} onChange={(e) => setForm((f) => ({ ...f, deposit_rule: e.target.value }))} placeholder="e.g. 20%, PKR 2000, or None" />
+          <Input label="Protected deposit rule" value={form.deposit_rule ?? ''} onChange={(e) => setForm((f) => ({ ...f, deposit_rule: e.target.value }))} placeholder={isUS ? 'e.g. $20, 25%, or None' : 'e.g. 20%, PKR 2000, or None'} />
           <Input
             label="Required chair / room"
             value={form.required_chair_room ?? ''}

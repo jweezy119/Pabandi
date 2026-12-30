@@ -327,4 +327,107 @@ test.describe('Salon Scheduling, Live Controls & Trust Passport', () => {
     const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(desktopOverflow).toBeLessThanOrEqual(2);
   });
+
+  test('US Salon shows USD & Square settings without Raast/PKR, and US Magic Link renders Square Card/Apple Pay + Cash at Salon', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await injectSalonOwnerAuth(page);
+    await setupSalonMocks(page);
+
+    let savedProfile: any = {
+      country: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      legalName: 'Madison Beauty Studio LLC',
+      serviceAddress: '420 Madison Ave',
+      zipCode: '10017',
+      cashAtSalonEnabled: true,
+      usdcDepositEnabled: false,
+      plan: 'FREE_TRIAL',
+      freePilotLimit: 3,
+      pilotBookingsUsed: 1,
+      perBookingFeeCents: 150,
+      monthlyFeeCents: 4900,
+      prepaidCreditsCents: 2500,
+    };
+
+    await page.route('**/api/v1/salon/profile', (route) => {
+      if (route.request().method() === 'PUT') {
+        savedProfile = { ...savedProfile, ...(route.request().postDataJSON()?.profile ?? {}) };
+      }
+      return route.fulfill({
+        json: {
+          success: true,
+          data: {
+            profile: savedProfile,
+            squareStatus: { configured: true, mode: 'platform_sandbox', env: 'sandbox', locationIdPresent: true, webhookSecretConfigured: true },
+          },
+        },
+      });
+    });
+
+    await page.goto('/contact/salon', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Today \/ Chair Board/i })).toBeVisible();
+    // Dashboard uses USD ($) formatting, not PKR
+    const dashText = await page.locator('main').innerText();
+    expect(dashText).toContain('$');
+    expect(dashText).not.toMatch(/\bPKR\b|Raast|JazzCash|EasyPaisa/i);
+
+    // Open Settings -> shows US Square status & USD billing fields, zero Raast/JazzCash/EasyPaisa/PKR
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByRole('menuitem', { name: 'Salon profile' }).click();
+    await expect(page.getByRole('heading', { name: /US Salon Profile & Square Payments/i })).toBeVisible();
+    await expect(page.getByText(/Connected \(Test \/ Sandbox mode\)/i)).toBeVisible();
+    const settingsText = await page.locator('main').innerText();
+    expect(settingsText).not.toMatch(/Raast|JazzCash|EasyPaisa|\bPKR\b/i);
+    await page.getByRole('button', { name: 'Save settings' }).click();
+    await expect(page.getByText('Salon settings saved.')).toBeVisible();
+
+    // US Salon Magic Link (/b/apt_us_1) shows USD Protected Deposit + Square Card/Apple Pay + Cash at Salon
+    let cashSelected = false;
+    await page.route('**/api/v1/public/magic/apt_us_1/salon-deposit', (route) => {
+      cashSelected = true;
+      return route.fulfill({ json: { success: true, data: { depositStatus: 'CASH_AT_SALON', paymentMode: 'Cash at Salon' } } });
+    });
+    await page.route('**/api/v1/public/magic/apt_us_1', (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: {
+            type: 'salon_appointment',
+            id: 'apt_us_1',
+            title: 'Hair Color / Balayage',
+            country: 'US',
+            currency: 'USD',
+            amount: 50,
+            depositAmount: 50,
+            isPaid: false,
+            depositStatus: cashSelected ? 'CASH_AT_SALON' : 'DEPOSIT_PENDING',
+            paymentMode: cashSelected ? 'Cash at Salon' : 'Square',
+            squareConfigured: true,
+            squareEnv: 'sandbox',
+            squareNote: 'pabandi:salon_appointment:apt_us_1:SLUS50',
+            cashAtSalonEnabled: true,
+            usdcDepositEnabled: false,
+            guest: { name: 'Emily Carter', phone: '+15551234567' },
+            stylist: 'Sana',
+            chair: 'Color Chair 1',
+            when: '2026-12-31 11:00',
+            refCode: 'SLUS50',
+            protectedDeposit: true,
+            business: { id: 'biz_us_1', name: 'Madison Beauty Studio LLC', trustScore: 92, isVerified: true },
+          },
+        },
+      }),
+    );
+
+    await page.goto('/b/apt_us_1', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Madison Beauty Studio LLC' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Pay Protected Deposit \(\$50\) — Card \/ Apple Pay/i })).toBeVisible();
+    const magicText = await page.locator('body').innerText();
+    expect(magicText).not.toMatch(/Raast|JazzCash|EasyPaisa|\bPKR\b|Solana|Phantom|\$PAB/i);
+
+    await page.getByRole('button', { name: /Pay Cash at Salon instead/i }).click();
+    await expect(page.getByText(/Cash at Salon recorded/i)).toBeVisible();
+    expect(cashSelected).toBe(true);
+  });
 });

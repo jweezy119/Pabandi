@@ -422,3 +422,29 @@ export function parseRepairOrderNote(
   const stage = parts[1]?.toLowerCase() === 'balance' ? 'balance' : 'deposit';
   return { repairOrderId, stage };
 }
+
+/**
+ * US Salon & Beauty Protected Deposit note:
+ *   - `pabandi:salon_appointment:<recordId>` or `pabandi:salon_appointment:<recordId>:<refCode>`
+ */
+export const SALON_APPOINTMENT_NOTE_PREFIX = 'pabandi:salon_appointment:';
+
+export function salonAppointmentNote(appointmentId: string, refCode?: string): string {
+  const cleanRef = refCode ? refCode.trim() : '';
+  return cleanRef
+    ? `${SALON_APPOINTMENT_NOTE_PREFIX}${appointmentId}:${cleanRef}`
+    : `${SALON_APPOINTMENT_NOTE_PREFIX}${appointmentId}`;
+}
+
+export function parseSalonAppointmentNote(
+  note: string | null | undefined,
+): { appointmentId: string; refCode?: string } | null {
+  if (!note || !note.startsWith(SALON_APPOINTMENT_NOTE_PREFIX)) return null;
+  const rest = note.slice(SALON_APPOINTMENT_NOTE_PREFIX.length).trim();
+  if (!rest) return null;
+  const parts = rest.split(':');
+  const appointmentId = parts[0]?.trim();
+  if (!appointmentId) return null;
+  const refCode = parts[1]?.trim() || undefined;
+  return { appointmentId, refCode };
+}

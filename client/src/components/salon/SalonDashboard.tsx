@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import { Button, EmptyState } from '../primitives';
+import { formatSalonMoney, type SalonCurrency } from '../../utils/salonCurrency';
 
 type Appointment = any;
-
-const formatPkr = (value: number) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
 
 const statusClass = (status: string) => {
   if (['Completed', 'Confirmed', 'Paid', 'Confirmed Deposit'].includes(status)) {
@@ -99,6 +98,7 @@ export default function SalonDashboard({
   bridal,
   waitlist,
   advanced,
+  currency = 'PKR',
   onOpenAppointment,
   onAdd,
   onNavigate,
@@ -109,10 +109,12 @@ export default function SalonDashboard({
   bridal: any[];
   waitlist: any[];
   advanced: boolean;
+  currency?: SalonCurrency;
   onOpenAppointment: (appointment: Appointment) => void;
   onAdd: (prefill?: Record<string, string>) => void;
   onNavigate?: (view: any) => void;
 }) {
+  const formatMoney = (value: number) => formatSalonMoney(value, currency);
   const today = new Date().toISOString().slice(0, 10);
   const last7Start = addDays(today, -6);
   const next7End = addDays(today, 7);
@@ -216,14 +218,14 @@ export default function SalonDashboard({
       </div>
 
       <div className="salon-kpis">
-        <StatCard label="Protected deposits · 7 days" value={formatPkr(last7Revenue)} note={`${last7.length} appointments`}>
+        <StatCard label="Protected deposits · 7 days" value={formatMoney(last7Revenue)} note={`${last7.length} appointments`}>
           <div className="salon-bars" aria-label="Protected deposits by day for the last seven days">
             {daily.map(([day, value]) => (
               <div key={day} className="salon-bar-col">
                 <span
                   className="salon-bar"
                   style={{ height: `${Math.max(4, (value / maxDaily) * 100)}%` }}
-                  title={`${day}: ${formatPkr(value)}`}
+                  title={`${day}: ${formatMoney(value)}`}
                 />
                 <span className="salon-bar-label">{day.slice(8)}</span>
               </div>
@@ -237,7 +239,7 @@ export default function SalonDashboard({
           </div>
         </StatCard>
         <StatCard label="Chair utilization" value={`${dashboard?.chairUtilization ?? 0}%`} note={`${activeStylists.length} active stylists/chairs`} />
-        <StatCard label="Bridal pipeline" value={String(bridalPipeline)} note={`${formatPkr(dashboard?.bridalPipelineValue ?? 0)} in open deals`} />
+        <StatCard label="Bridal pipeline" value={String(bridalPipeline)} note={`${formatMoney(dashboard?.bridalPipelineValue ?? 0)} in open deals`} />
         {advanced ? (
           <StatCard label="No-Show Shield" value={`${dashboard?.noShowShield ?? 0}%`} note="Deposit and confirmation risk" />
         ) : null}
@@ -314,7 +316,7 @@ export default function SalonDashboard({
           <div className="salon-card-heading">
             <div>
               <h2>Top services</h2>
-              <p className="salon-muted">This month vs last month · PKR</p>
+              <p className="salon-muted">This month vs last month · {currency}</p>
             </div>
           </div>
           {topServices.length === 0 ? (
@@ -329,8 +331,8 @@ export default function SalonDashboard({
                   {topServices.map((row) => (
                     <tr key={row.service}>
                       <td>{row.service}</td>
-                      <td>{formatPkr(row.thisMonth)}</td>
-                      <td>{formatPkr(row.lastMonth)}</td>
+                      <td>{formatMoney(row.thisMonth)}</td>
+                      <td>{formatMoney(row.lastMonth)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -343,7 +345,7 @@ export default function SalonDashboard({
           <div className="salon-card-heading">
             <div>
               <h2>Top team member</h2>
-              <p className="salon-muted">This month vs last month · PKR</p>
+              <p className="salon-muted">This month vs last month · {currency}</p>
             </div>
             {topTeamMember ? <span className="salon-pill salon-pill--neutral">{topTeamMember.count} bookings</span> : null}
           </div>
@@ -355,7 +357,7 @@ export default function SalonDashboard({
               <div>
                 <p className="salon-list-title">{topTeamMember.name}</p>
                 <p className="salon-muted">
-                  {formatPkr(topTeamMember.thisMonth)} this month · {formatPkr(topTeamMember.lastMonth)} last month
+                  {formatMoney(topTeamMember.thisMonth)} this month · {formatMoney(topTeamMember.lastMonth)} last month
                 </p>
               </div>
             </div>
@@ -372,7 +374,11 @@ export default function SalonDashboard({
       </div>
 
       <div className="salon-quiet-strip">
-        <span>Protected Deposits · Verified receipts · Pabandi never holds or fronts PKR</span>
+        <span>
+          {currency === 'USD'
+            ? 'Protected Deposits · Square Card & Apple Pay · Instant slot confirmation'
+            : 'Protected Deposits · Verified receipts · Pabandi never holds or fronts PKR'}
+        </span>
         <div className="salon-quiet-actions">
           <button type="button" className="underline" onClick={() => onNavigate?.('deposits')}>Deposit queue</button>
           {advanced ? (

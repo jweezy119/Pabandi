@@ -138,6 +138,16 @@ interface MagicLinkData {
     stylist?: string;
     when?: string;
     depositStatus?: string;
+  country?: 'US' | 'PK';
+  squareConfigured?: boolean;
+  squareEnv?: 'sandbox' | 'production';
+  squareNote?: string;
+  squarePaymentId?: string | null;
+  squareReceiptUrl?: string | null;
+  cashAtSalonEnabled?: boolean;
+  usdcDepositEnabled?: boolean;
+  chair?: string;
+  smsShareUrl?: string | null;
     paymentMode?: string;
     depositAmount?: number;
     refCode?: string;
@@ -206,8 +216,8 @@ export default function MagicLinkPage() {
     fetchMagicData(id);
   }, [id]);
 
-  const fetchMagicData = async (targetId: string) => {
-    setLoading(true);
+  const fetchMagicData = async (targetId: string, silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const res = await fetch(`${API_HOST}/api/v1/public/magic/${targetId}`);
@@ -360,7 +370,14 @@ export default function MagicLinkPage() {
   const isSalonAppointment = data.type === 'salon_appointment';
 
   if (isSalonAppointment) {
-    return <SalonAppointmentPage data={data} />;
+    return (
+      <SalonAppointmentPage
+        data={data}
+        onRefresh={() => {
+          if (id) void fetchMagicData(id, true);
+        }}
+      />
+    );
   }
 
   return (
@@ -976,14 +993,28 @@ export default function MagicLinkPage() {
   );
 }
 
-function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
+function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefresh?: () => void }) {
   const [qr, setQr] = useState('');
   const [refCode, setRefCode] = useState(data.refCode ?? '');
   const [receiptFileName, setReceiptFileName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutRail, setCheckoutRail] = useState<'square' | 'solana'>('square');
+  const [localPaid, setLocalPaid] = useState(Boolean(data.isPaid));
+  const [localCash, setLocalCash] = useState(
+    ['CASH_AT_SALON', 'Cash at Salon'].includes(String(data.depositStatus ?? '')),
+  );
+
+  const isUS = data.country === 'US' || String(data.currency ?? '').toUpperCase() === 'USD';
+  const depositAmount = Number(data.depositAmount ?? data.amount ?? 0);
+  const isPaid = localPaid || Boolean(data.isPaid);
+  const amountLabel = isUS
+    ? `$${depositAmount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(depositAmount) ? 0 : 2, maximumFractionDigits: 2 })}`
+    : `PKR ${depositAmount.toLocaleString()}`;
 
   useEffect(() => {
+    if (isUS) return;
     const m = data.merchantDeposit ?? {};
     const payload = [m.raastId, m.iban, m.jazzCash, m.easyPaisa, m.walletNumber].filter(Boolean).join('\n');
     if (!payload) return;
@@ -994,7 +1025,31 @@ function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
     return () => {
       active = false;
     };
-  }, [data.merchantDeposit?.raastId, data.merchantDeposit?.iban, data.merchantDeposit?.jazzCash, data.merchantDeposit?.easyPaisa, data.merchantDeposit?.walletNumber]);
+  }, [isUS, data.merchantDeposit?.raastId, data.merchantDeposit?.iban, data.merchantDeposit?.jazzCash, data.merchantDeposit?.easyPaisa, data.merchantDeposit?.walletNumber]);
+
+  async function selectCashAtSalon() {
+    setSubmitting(true);
+    setMessage('');
+    try {
+      const response = await fetch(`${API_HOST}/api/v1/public/magic/${data.id}/salon-deposit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'cash_at_salon' }),
+      });
+      const json = await response.json().catch(() => null);
+      if (!response.ok || !json?.success) {
+        setMessage(json?.error ?? 'Could not record Cash at Salon preference.');
+        return;
+      }
+      setLocalCash(true);
+      setMessage('Cash at Salon recorded. No online deposit was charged — pay at the counter.');
+      onRefresh?.();
+    } catch {
+      setMessage('Could not reach the server. Try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -1101,8 +1156,8 @@ function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
               </div>
               <p className="salon-magic-sub">{data.title}</p>
             </div>
-            <span className={`salon-magic-status ${data.isPaid ? 'is-paid' : 'is-pending'}`}>
-              {data.isPaid ? 'Deposit confirmed' : 'Deposit pending'}
+            <span className={`salon-magic-status ${isPaid ? 'is-paid' : 'is-pending'}`}>
+              {isPaid ? 'Deposit confirmed' : localCash ? 'Cash at Salon' : 'Deposit pending'}
             </span>
           </div>
 
@@ -1112,8 +1167,8 @@ function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
               <span className="salon-magic-field-value">{data.guest?.name ?? 'Guest'}</span>
             </div>
             <div className="salon-magic-field">
-              <span className="salon-magic-field-label">Stylist</span>
-              <span className="salon-magic-field-value">{data.stylist || 'TBD'}</span>
+              <span className="salon-magic-field-label">Stylist{data.chair ? ' / Chair' : ''}</span>
+              <span className="salon-magic-field-value">{data.stylist || 'TBD'}{data.chair ? ` · ${data.chair}` : ''}</span>
             </div>
             <div className="salon-magic-field">
               <span className="salon-magic-field-label">When</span>
@@ -1121,79 +1176,168 @@ function SalonAppointmentPage({ data }: { data: MagicLinkData }) {
             </div>
             <div className="salon-magic-field">
               <span className="salon-magic-field-label">Protected deposit</span>
-              <span className="salon-magic-field-value">PKR {Number(data.depositAmount ?? 0).toLocaleString()}</span>
+              <span className="salon-magic-field-value">{amountLabel}</span>
             </div>
           </div>
 
           <div className="salon-magic-ref">
-            <span className="salon-magic-ref-label">Ref code</span>
+            <span className="salon-magic-ref-label">Booking ref</span>
             <span className="salon-magic-ref-value">{data.refCode || '—'}</span>
           </div>
           <p className="salon-magic-note">
-            {data.protectedDeposit
-              ? 'The salon never holds or fronts PKR. The guest pays the merchant directly.'
-              : 'This appointment has no online protected deposit.'}
+            {isUS
+              ? 'Protected Deposit locks your appointment slot immediately upon confirmation.'
+              : data.protectedDeposit
+                ? 'The salon never holds or fronts PKR. The guest pays the merchant directly.'
+                : 'This appointment has no online protected deposit.'}
           </p>
         </section>
 
-        <section className="salon-magic-card">
-          <h2>Pay the merchant directly</h2>
-          <p>Use the merchant’s Raast / IBAN / JazzCash / EasyPaisa details below. Enter the unique ref code after sending.</p>
-          <div className="salon-magic-methods">
-            {paymentMethods.length === 0 ? (
-              <p className="salon-magic-hint">No merchant payment details are configured yet. Contact the salon.</p>
+        {isUS ? (
+          <section className="salon-magic-card">
+            {isPaid ? (
+              <div className="space-y-3">
+                <h2>Protected Deposit Confirmed</h2>
+                <p>Your appointment slot is locked and confirmed with {data.business.name}.</p>
+                {data.squarePaymentId ? (
+                  <p className="salon-magic-hint font-mono">Square receipt ID: {data.squarePaymentId}</p>
+                ) : null}
+                {data.squareReceiptUrl ? (
+                  <a href={data.squareReceiptUrl} target="_blank" rel="noreferrer" className="salon-magic-btn inline-block">
+                    View Square Receipt
+                  </a>
+                ) : null}
+              </div>
             ) : (
-              paymentMethods.map((method) => (
-                <div key={method.label} className="salon-magic-method">
-                  <span className="salon-magic-method-label">{method.label}</span>
-                  <span className="salon-magic-method-value">{method.value}</span>
-                  <button type="button" onClick={() => copy(method.value, method.label)} className="salon-magic-copy" aria-label={`Copy ${method.label}`}>
-                    <Copy size={14} />
+              <div className="space-y-3">
+                <h2>Lock your appointment</h2>
+                <p>Pay your {amountLabel} Protected Deposit securely by card, Apple Pay, or Google Pay via Square.</p>
+
+                {data.squareConfigured === false ? (
+                  <p className="salon-magic-message">
+                    Square is not configured for this salon yet — choose Cash at Salon below or contact the salon.
+                  </p>
+                ) : depositAmount > 0 ? (
+                  <button
+                    type="button"
+                    className="salon-magic-submit"
+                    onClick={() => {
+                      setCheckoutRail('square');
+                      setCheckoutOpen(true);
+                    }}
+                  >
+                    Pay Protected Deposit ({amountLabel}) — Card / Apple Pay
                   </button>
-                </div>
-              ))
+                ) : null}
+
+                {data.usdcDepositEnabled && depositAmount > 0 ? (
+                  <button
+                    type="button"
+                    className="salon-magic-btn w-full"
+                    onClick={() => {
+                      setCheckoutRail('solana');
+                      setCheckoutOpen(true);
+                    }}
+                  >
+                    Protected Deposit via USDC ({amountLabel})
+                  </button>
+                ) : null}
+
+                {data.cashAtSalonEnabled !== false ? (
+                  <button
+                    type="button"
+                    className="salon-magic-btn w-full"
+                    disabled={submitting || localCash}
+                    onClick={selectCashAtSalon}
+                  >
+                    {localCash ? 'Cash at Salon selected (pay at counter)' : 'Pay Cash at Salon instead'}
+                  </button>
+                ) : null}
+
+                {message ? <p className="salon-magic-message">{message}</p> : null}
+              </div>
             )}
-            {merchant.accountTitle ? <p className="salon-magic-hint">Account title: {merchant.accountTitle}</p> : null}
-          </div>
 
-          <div className="salon-magic-qr">
-            {qr ? <img src={qr} alt="Merchant protected deposit QR code" /> : <p className="salon-magic-qr-placeholder">Add merchant payment details to generate QR</p>}
-          </div>
-
-          <div className="salon-magic-actions">
-            <button type="button" onClick={() => saveQr(qr)} className="salon-magic-btn">Save QR to Photos</button>
-            <button type="button" onClick={() => shareQr(qr)} className="salon-magic-btn">Share QR</button>
-            <button type="button" onClick={() => copy(data.refCode ?? '', 'Ref code')} className="salon-magic-btn">Copy ref code</button>
-          </div>
-        </section>
-
-        <form onSubmit={submit} className="salon-magic-card salon-magic-form">
-          <h2>I’ve paid — enter reference</h2>
-          <label className="salon-magic-label">Unique ref code</label>
-          <input value={refCode} onChange={(e) => setRefCode(e.target.value)} placeholder="Enter the ref code from the salon" className="salon-magic-input" required />
-          <label className="salon-magic-label">Receipt or reference (optional)</label>
-          <label className="salon-magic-file">
-            <input
-              type="file"
-              accept="image/*,.pdf"
-              onChange={(e) => setReceiptFileName(e.target.files?.[0]?.name ?? '')}
-              aria-label="Upload receipt or reference"
+            <PabandiCheckoutModal
+              isOpen={checkoutOpen}
+              onClose={() => setCheckoutOpen(false)}
+              amount={depositAmount}
+              currency="USD"
+              title={`${data.business.name} — ${data.title}`}
+              referenceId={data.id}
+              note={data.squareNote || `pabandi:salon_appointment:${data.id}`}
+              customerEmail={data.client?.email || ''}
+              initialRail={checkoutRail}
+              onSuccess={() => {
+                setCheckoutOpen(false);
+                setLocalPaid(true);
+                setMessage('Protected deposit confirmed! Your appointment slot is locked.');
+                onRefresh?.();
+              }}
             />
-          </label>
-          <p className="salon-magic-hint">Photo or PDF of the receipt, or the reference text from the salon.</p>
-          {message ? <p className="salon-magic-message">{message}</p> : null}
-          <button type="submit" disabled={submitting} className="salon-magic-submit">
-            {submitting ? 'Sending…' : 'I’ve paid — send reference'}
-          </button>
-          <p className="salon-magic-hint">The owner/coordinator confirms after checking the receipt. This page does not move money.</p>
-        </form>
+          </section>
+        ) : (
+          <>
+            <section className="salon-magic-card">
+              <h2>Pay the merchant directly</h2>
+              <p>Use the merchant’s Raast / IBAN / JazzCash / EasyPaisa details below. Enter the unique ref code after sending.</p>
+              <div className="salon-magic-methods">
+                {paymentMethods.length === 0 ? (
+                  <p className="salon-magic-hint">No merchant payment details are configured yet. Contact the salon.</p>
+                ) : (
+                  paymentMethods.map((method) => (
+                    <div key={method.label} className="salon-magic-method">
+                      <span className="salon-magic-method-label">{method.label}</span>
+                      <span className="salon-magic-method-value">{method.value}</span>
+                      <button type="button" onClick={() => copy(method.value, method.label)} className="salon-magic-copy" aria-label={`Copy ${method.label}`}>
+                        <Copy size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
+                {merchant.accountTitle ? <p className="salon-magic-hint">Account title: {merchant.accountTitle}</p> : null}
+              </div>
+
+              <div className="salon-magic-qr">
+                {qr ? <img src={qr} alt="Merchant protected deposit QR code" /> : <p className="salon-magic-qr-placeholder">Add merchant payment details to generate QR</p>}
+              </div>
+
+              <div className="salon-magic-actions">
+                <button type="button" onClick={() => saveQr(qr)} className="salon-magic-btn">Save QR to Photos</button>
+                <button type="button" onClick={() => shareQr(qr)} className="salon-magic-btn">Share QR</button>
+                <button type="button" onClick={() => copy(data.refCode ?? '', 'Ref code')} className="salon-magic-btn">Copy ref code</button>
+              </div>
+            </section>
+
+            <form onSubmit={submit} className="salon-magic-card salon-magic-form">
+              <h2>I’ve paid — enter reference</h2>
+              <label className="salon-magic-label">Unique ref code</label>
+              <input value={refCode} onChange={(e) => setRefCode(e.target.value)} placeholder="Enter the ref code from the salon" className="salon-magic-input" required />
+              <label className="salon-magic-label">Receipt or reference (optional)</label>
+              <label className="salon-magic-file">
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={(e) => setReceiptFileName(e.target.files?.[0]?.name ?? '')}
+                  aria-label="Upload receipt or reference"
+                />
+              </label>
+              <p className="salon-magic-hint">Photo or PDF of the receipt, or the reference text from the salon.</p>
+              {message ? <p className="salon-magic-message">{message}</p> : null}
+              <button type="submit" disabled={submitting} className="salon-magic-submit">
+                {submitting ? 'Sending…' : 'I’ve paid — send reference'}
+              </button>
+              <p className="salon-magic-hint">The owner/coordinator confirms after checking the receipt. This page does not move money.</p>
+            </form>
+          </>
+        )}
 
         <div className="salon-magic-foot">
           <div className="salon-magic-foot-text">
             <Smartphone size={14} />
             <span>Need to change the appointment? Contact the salon directly.</span>
           </div>
-          <a href={data.whatsappShareUrl} target="_blank" rel="noreferrer" className="salon-magic-share">Share</a>
+          <a href={isUS && data.smsShareUrl ? data.smsShareUrl : data.whatsappShareUrl} target="_blank" rel="noreferrer" className="salon-magic-share">Share</a>
         </div>
       </div>
     </div>
