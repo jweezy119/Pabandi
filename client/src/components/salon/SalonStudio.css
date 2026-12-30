@@ -110,12 +110,21 @@ html[data-theme='dark'] .salon-studio {
 }
 
 @media (min-width: 1024px) {
+  .salon-studio__chrome {
+    padding-left: max(20px, calc(20px + 96px));
+    transition: padding-left 220ms ease;
+  }
+
+  .salon-studio__chrome--sidebar {
+    padding-left: max(20px, calc(20px + 292px));
+  }
+
   .salon-studio__main {
     padding-left: max(20px, calc(20px + 96px));
   }
 
   .salon-studio__main--sidebar {
-    padding-left: max(20px, calc(20px + 300px));
+    padding-left: max(20px, calc(20px + 292px));
   }
 }
 
@@ -667,10 +676,16 @@ html[data-theme='dark'] .salon-pill--active {
 /* Pill dock */
 .salon-dock-root {
   position: fixed;
-  inset: 0 auto 0 14px;
-  z-index: 60;
-  width: 76px;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  z-index: 50;
+  width: 72px;
   pointer-events: none;
+}
+
+.salon-dock-root--sidebar {
+  width: 276px;
 }
 
 .salon-dock {
@@ -681,14 +696,15 @@ html[data-theme='dark'] .salon-pill--active {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 76px;
-  max-height: calc(100vh - 40px);
+  width: 72px;
+  max-height: calc(100vh - 32px);
   padding: 10px 8px;
   overflow-y: auto;
+  overflow-x: hidden;
   border: 1px solid var(--salon-line);
   border-radius: 28px;
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.14);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   backdrop-filter: blur(24px) saturate(150%);
   pointer-events: auto;
@@ -696,16 +712,27 @@ html[data-theme='dark'] .salon-pill--active {
 }
 
 html[data-theme='dark'] .salon-dock {
-  background: rgba(13, 22, 31, 0.86);
+  background: rgba(13, 22, 31, 0.94);
 }
 
 .salon-dock--sidebar {
-  left: 14px;
-  width: 286px;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  align-items: stretch;
+  width: 276px;
   max-height: calc(100vh - 28px);
   padding: 14px;
   transform: none;
-  border-radius: 26px;
+  border-radius: 24px;
+}
+
+.salon-sidebar-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  padding-left: 10px;
 }
 
 .salon-dock-brand {
@@ -836,18 +863,21 @@ html[data-theme='dark'] .salon-dock {
 .salon-flyout {
   position: fixed;
   top: 50%;
-  left: 98px;
-  z-index: 70;
-  width: 310px;
-  max-height: min(72vh, 620px);
+  left: 96px;
+  z-index: 55;
+  width: 296px;
+  max-height: min(76vh, 640px);
   overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--salon-line);
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 30px 90px rgba(15, 23, 42, 0.24);
+  background: rgba(255, 255, 255, 0.98);
+  color: var(--salon-ink);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.18);
   -webkit-backdrop-filter: blur(26px) saturate(150%);
   backdrop-filter: blur(26px) saturate(150%);
+  pointer-events: auto;
+  transform: translateY(-50%);
   animation: salon-flyout-in 160ms ease-out;
 }
 
@@ -856,8 +886,33 @@ html[data-theme='dark'] .salon-flyout {
 }
 
 @keyframes salon-flyout-in {
-  from { opacity: 0; transform: translateX(-6px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translate(-6px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
+}
+
+.salon-flyout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.salon-flyout-close {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--salon-muted);
+  cursor: pointer;
+}
+
+.salon-flyout-close:hover {
+  background: rgba(15, 118, 110, 0.08);
+  color: var(--salon-ink);
 }
 
 .salon-flyout-label {

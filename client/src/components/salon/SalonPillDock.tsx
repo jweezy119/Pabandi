@@ -173,6 +173,11 @@ export default function SalonPillDock({
     [advanced, modules],
   );
 
+  const activeGroupObj = useMemo(
+    () => (openGroup ? visibleGroups.find((g) => g.id === openGroup) ?? null : null),
+    [openGroup, visibleGroups],
+  );
+
   useEffect(() => {
     if (!openGroup || mode !== 'pill') return;
     const panel = panelRef.current;
@@ -259,7 +264,7 @@ export default function SalonPillDock({
   }
 
   return (
-    <aside ref={rootRef} className="salon-dock-root">
+    <aside ref={rootRef} className={`salon-dock-root salon-dock-root--${mode}`}>
       <div className={`salon-dock salon-dock--${mode}`} aria-label="Salon navigation">
         <div className="salon-dock-brand">
           <span className="salon-dock-logo" aria-hidden="true">💇</span>
@@ -278,45 +283,27 @@ export default function SalonPillDock({
                   aria-expanded={expanded}
                   aria-haspopup="true"
                   aria-label={group.label}
+                  title={group.label}
                   onClick={() => open(group.id)}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">{group.icon}</span>
                   {mode === 'sidebar' ? <span className="salon-dock-label">{group.label}</span> : null}
                   {mode === 'pill' ? <span className="salon-sr-only">{group.label}</span> : null}
-                  <span className={`material-symbols-outlined salon-dock-caret ${expanded ? 'is-open' : ''}`} aria-hidden="true">
-                    {expanded ? 'expand_less' : 'chevron_right'}
-                  </span>
+                  {mode === 'sidebar' ? (
+                    <span className={`material-symbols-outlined salon-dock-caret ${expanded ? 'is-open' : ''}`} aria-hidden="true">
+                      {expanded ? 'expand_less' : 'chevron_right'}
+                    </span>
+                  ) : null}
                 </button>
 
-                {mode === 'pill' && expanded ? (
-                  <div ref={panelRef} className="salon-flyout" role="menu" aria-label={group.label}>
-                    <p className="salon-flyout-label">{group.label}</p>
+                {mode === 'sidebar' && expanded ? (
+                  <div className="salon-sidebar-sublist" role="menu" aria-label={group.label}>
                     {group.items.map((item) => (
                       <button
                         key={item.id}
                         type="button"
                         role="menuitem"
                         className={`salon-flyout-item ${activeView === item.view ? 'is-active' : ''}`}
-                        onClick={() => runItem(item)}
-                      >
-                        <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
-                        <span>
-                          <span className="salon-flyout-title">{item.label}</span>
-                          {item.description ? <span className="salon-flyout-desc">{item.description}</span> : null}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-
-                {mode === 'sidebar' && expanded ? (
-                  <div className="mt-1 space-y-1 pl-3" role="menu" aria-label={group.label}>
-                    {group.items.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="menuitem"
-                        className={`salon-flyout-item w-full ${activeView === item.view ? 'is-active' : ''}`}
                         onClick={() => runItem(item)}
                       >
                         <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
@@ -331,26 +318,80 @@ export default function SalonPillDock({
         </nav>
 
         <div className="salon-dock-footer">
-          <button type="button" className="salon-dock-trigger salon-dock-footer-trigger" onClick={onToggleSimple} aria-pressed={!advanced}>
-            <span className="material-symbols-outlined" aria-hidden="true">{advanced ? 'tune' : 'simple_view'}</span>
-            {mode === 'sidebar' ? <span className="salon-dock-label">{advanced ? 'Advanced mode' : 'Simple mode'}</span> : null}
-            {mode === 'pill' ? <span className="salon-sr-only">{advanced ? 'Advanced mode' : 'Simple mode'}</span> : null}
+          <button
+            type="button"
+            className="salon-dock-trigger salon-dock-footer-trigger"
+            onClick={onToggleSimple}
+            aria-pressed={!advanced}
+            title={advanced ? 'Switch to Simple mode' : 'Switch to Advanced mode'}
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">{advanced ? 'tune' : 'view_agenda'}</span>
+            {mode === 'sidebar' ? (
+              <span className="salon-dock-label">{advanced ? 'Advanced mode' : 'Simple mode'}</span>
+            ) : (
+              <span className="salon-sr-only">{advanced ? 'Advanced mode' : 'Simple mode'}</span>
+            )}
           </button>
-          <button type="button" className="salon-dock-trigger salon-dock-footer-trigger" onClick={onToggleDockMode}>
-            <span className="material-symbols-outlined" aria-hidden="true">{mode === 'sidebar' ? 'view_sidebar' : 'dock'}</span>
-            {mode === 'sidebar' ? <span className="salon-dock-label">Pill dock</span> : <span className="salon-dock-label">Expanded sidebar</span>}
-            {mode === 'pill' ? <span className="salon-sr-only">Expanded sidebar</span> : null}
+          <button
+            type="button"
+            className="salon-dock-trigger salon-dock-footer-trigger"
+            onClick={onToggleDockMode}
+            title={mode === 'sidebar' ? 'Collapse to pill dock' : 'Expand sidebar'}
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">{mode === 'sidebar' ? 'chevron_left' : 'view_sidebar'}</span>
+            {mode === 'sidebar' ? (
+              <span className="salon-dock-label">Pill dock</span>
+            ) : (
+              <span className="salon-sr-only">Expanded sidebar</span>
+            )}
           </button>
-          <button type="button" className="salon-dock-trigger salon-dock-footer-trigger" onClick={onToggleTheme}>
+          <button
+            type="button"
+            className="salon-dock-trigger salon-dock-footer-trigger"
+            onClick={onToggleTheme}
+            title="Toggle light or dark theme"
+          >
             <span className="material-symbols-outlined" aria-hidden="true">dark_mode</span>
-            {mode === 'sidebar' ? <span className="salon-dock-label">Theme</span> : null}
-            {mode === 'pill' ? <span className="salon-sr-only">Theme</span> : null}
+            {mode === 'sidebar' ? (
+              <span className="salon-dock-label">Theme</span>
+            ) : (
+              <span className="salon-sr-only">Theme</span>
+            )}
           </button>
         </div>
       </div>
 
-      {mode === 'pill' && openGroup ? (
-        <button type="button" className="salon-flyout-scrim" aria-label="Close navigation" onClick={() => setOpenGroup(null)} />
+      {/* Render the flyout as a sibling outside .salon-dock so overflow-y:auto and transform never clip it,
+          and without a full-screen blocking scrim so the rest of the page stays crisp and clickable. */}
+      {mode === 'pill' && activeGroupObj ? (
+        <div ref={panelRef} className="salon-flyout" role="menu" aria-label={activeGroupObj.label}>
+          <div className="salon-flyout-head">
+            <p className="salon-flyout-label">{activeGroupObj.label}</p>
+            <button
+              type="button"
+              className="salon-flyout-close"
+              aria-label="Close navigation menu"
+              onClick={() => setOpenGroup(null)}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+          {activeGroupObj.items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              className={`salon-flyout-item ${activeView === item.view ? 'is-active' : ''}`}
+              onClick={() => runItem(item)}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
+              <span>
+                <span className="salon-flyout-title">{item.label}</span>
+                {item.description ? <span className="salon-flyout-desc">{item.description}</span> : null}
+              </span>
+            </button>
+          ))}
+        </div>
       ) : null}
 
       <div className="salon-mobile-dock" aria-label="Salon quick navigation">

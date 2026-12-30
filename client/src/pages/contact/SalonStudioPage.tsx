@@ -713,7 +713,7 @@ export default function SalonStudioPage() {
         onOpenAdd={() => openCreate()}
       />
 
-      <header className="salon-studio__chrome">
+      <header className={`salon-studio__chrome ${dockMode === 'sidebar' ? 'salon-studio__chrome--sidebar' : ''}`}>
         <div className="salon-studio__brand">
           <span className="salon-studio__mark" aria-hidden="true">💇</span>
           <div>

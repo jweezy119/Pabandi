@@ -275,4 +275,56 @@ test.describe('Salon Scheduling, Live Controls & Trust Passport', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(2);
   });
+
+  test('Pill dock flyout is unclipped, no scrim blocks clicks, top-bar & card buttons work, and sidebar mode persists', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await injectSalonOwnerAuth(page);
+    await setupSalonMocks(page);
+
+    await page.goto('/contact/salon', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Today \/ Chair Board/i })).toBeVisible();
+
+    // 1. Open Team group in collapsed pill dock -> flyout renders outside .salon-dock at full width (~296px), zero scrim
+    await page.getByRole('button', { name: 'Team' }).first().click();
+    const flyout = page.getByRole('menu', { name: 'Team' });
+    await expect(flyout).toBeVisible();
+    const flyoutBox = await flyout.boundingBox();
+    expect(flyoutBox?.width ?? 0).toBeGreaterThanOrEqual(250);
+    await expect(flyout.getByRole('menuitem', { name: 'Team members' })).toBeVisible();
+    await expect(flyout.getByRole('menuitem', { name: 'Chairs & Rooms' })).toBeVisible();
+    await expect(flyout.getByRole('menuitem', { name: 'Shifts & Hours' })).toBeVisible();
+    await expect(flyout.getByRole('menuitem', { name: 'Time Off / Blocked' })).toBeVisible();
+    await expect(page.locator('.salon-flyout-scrim')).toHaveCount(0);
+
+    // 2. While flyout is open, top-bar buttons are immediately clickable (no blocking overlay!)
+    await page.getByRole('button', { name: 'Dark theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Light theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    // Toggle Expanded sidebar mode and verify full labels & persistence across reload
+    await page.getByRole('button', { name: 'Pill dock' }).first().click();
+    await expect(page.locator('.salon-dock--sidebar')).toBeVisible();
+    await page.getByRole('button', { name: 'Team' }).first().click();
+    await expect(page.getByRole('menuitem', { name: 'Team members' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Time Off / Blocked' })).toBeVisible();
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.salon-dock--sidebar')).toBeVisible();
+
+    // Collapse back to pill dock
+    await page.getByRole('button', { name: 'Expanded sidebar' }).first().click();
+    await expect(page.locator('.salon-dock--pill')).toBeVisible();
+
+    // 3. Card buttons work cleanly: Deposit queue, + New booking, View chair board
+    await page.getByRole('button', { name: 'Deposit queue' }).click();
+    await expect(page.getByRole('heading', { name: 'Deposit Review Queue' })).toBeVisible();
+    await page.getByRole('button', { name: '+ New booking' }).click();
+    await expect(page.getByRole('heading', { name: 'New booking' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    // 1280px desktop zero horizontal overflow
+    const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(desktopOverflow).toBeLessThanOrEqual(2);
+  });
 });
