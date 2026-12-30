@@ -1259,14 +1259,15 @@ function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefr
             )}
 
             <PabandiCheckoutModal
-              isOpen={checkoutOpen}
+              open={checkoutOpen}
               onClose={() => setCheckoutOpen(false)}
               amount={depositAmount}
               currency="USD"
               title={`${data.business.name} — ${data.title}`}
               referenceId={data.id}
-              note={data.squareNote || `pabandi:salon_appointment:${data.id}`}
+              squareNote={data.squareNote || `pabandi:salon_appointment:${data.id}`}
               customerEmail={data.client?.email || ''}
+              redirectUrl={`${window.location.origin}/b/${data.id}`}
               initialRail={checkoutRail}
               onSuccess={() => {
                 setCheckoutOpen(false);

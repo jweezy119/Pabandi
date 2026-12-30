@@ -422,9 +422,16 @@ test.describe('Salon Scheduling, Live Controls & Trust Passport', () => {
 
     await page.goto('/b/apt_us_1', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Madison Beauty Studio LLC' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Pay Protected Deposit \(\$50\) — Card \/ Apple Pay/i })).toBeVisible();
+    const payBtn = page.getByRole('button', { name: /Pay Protected Deposit \(\$50\) — Card \/ Apple Pay/i });
+    await expect(payBtn).toBeVisible();
     const magicText = await page.locator('body').innerText();
     expect(magicText).not.toMatch(/Raast|JazzCash|EasyPaisa|\bPKR\b|Solana|Phantom|\$PAB/i);
+
+    // Clicking Pay Protected Deposit MUST actually open the Square Checkout Modal
+    await payBtn.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.getByRole('button', { name: /Pay Cash at Salon instead/i }).click();
     await expect(page.getByText(/Cash at Salon recorded/i)).toBeVisible();

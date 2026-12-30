@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../utils/database';
 import { getPublicComplianceStatus } from '../services/passport/publicVerification';
-import { resolveSquareCredentials, salonAppointmentNote } from '../services/square-connection.service';
+import { resolveSquareCredentials, salonAppointmentNote, squareEnvironment } from '../services/square-connection.service';
 import { logger } from '../utils/logger';
 
 const router = Router();
@@ -368,7 +368,7 @@ router.get('/:id', async (req: Request, res: Response) => {
         const currency = isUS ? 'USD' : String(salonProfile.currency ?? 'PKR').toUpperCase();
         const squareCreds = isUS && businessId ? await resolveSquareCredentials(businessId).catch(() => null) : null;
         const squareConfigured = Boolean(squareCreds?.accessToken && squareCreds?.locationId);
-        const squareEnv = (process.env.SQUARE_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
+        const squareEnv = squareEnvironment();
 
         const merchantDeposit = salonProfile.merchantDeposit ?? {};
         const refCode = String(data.ref_code ?? '');

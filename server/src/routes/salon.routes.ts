@@ -11,7 +11,7 @@ import {
   minutesToTime,
   parseTimeToMinutes,
 } from '../services/salonScheduling.service';
-import { resolveSquareCredentials } from '../services/square-connection.service';
+import { resolveSquareCredentials, squareEnvironment } from '../services/square-connection.service';
 
 const router = Router();
 router.use(authenticate, resolveCrmBusiness);
@@ -63,7 +63,7 @@ function normalizeRegion(countryRaw?: string | null, currencyRaw?: string | null
 
 async function getSalonSquareStatus(businessId: string) {
   const creds = await resolveSquareCredentials(businessId).catch(() => null);
-  const env = (process.env.SQUARE_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
+  const env = squareEnvironment();
   const webhookSecretConfigured = Boolean(process.env.SQUARE_WEBHOOK_SECRET);
   const configured = Boolean(creds?.accessToken && creds?.locationId);
   const mode = !configured
