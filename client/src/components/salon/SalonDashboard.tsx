@@ -101,6 +101,7 @@ export default function SalonDashboard({
   advanced,
   onOpenAppointment,
   onAdd,
+  onNavigate,
 }: {
   appointments: Appointment[];
   stylists: any[];
@@ -110,6 +111,7 @@ export default function SalonDashboard({
   advanced: boolean;
   onOpenAppointment: (appointment: Appointment) => void;
   onAdd: (prefill?: Record<string, string>) => void;
+  onNavigate?: (view: any) => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const last7Start = addDays(today, -6);
@@ -205,7 +207,10 @@ export default function SalonDashboard({
           </p>
         </div>
         <div className="salon-dashboard__actions">
-          <Button variant="secondary" onClick={() => onAdd()}>View chair board</Button>
+          <Button variant="secondary" onClick={() => onNavigate?.('calendar')}>View chair board</Button>
+          {pendingDeposits > 0 ? (
+            <Button variant="secondary" onClick={() => onNavigate?.('deposits')}>Review deposits ({pendingDeposits})</Button>
+          ) : null}
           <Button onClick={() => onAdd()}>+ New booking</Button>
         </div>
       </div>
@@ -367,10 +372,12 @@ export default function SalonDashboard({
       </div>
 
       <div className="salon-quiet-strip">
-        <span>Protected Deposits · Verified receipts · Built for humans and AI agents</span>
+        <span>Protected Deposits · Verified receipts · Pabandi never holds or fronts PKR</span>
         <div className="salon-quiet-actions">
-          <a href="/contact/money-flow">Money</a>
-          <a href="/trust/passports">Trust Passport</a>
+          <button type="button" className="underline" onClick={() => onNavigate?.('deposits')}>Deposit queue</button>
+          {advanced ? (
+            <button type="button" className="underline" onClick={() => onNavigate?.('trust')}>Trust Passport</button>
+          ) : null}
         </div>
       </div>
     </div>

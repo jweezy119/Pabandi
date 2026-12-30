@@ -595,6 +595,7 @@ function AnimatedAppRoutes() {
             <Route path="contact/salon" element={<BlueprintRouteGuard required="salon"><SalonStudioPage /></BlueprintRouteGuard>} />
             <Route path="contact/salon/today" element={<BlueprintRouteGuard required="salon"><SalonSuitePage /></BlueprintRouteGuard>} />
             <Route path="contact/salon/crud" element={<BlueprintRouteGuard required="salon"><SalonCrudPage /></BlueprintRouteGuard>} />
+            <Route path="contact/salon/team" element={<Navigate to="/contact/salon?view=team" replace />} />
           </Route>
 
           {/* ALL other routes inside Layout */}

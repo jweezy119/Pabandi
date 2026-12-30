@@ -2,6 +2,8 @@ export type SalonView =
   | 'dashboard'
   | 'calendar'
   | 'today'
+  | 'services'
+  | 'deposits'
   | 'bridal'
   | 'waitlist'
   | 'guests'
@@ -9,7 +11,8 @@ export type SalonView =
   | 'team'
   | 'addons'
   | 'settings'
-  | 'monetization';
+  | 'monetization'
+  | 'trust';
 
 export type SalonModuleId =
   | 'protected-deposits'

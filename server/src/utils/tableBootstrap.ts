@@ -48,6 +48,7 @@ const SQL_FILES = [
   'owner-claim-audit.sql',
   'blueprint-pack-isolation.sql',
   'multi-business-workspaces.sql',
+  'salon-scheduling.sql',
 ];
 const SQL_DIR_CANDIDATES = [
   path.join(__dirname, '..', '..', 'sql'),

@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../../hooks/useTheme';
 import { useBusinessSettings } from '../../hooks/useBusinessSettings';
 import { apiClient } from '../../services/api';
-import { Button, EmptyState, Sheet, Input } from '../../components/primitives';
+import { Button, ClaySelect, EmptyState, Sheet, Input } from '../../components/primitives';
 import { BusinessSwitcher } from '../../components/BusinessSwitcher';
 import InstallPrompt from '../../components/InstallPrompt';
 import SalonPillDock from '../../components/salon/SalonPillDock';
 import SalonDashboard from '../../components/salon/SalonDashboard';
-import SalonCalendar from '../../components/salon/SalonCalendar';
+import SalonCalendar, { type CalendarViewMode } from '../../components/salon/SalonCalendar';
 import SalonAddOnsPage from '../../components/salon/SalonAddOnsPage';
-import SalonTeamPage from '../../components/salon/SalonTeamPage';
+import SalonTeamPage, { type TeamSubTab } from '../../components/salon/SalonTeamPage';
 import SalonRecordsPage from '../../components/salon/SalonRecordsPage';
 import SalonAppointmentSheet from '../../components/salon/SalonAppointmentSheet';
+import SalonServicesPage from '../../components/salon/SalonServicesPage';
+import SalonDepositsPanel from '../../components/salon/SalonDepositsPanel';
+import SalonBridalWaitlistPage from '../../components/salon/SalonBridalWaitlistPage';
+import SalonTrustPassportPanel from '../../components/salon/SalonTrustPassportPanel';
 import { WhatsAppTemplateLibrary } from '../../components/WhatsAppTemplateLibrary';
 import { getWaTemplates, type WaTemplate } from './whatsappTemplates';
 import '../../components/salon/SalonStudio.css';
@@ -33,20 +37,25 @@ const addDays = (value: string, days: number) => {
 
 const makeRef = () => `SL${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-const formatPkr = (value: number) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
+const VALID_VIEWS = new Set<SalonView>([
+  'dashboard', 'calendar', 'today', 'services', 'deposits', 'bridal',
+  'waitlist', 'guests', 'reminders', 'team', 'addons', 'settings', 'monetization', 'trust',
+]);
 
 const emptyForm = () => ({
   guest_name: '',
   guest_phone: '',
   service: '',
   stylist: '',
+  stylist_id: '',
   chair: '',
+  chair_id: '',
   start_at: today(),
   start_time: '10:00',
   end_at: '',
-  end_time: '',
+  end_time: '11:00',
   deposit_amount: '0',
-  payment_mode: 'Cash at Salon',
+  payment_mode: 'Raast',
   deposit_mode: 'Online Protected Deposit',
   bridal_priority: false,
   ref_code: makeRef(),
@@ -69,21 +78,40 @@ const readStorage = (key: string, fallback: string) => {
   }
 };
 
+function addMinutesToTime(startTime: string, minutes: number): string {
+  const [h, m] = String(startTime || '10:00').split(':').map(Number);
+  const total = Math.min(23 * 60 + 45, (Number.isFinite(h) ? h : 10) * 60 + (Number.isFinite(m) ? m : 0) + minutes);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 export default function SalonStudioPage() {
   const { theme, toggleTheme } = useTheme();
   const { settings, setSettings } = useBusinessSettings();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isLight = theme === 'light';
 
-  const [view, setView] = useState<SalonView>('dashboard');
-  const [calendarView, setCalendarView] = useState<'day' | '3day' | 'week' | 'month'>('week');
+  const initialViewParam = searchParams.get('view') as SalonView | null;
+  const [view, setView] = useState<SalonView>(
+    initialViewParam && VALID_VIEWS.has(initialViewParam) ? initialViewParam : 'dashboard',
+  );
+  const [teamTab, setTeamTab] = useState<TeamSubTab>('members');
+  const [guestAutoCreate, setGuestAutoCreate] = useState(false);
+
+  const [calendarView, setCalendarView] = useState<CalendarViewMode>('week');
   const [date, setDate] = useState(today());
   const [simpleMode, setSimpleMode] = useState(() => readStorage('pbn-salon-simple', 'true') !== 'false');
-  const [dockMode, setDockMode] = useState<'pill' | 'sidebar'>(() => readStorage('pbn-salon-dock-mode', 'pill') === 'sidebar' ? 'sidebar' : 'pill');
+  const [dockMode, setDockMode] = useState<'pill' | 'sidebar'>(() =>
+    readStorage('pbn-salon-dock-mode', 'pill') === 'sidebar' ? 'sidebar' : 'pill',
+  );
   const [modules, setModules] = useState<string[]>(() => salonModulesFromCustomFields(settings.customFields));
 
   const [objects, setObjects] = useState<any[]>([]);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [stylists, setStylists] = useState<any[]>([]);
+  const [chairs, setChairs] = useState<any[]>([]);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [timeOff, setTimeOff] = useState<any[]>([]);
+  const [services, setServices] = useState<any[]>([]);
   const [dashboard, setDashboard] = useState<any>(null);
   const [bridal, setBridal] = useState<any[]>([]);
   const [waitlist, setWaitlist] = useState<any[]>([]);
@@ -96,6 +124,8 @@ export default function SalonStudioPage() {
   const [message, setMessage] = useState('');
   const [applyOpen, setApplyOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [availableSlots, setAvailableSlots] = useState<Array<{ startTime: string; endTime: string }>>([]);
   const [detailsOpen, setDetailsOpen] = useState<any>(null);
   const [form, setForm] = useState(emptyForm);
   const [optional, setOptional] = useState(emptyOptional);
@@ -106,38 +136,42 @@ export default function SalonStudioPage() {
   const applied = objects.length > 0;
   const advanced = !simpleMode;
 
+  function dataOf(response: any) {
+    return response?.data?.data ?? response?.data ?? {};
+  }
+
+  function navigateView(nextView: SalonView, subTab?: string) {
+    setView(nextView);
+    if (nextView === 'team' && subTab && ['members', 'chairs', 'shifts', 'time-off'].includes(subTab)) {
+      setTeamTab(subTab as TeamSubTab);
+    }
+    setGuestAutoCreate(nextView === 'guests' && subTab === 'create');
+  }
+
   const loadCalendar = async () => {
     const start = addDays(today(), -30);
     const end = addDays(today(), 90);
-    const [calendarRes, dashboardRes, profileRes, bridalRes, waitlistRes] = await Promise.all([
+    const [calendarRes, dashboardRes, profileRes, bridalRes, waitlistRes, servicesRes] = await Promise.all([
       apiClient.get('/salon/calendar', { params: { start, end } }),
       apiClient.get('/salon/dashboard'),
       apiClient.get('/salon/profile'),
       apiClient.get('/salon/bridal'),
       apiClient.get('/salon/waitlist'),
+      apiClient.get('/salon/services').catch(() => ({ data: { data: { services: [] } } })),
     ]);
-    const dataOf = (response: any) => response?.data?.data ?? response?.data ?? {};
-    setAppointments(dataOf(calendarRes)?.appointments ?? []);
-    setStylists(dataOf(calendarRes)?.stylists ?? []);
+    const cal = dataOf(calendarRes);
+    setAppointments(cal?.appointments ?? []);
+    setStylists(cal?.stylists ?? []);
+    setChairs(cal?.chairs ?? []);
+    setShifts(cal?.shifts ?? []);
+    setTimeOff(cal?.timeOff ?? []);
     setDashboard(dataOf(dashboardRes));
     const loadedProfile = dataOf(profileRes)?.profile ?? {};
     setProfileForm(loadedProfile);
     setTemplates(getWaTemplates(loadedProfile));
     setBridal(dataOf(bridalRes)?.deals ?? []);
     setWaitlist(dataOf(waitlistRes)?.entries ?? []);
-  };
-
-  const saveTemplates = async (next: WaTemplate[]) => {
-    setTemplates(next);
-    try {
-      const response = await apiClient.put('/salon/profile', { profile: { ...profileForm, whatsappTemplates: next } });
-      const saved = response.data?.data?.profile ?? { ...profileForm, whatsappTemplates: next };
-      setProfileForm(saved);
-      setMessage('WhatsApp templates saved.');
-      await loadCalendar();
-    } catch (err: any) {
-      setMessage(err?.response?.data?.error ?? 'Could not save WhatsApp templates.');
-    }
+    setServices(dataOf(servicesRes)?.services ?? []);
   };
 
   const loadTeam = async () => {
@@ -159,8 +193,7 @@ export default function SalonStudioPage() {
     try {
       const [objectsRes] = await Promise.all([apiClient.get('/salon/objects')]);
       setObjects(dataOf(objectsRes)?.objects ?? []);
-      await loadCalendar();
-      await loadTeam();
+      await Promise.all([loadCalendar(), loadTeam()]);
     } catch (err: any) {
       setMessage(err?.response?.data?.error ?? 'Could not load the salon studio.');
     } finally {
@@ -177,9 +210,50 @@ export default function SalonStudioPage() {
     setModules(salonModulesFromCustomFields(settings.customFields));
   }, [settings.customFields]);
 
-  function dataOf(response: any) {
-    return response?.data?.data ?? response?.data ?? {};
-  }
+  // Fetch live bookable slots when the New Booking sheet is open
+  useEffect(() => {
+    if (!createOpen || !form.start_at) return;
+    let active = true;
+    const matchedSvc = services.find(
+      (s) => String(s.data?.service_name ?? '').toLowerCase() === form.service.trim().toLowerCase(),
+    );
+    const durationMin = Number(matchedSvc?.data?.duration_min ?? 60);
+    const bufferMin = Number(matchedSvc?.data?.buffer_min ?? 0);
+    apiClient
+      .get('/salon/availability', {
+        params: {
+          date: form.start_at,
+          durationMin,
+          bufferMin,
+          ...(form.stylist_id ? { stylistId: form.stylist_id } : {}),
+          ...(form.stylist ? { stylist: form.stylist } : {}),
+          ...(form.chair_id ? { chairId: form.chair_id } : {}),
+          ...(form.chair ? { chair: form.chair } : {}),
+        },
+      })
+      .then((res) => {
+        if (active) setAvailableSlots(res.data?.data?.slots ?? []);
+      })
+      .catch(() => {
+        if (active) setAvailableSlots([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [createOpen, form.start_at, form.service, form.stylist, form.stylist_id, form.chair, form.chair_id, services]);
+
+  const saveTemplates = async (next: WaTemplate[]) => {
+    setTemplates(next);
+    try {
+      const response = await apiClient.put('/salon/profile', { profile: { ...profileForm, whatsappTemplates: next } });
+      const saved = response.data?.data?.profile ?? { ...profileForm, whatsappTemplates: next };
+      setProfileForm(saved);
+      setMessage('WhatsApp templates saved.');
+      await loadCalendar();
+    } catch (err: any) {
+      setMessage(err?.response?.data?.error ?? 'Could not save WhatsApp templates.');
+    }
+  };
 
   function toggleModule(id: SalonModuleId) {
     const enabled = modules.includes(id);
@@ -195,7 +269,7 @@ export default function SalonStudioPage() {
       try {
         window.localStorage.setItem('pbn-salon-simple', next ? 'true' : 'false');
       } catch {
-        // The session still works if storage is blocked.
+        // Ignore storage errors
       }
       return next;
     });
@@ -207,45 +281,82 @@ export default function SalonStudioPage() {
       try {
         window.localStorage.setItem('pbn-salon-dock-mode', next);
       } catch {
-        // Ignore storage failures; the current mode still works.
+        // Ignore storage errors
       }
       return next;
     });
   }
 
   function openCreate(prefill?: Record<string, string>) {
-    setForm((current) => ({
+    const matchedStylist = prefill?.stylist
+      ? stylists.find((s) => s.name === prefill.stylist)
+      : null;
+    const matchedChair = prefill?.chair
+      ? chairs.find((c) => c.name === prefill.chair)
+      : null;
+    const startTime = prefill?.start_time ?? '10:00';
+    setForm({
       ...emptyForm(),
       ...(prefill ?? {}),
-      start_at: prefill?.start_at ?? current.start_at ?? today(),
-      start_time: prefill?.start_time ?? current.start_time ?? '10:00',
-      stylist: prefill?.stylist ?? current.stylist ?? '',
-      chair: prefill?.chair ?? current.chair ?? '',
-    }));
+      start_at: prefill?.start_at ?? prefill?.date ?? date ?? today(),
+      start_time: startTime,
+      end_time: addMinutesToTime(startTime, 60),
+      stylist: prefill?.stylist ?? '',
+      stylist_id: matchedStylist?.id ?? '',
+      chair: prefill?.chair ?? '',
+      chair_id: matchedChair?.id ?? '',
+    });
     setOptional(emptyOptional());
+    setCreateError('');
     setMoreDetailsOpen(false);
     setCreateOpen(true);
+  }
+
+  function handleServiceChange(serviceName: string) {
+    const matched = services.find((s) => String(s.data?.service_name ?? '') === serviceName);
+    const dur = Number(matched?.data?.duration_min ?? 60);
+    const price = Number(matched?.data?.price_pkr ?? 0);
+    const rule = String(matched?.data?.deposit_rule ?? '');
+    let depositAmount = form.deposit_amount;
+    if (rule.endsWith('%')) {
+      const pct = Number(rule.replace('%', '').trim());
+      if (Number.isFinite(pct) && price > 0) depositAmount = String(Math.round((price * pct) / 100));
+    } else if (/\d+/.test(rule)) {
+      const fixed = Number(rule.replace(/[^\d.]/g, ''));
+      if (Number.isFinite(fixed)) depositAmount = String(fixed);
+    }
+    setForm((current) => ({
+      ...current,
+      service: serviceName,
+      end_time: addMinutesToTime(current.start_time, dur),
+      deposit_amount: depositAmount,
+      chair: matched?.data?.required_chair_room || current.chair,
+    }));
   }
 
   async function createAppointment() {
     if (!appointmentObject) return;
     setSaving(true);
+    setCreateError('');
     try {
+      const isCash = form.deposit_mode === 'Cash at Salon';
       const payload = {
         guest_name: form.guest_name.trim(),
         guest_phone: form.guest_phone.trim(),
         service: form.service.trim(),
         stylist: form.stylist.trim(),
+        stylist_id: form.stylist_id,
         chair: form.chair.trim(),
+        chair_id: form.chair_id,
         start_at: form.start_at,
         start_time: form.start_time,
         end_at: form.end_at || form.start_at,
-        end_time: form.end_time || form.start_time,
-        status: 'Deposit Pending',
+        end_time: form.end_time || addMinutesToTime(form.start_time, 60),
+        status: isCash ? 'Confirmed' : 'Deposit Pending',
         deposit_mode: form.deposit_mode,
-        deposit_status: form.deposit_mode === 'Cash at Salon' ? 'CASH_AT_SALON' : 'DEPOSIT_PENDING',
-        payment_mode: form.payment_mode,
-        deposit_amount: form.deposit_mode === 'Cash at Salon' ? 0 : Number(form.deposit_amount) || 0,
+        deposit_status: isCash ? 'CASH_AT_SALON' : 'DEPOSIT_PENDING',
+        payment_mode: isCash ? 'Cash at Salon' : (form.payment_mode === 'Cash at Salon' ? 'Raast' : form.payment_mode),
+        deposit_amount: isCash ? 0 : Number(form.deposit_amount) || 0,
         deposit_paid: false,
         preferred_stylist: optional.preferred_stylist.trim(),
         color_formula: optional.color_formula.trim(),
@@ -255,33 +366,33 @@ export default function SalonStudioPage() {
         rebook_cadence: optional.rebook_cadence.trim(),
         bridal_priority: Boolean(form.bridal_priority),
         ref_code: form.ref_code || makeRef(),
-        recovery_status: 'Not applicable',
       };
-      await apiClient.post(`/crm/builder/objects/${appointmentObject.id}/records`, { data: payload });
+      await apiClient.post('/salon/appointments', payload);
       setCreateOpen(false);
-      setMessage('Appointment added. Send the WhatsApp link to lock the deposit.');
+      setMessage(isCash ? 'Appointment added (Cash at Salon).' : 'Appointment added. Share the WhatsApp link to lock the protected deposit.');
       await load();
     } catch (err: any) {
-      setMessage(err?.response?.data?.error ?? 'Could not add the appointment.');
+      const msg = err?.response?.data?.error ?? 'Could not add the appointment.';
+      setCreateError(msg);
+      setMessage(msg);
     } finally {
       setSaving(false);
     }
   }
 
   async function handleCalendarAction(action: string) {
-    // Calendar-level actions. Route the real scheduling/team surfaces so the
-    // Actions menu is live instead of a "next salon update" stub.
     if (action === 'view-team-member') {
-      setView('team');
-      setMessage('Opening the Team workspace.');
+      navigateView('team', 'members');
       return;
     }
-    if (action === 'edit-shift' || action === 'add-time-off') {
-      setView('team');
-      setMessage('Shifts and time-off are managed in the Team workspace.');
+    if (action === 'edit-shift') {
+      navigateView('team', 'shifts');
       return;
     }
-    setMessage('That action is not available yet.');
+    if (action === 'add-time-off') {
+      navigateView('team', 'time-off');
+      return;
+    }
   }
 
   async function runAction(action: string, appointment: any) {
@@ -355,6 +466,8 @@ export default function SalonStudioPage() {
           <SalonCalendar
             appointments={appointments}
             stylists={stylists}
+            chairs={chairs}
+            timeOff={timeOff}
             date={date}
             view={calendarView}
             onDateChange={setDate}
@@ -369,84 +482,88 @@ export default function SalonStudioPage() {
           <SalonCalendar
             appointments={appointments}
             stylists={stylists}
+            chairs={chairs}
+            timeOff={timeOff}
             date={date}
             view="day"
             onDateChange={setDate}
-            onViewChange={setCalendarView}
+            onViewChange={(v) => {
+              setCalendarView(v);
+              if (v !== 'day') navigateView('calendar');
+            }}
             onOpen={setDetailsOpen}
             onAdd={openCreate}
             onAction={handleCalendarAction}
           />
         );
+      case 'services':
+        return (
+          <SalonServicesPage
+            chairs={chairs}
+            onMessage={setMessage}
+            onServicesChanged={loadCalendar}
+          />
+        );
+      case 'deposits':
+        return (
+          <SalonDepositsPanel
+            appointments={appointments}
+            onRefresh={loadCalendar}
+            onMessage={setMessage}
+            onOpenAppointment={setDetailsOpen}
+          />
+        );
+      case 'bridal':
+      case 'waitlist':
+        return (
+          <SalonBridalWaitlistPage
+            mode={view}
+            bridal={bridal}
+            waitlist={waitlist}
+            appointments={appointments}
+            services={services}
+            stylists={stylists}
+            onRefresh={loadCalendar}
+            onMessage={setMessage}
+          />
+        );
+      case 'trust':
+        return <SalonTrustPassportPanel onMessage={setMessage} />;
       case 'addons':
-        return <SalonAddOnsPage modules={modules} onToggle={toggleModule} />;
+        return (
+          <SalonAddOnsPage
+            modules={modules}
+            appointments={appointments}
+            onToggle={toggleModule}
+            onNavigate={(next) => navigateView(next)}
+            onMessage={setMessage}
+          />
+        );
       case 'team':
         return (
           <SalonTeamPage
             members={team}
+            chairs={chairs}
+            shifts={shifts}
+            timeOff={timeOff}
             loading={teamLoading}
             error={teamError}
+            initialTab={teamTab}
             onRefresh={loadTeam}
+            onSchedulingRefresh={loadCalendar}
+            onNavigate={(next) => navigateView(next)}
             onMessage={setMessage}
           />
         );
       case 'guests':
       case 'reminders':
-        return <SalonRecordsPage kind={view} />;
-      case 'bridal':
         return (
-          <div className="salon-panel-grid">
-            <section className="salon-card">
-              <div className="salon-card-heading">
-                <div>
-                  <h2>Bridal &amp; events</h2>
-                  <p className="salon-muted">Inquiry, trial, advance deposit, confirmed, event day, completed.</p>
-                </div>
-                <span className="salon-pill salon-pill--neutral">{bridal.length} deals</span>
-              </div>
-              {bridal.length === 0 ? (
-                <EmptyState icon="favorite" title="No bridal or event deals" description="Log a bridal trial or event inquiry; the pipeline tracks the full journey." />
-              ) : (
-                <div className="salon-list">
-                  {bridal.map((deal) => (
-                    <div key={deal.id} className="salon-list-row">
-                      <span className="salon-list-time">{deal.eventDate ?? 'Date TBD'}</span>
-                      <span className="salon-list-main">
-                        <span className="salon-list-title">{deal.data?.guest_name || 'Bridal guest'}</span>
-                        <span className="salon-list-sub">{deal.data?.package_items || 'Package TBD'} · {deal.stage}</span>
-                      </span>
-                      <span className="salon-pill salon-pill--neutral">{formatPkr(deal.totalPkr)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-            <section className="salon-card">
-              <div className="salon-card-heading">
-                <div>
-                  <h2>Waitlist</h2>
-                  <p className="salon-muted">Waiting guests and last-minute openings</p>
-                </div>
-                <span className="salon-pill salon-pill--neutral">{waitlist.filter((entry) => entry.status === 'Waiting').length} waiting</span>
-              </div>
-              {waitlist.length === 0 ? (
-                <EmptyState icon="pending" title="Waitlist is empty" description="When an appointment is cancelled, release the slot and offer it to the first waiting guest." />
-              ) : (
-                <div className="salon-list">
-                  {waitlist.map((entry) => (
-                    <div key={entry.id} className="salon-list-row">
-                      <span className="salon-list-time">{entry.preferredWindow ?? 'Window TBD'}</span>
-                      <span className="salon-list-main">
-                        <span className="salon-list-title">{entry.data?.guest_name || 'Waitlist guest'}</span>
-                        <span className="salon-list-sub">{entry.data?.desired_service || 'Service TBD'} · {entry.data?.desired_stylist || 'Any stylist'}</span>
-                      </span>
-                      <span className={`salon-pill ${entry.status === 'Claimed' ? 'salon-pill--active' : 'salon-pill--neutral'}`}>{entry.status}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
+          <SalonRecordsPage
+            kind={view}
+            initialCreateOpen={view === 'guests' && guestAutoCreate}
+            onBack={() => navigateView('dashboard')}
+            onMessage={setMessage}
+          />
         );
       case 'monetization':
         return (
@@ -469,7 +586,11 @@ export default function SalonStudioPage() {
                 <span>Prepaid credits</span>
                 <span>{profileForm.prepaidCredits ?? 0}</span>
               </div>
-              <Button variant="secondary" onClick={() => setView('settings')}>Open billing settings</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => navigateView('settings')}>Open billing settings</Button>
+                <Button variant="secondary" onClick={() => navigateView('deposits')}>Review pending deposits</Button>
+                <Button variant="secondary" onClick={() => navigateView('trust')}>Trust Passport</Button>
+              </div>
             </section>
             <section className="salon-card">
               <div className="salon-card-heading">
@@ -488,7 +609,7 @@ export default function SalonStudioPage() {
                 <span>EasyPaisa</span>
                 <span>{profileForm.merchantDeposit?.easyPaisa || '—'}</span>
               </div>
-              <Button variant="secondary" onClick={() => setView('settings')}>Edit payout details</Button>
+              <Button variant="secondary" onClick={() => navigateView('settings')}>Edit payout details</Button>
             </section>
             <div className="salon-quiet-strip">
               <span>Pabandi never holds or fronts PKR. The guest pays the merchant directly.</span>
@@ -508,7 +629,7 @@ export default function SalonStudioPage() {
               <div className="salon-card-heading">
                 <div>
                   <h2>Salon profile &amp; payout</h2>
-                  <p className="salon-muted">These details are used for protected-deposit receipts and merchant payouts.</p>
+                  <p className="salon-muted">Direct-to-merchant Raast, IBAN, JazzCash and EasyPaisa details for protected deposits.</p>
                 </div>
                 <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</Button>
               </div>
@@ -527,9 +648,10 @@ export default function SalonStudioPage() {
                 <Input label="Prepaid credits" type="number" value={profileForm.prepaidCredits ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, prepaidCredits: Number(event.target.value) }))} />
               </div>
               <div className="salon-quiet-strip">
-                <span>Protected Deposits · Verified receipts · Built for humans and AI agents</span>
+                <span>Protected Deposits · Verified receipts · Pabandi never holds or fronts PKR</span>
                 <div className="salon-quiet-actions">
-                  <Link to="/trust/passports">Trust Passport</Link>
+                  <button type="button" className="underline" onClick={() => navigateView('trust')}>Salon Trust Passport</button>
+                  <Link to="/trust/passports">Open Trust OS</Link>
                 </div>
               </div>
             </section>
@@ -538,7 +660,7 @@ export default function SalonStudioPage() {
               <div className="salon-card-heading">
                 <div>
                   <h2>Workspace preferences</h2>
-                  <p className="salon-muted">Simple Mode is the default. Advanced adds the deeper metrics and beta modules.</p>
+                  <p className="salon-muted">Simple Mode is the default. Advanced reveals Bridal, Waitlist, Monetization, Billing and Trust Passport.</p>
                 </div>
                 <div className="salon-toggle-stack">
                   <button type="button" className={`salon-toggle ${simpleMode ? 'is-on' : ''}`} onClick={toggleSimpleMode} aria-pressed={simpleMode}>
@@ -570,6 +692,7 @@ export default function SalonStudioPage() {
             advanced={advanced}
             onOpenAppointment={setDetailsOpen}
             onAdd={openCreate}
+            onNavigate={(next) => navigateView(next)}
           />
         );
     }
@@ -583,7 +706,7 @@ export default function SalonStudioPage() {
         advanced={advanced}
         modules={modules}
         activeView={view}
-        onNavigate={setView}
+        onNavigate={navigateView}
         onToggleSimple={toggleSimpleMode}
         onToggleDockMode={toggleDockMode}
         onToggleTheme={toggleTheme}
@@ -601,10 +724,13 @@ export default function SalonStudioPage() {
         <div className="salon-studio__tools">
           <BusinessSwitcher />
           <span className="salon-pill salon-pill--neutral">{date}</span>
-          <Button variant="secondary" onClick={toggleSimpleMode} aria-label={advanced ? 'Simple mode' : 'Advanced / Full CRM'}>{advanced ? 'Simple mode' : 'Advanced / Full CRM'}</Button>
+          <Button variant="secondary" onClick={toggleSimpleMode} aria-label={advanced ? 'Simple mode' : 'Advanced / Full CRM'}>
+            {advanced ? 'Simple mode' : 'Advanced / Full CRM'}
+          </Button>
           <Button variant="ghost" onClick={toggleDockMode}>{dockMode === 'pill' ? 'Pill dock' : 'Expanded sidebar'}</Button>
           <Button variant="ghost" onClick={toggleTheme}>{isLight ? 'Dark theme' : 'Light theme'}</Button>
-          {advanced ? <Button variant="ghost" onClick={() => setView('monetization')}>Monetization</Button> : null}
+          {advanced ? <Button variant="ghost" onClick={() => navigateView('monetization')}>Monetization</Button> : null}
+          {advanced ? <Button variant="ghost" onClick={() => navigateView('trust')}>Trust Passport</Button> : null}
           <Button onClick={() => openCreate()}>+ New booking</Button>
         </div>
       </header>
@@ -640,11 +766,11 @@ export default function SalonStudioPage() {
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
         title="New booking"
-        description="Start with the essentials. Add colour, allergies, notes or rebook cadence under More details."
+        description="Checked automatically against shifts, time off, chairs and existing bookings."
         footer={
           <>
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button type="button" onClick={createAppointment} disabled={saving}>{saving ? 'Saving…' : 'Add booking'}</Button>
+            <Button type="button" onClick={createAppointment} disabled={saving}>{saving ? 'Checking & saving…' : 'Add booking'}</Button>
           </>
         }
       >
@@ -656,22 +782,128 @@ export default function SalonStudioPage() {
           }}
           className="space-y-4"
         >
+          {createError ? <div className="salon-error" role="alert">{createError}</div> : null}
+
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Guest name *" value={form.guest_name} onChange={(event) => setForm((current) => ({ ...current, guest_name: event.target.value }))} required />
-            <Input label="WhatsApp phone" value={form.guest_phone} onChange={(event) => setForm((current) => ({ ...current, guest_phone: event.target.value }))} placeholder="03001234567" />
-            <Input label="Service *" value={form.service} onChange={(event) => setForm((current) => ({ ...current, service: event.target.value }))} required />
-            <Input label="Stylist" value={form.stylist} onChange={(event) => setForm((current) => ({ ...current, stylist: event.target.value }))} />
-            <Input label="Chair / room" value={form.chair} onChange={(event) => setForm((current) => ({ ...current, chair: event.target.value }))} />
-            <Input label="Start date *" type="date" value={form.start_at} onChange={(event) => setForm((current) => ({ ...current, start_at: event.target.value }))} required />
-            <Input label="Start time" type="time" value={form.start_time} onChange={(event) => setForm((current) => ({ ...current, start_time: event.target.value }))} />
-            <Input label="End date" type="date" value={form.end_at} onChange={(event) => setForm((current) => ({ ...current, end_at: event.target.value }))} />
-            <Input label="End time" type="time" value={form.end_time} onChange={(event) => setForm((current) => ({ ...current, end_time: event.target.value }))} />
-            <Input label="Deposit PKR" type="number" value={form.deposit_amount} onChange={(event) => setForm((current) => ({ ...current, deposit_amount: event.target.value }))} />
-            <Input label="Deposit mode" value={form.deposit_mode} readOnly />
+            <Input label="Guest name *" value={form.guest_name} onChange={(e) => setForm((c) => ({ ...c, guest_name: e.target.value }))} required />
+            <Input label="WhatsApp phone" value={form.guest_phone} onChange={(e) => setForm((c) => ({ ...c, guest_phone: e.target.value }))} placeholder="03001234567" />
+
+            <div>
+              <Input
+                label="Service *"
+                value={form.service}
+                onChange={(e) => handleServiceChange(e.target.value)}
+                list="salon-service-options"
+                placeholder="Haircut, Bridal Makeup…"
+                required
+              />
+              <datalist id="salon-service-options">
+                {services.map((s) => (
+                  <option key={s.id} value={s.data?.service_name || ''} />
+                ))}
+              </datalist>
+            </div>
+
+            <label className="block text-sm font-medium">
+              Stylist
+              <select
+                className="salon-select mt-1 w-full"
+                value={form.stylist}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  const st = stylists.find((s) => s.name === name);
+                  setForm((c) => ({ ...c, stylist: name, stylist_id: st?.id ?? '' }));
+                }}
+              >
+                <option value="">Any available stylist</option>
+                {stylists.filter((s) => s.active !== false).map((s) => (
+                  <option key={s.id} value={s.name}>{s.name}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block text-sm font-medium">
+              Chair / room
+              <select
+                className="salon-select mt-1 w-full"
+                value={form.chair}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  const ch = chairs.find((c) => c.name === name);
+                  setForm((c) => ({ ...c, chair: name, chair_id: ch?.id ?? '' }));
+                }}
+              >
+                <option value="">Any chair / room</option>
+                {chairs.filter((c) => c.active !== false).map((c) => (
+                  <option key={c.id} value={c.name}>{c.name} ({c.type})</option>
+                ))}
+              </select>
+            </label>
+
+            <Input label="Start date *" type="date" value={form.start_at} onChange={(e) => setForm((c) => ({ ...c, start_at: e.target.value }))} required />
+            <Input label="Start time" type="time" value={form.start_time} onChange={(e) => setForm((c) => ({ ...c, start_time: e.target.value, end_time: addMinutesToTime(e.target.value, 60) }))} />
+            <Input label="End time" type="time" value={form.end_time} onChange={(e) => setForm((c) => ({ ...c, end_time: e.target.value }))} />
+
+            <ClaySelect
+              label="Deposit mode"
+              value={form.deposit_mode}
+              options={[
+                { value: 'Online Protected Deposit', label: 'Online Protected Deposit' },
+                { value: 'Cash at Salon', label: 'Cash at Salon' },
+              ]}
+              onChange={(val) =>
+                setForm((c) => ({
+                  ...c,
+                  deposit_mode: val,
+                  payment_mode: val === 'Cash at Salon' ? 'Cash at Salon' : (c.payment_mode === 'Cash at Salon' ? 'Raast' : c.payment_mode),
+                  deposit_amount: val === 'Cash at Salon' ? '0' : c.deposit_amount,
+                }))
+              }
+            />
+
+            {form.deposit_mode === 'Online Protected Deposit' ? (
+              <>
+                <Input label="Deposit PKR" type="number" value={form.deposit_amount} onChange={(e) => setForm((c) => ({ ...c, deposit_amount: e.target.value }))} />
+                <ClaySelect
+                  label="Payment rail"
+                  value={form.payment_mode}
+                  options={[
+                    { value: 'Raast', label: 'Raast / IBAN' },
+                    { value: 'JazzCash', label: 'JazzCash' },
+                    { value: 'EasyPaisa', label: 'EasyPaisa' },
+                  ]}
+                  onChange={(val) => setForm((c) => ({ ...c, payment_mode: val }))}
+                />
+              </>
+            ) : null}
           </div>
+
+          {availableSlots.length > 0 ? (
+            <div className="rounded-xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-3">
+              <p className="salon-eyebrow mb-2">Open slots on {form.start_at}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {availableSlots.slice(0, 12).map((slot) => (
+                  <button
+                    key={slot.startTime}
+                    type="button"
+                    onClick={() => setForm((c) => ({ ...c, start_time: slot.startTime, end_time: slot.endTime }))}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-mono ${
+                      form.start_time === slot.startTime
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold'
+                        : 'border-[var(--pbn-border)] text-[var(--pbn-text)]'
+                    }`}
+                  >
+                    {slot.startTime}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <p className="text-xs text-[var(--pbn-text-muted)]">
-            Online Protected Deposit locks the slot with a deposit. Cash at Salon collects at the counter.
+            Online Protected Deposit sends the guest directly to your Raast / IBAN / JazzCash / EasyPaisa account. Pabandi never holds or fronts PKR.
           </p>
+
           <button
             type="button"
             onClick={() => setMoreDetailsOpen((current) => !current)}
@@ -681,19 +913,20 @@ export default function SalonStudioPage() {
             {moreDetailsOpen ? 'Hide details' : 'More details'}
             <span className="material-symbols-outlined">{moreDetailsOpen ? 'expand_less' : 'expand_more'}</span>
           </button>
+
           {moreDetailsOpen ? (
             <div className="grid gap-3 rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4 sm:grid-cols-2">
-              <Input label="Preferred stylist" value={optional.preferred_stylist} onChange={(event) => setOptional((current) => ({ ...current, preferred_stylist: event.target.value }))} />
-              <Input label="Color formula / history" value={optional.color_formula} onChange={(event) => setOptional((current) => ({ ...current, color_formula: event.target.value }))} />
-              <Input label="Allergies" value={optional.allergies} onChange={(event) => setOptional((current) => ({ ...current, allergies: event.target.value }))} />
-              <Input label="Bridal trial / event date" type="date" value={optional.bridal_trial_date} onChange={(event) => setOptional((current) => ({ ...current, bridal_trial_date: event.target.value }))} />
-              <Input label="Notes" value={optional.notes} onChange={(event) => setOptional((current) => ({ ...current, notes: event.target.value }))} />
-              <Input label="Rebook cadence" value={optional.rebook_cadence} onChange={(event) => setOptional((current) => ({ ...current, rebook_cadence: event.target.value }))} />
+              <Input label="Preferred stylist" value={optional.preferred_stylist} onChange={(e) => setOptional((c) => ({ ...c, preferred_stylist: e.target.value }))} />
+              <Input label="Color formula / history" value={optional.color_formula} onChange={(e) => setOptional((c) => ({ ...c, color_formula: e.target.value }))} />
+              <Input label="Allergies" value={optional.allergies} onChange={(e) => setOptional((c) => ({ ...c, allergies: e.target.value }))} />
+              <Input label="Bridal trial / event date" type="date" value={optional.bridal_trial_date} onChange={(e) => setOptional((c) => ({ ...c, bridal_trial_date: e.target.value }))} />
+              <Input label="Notes" value={optional.notes} onChange={(e) => setOptional((c) => ({ ...c, notes: e.target.value }))} />
+              <Input label="Rebook cadence" value={optional.rebook_cadence} onChange={(e) => setOptional((c) => ({ ...c, rebook_cadence: e.target.value }))} />
               <label className="flex items-center gap-2 text-sm text-[var(--pbn-text-muted)]">
-                <input type="checkbox" checked={form.bridal_priority} onChange={(event) => setForm((current) => ({ ...current, bridal_priority: event.target.checked }))} />
+                <input type="checkbox" checked={form.bridal_priority} onChange={(e) => setForm((c) => ({ ...c, bridal_priority: e.target.checked }))} />
                 Bridal priority
               </label>
-              <Input label="Ref code" value={form.ref_code} onChange={(event) => setForm((current) => ({ ...current, ref_code: event.target.value }))} />
+              <Input label="Ref code" value={form.ref_code} onChange={(e) => setForm((c) => ({ ...c, ref_code: e.target.value }))} />
             </div>
           ) : null}
         </form>
@@ -703,6 +936,7 @@ export default function SalonStudioPage() {
         appointment={detailsOpen}
         onClose={() => setDetailsOpen(null)}
         onAction={runAction}
+        onRescheduled={load}
         onMessage={setMessage}
         salonName={profileForm.accountTitle || profileForm.merchantDeposit?.accountTitle || profileForm.salon_name || ''}
       />

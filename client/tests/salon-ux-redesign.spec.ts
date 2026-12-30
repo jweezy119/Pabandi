@@ -137,6 +137,11 @@ async function mockSalonApi(page: import('@playwright/test').Page) {
   await page.route('**/api/v1/salon/dashboard', (route) => route.fulfill({ json: { success: true, data: DASHBOARD } }));
   await page.route('**/api/v1/salon/profile', (route) => route.fulfill({ json: { success: true, data: { profile: PROFILE } } }));
   await page.route('**/api/v1/salon/services', (route) => route.fulfill({ json: { success: true, data: { services: [] } } }));
+  await page.route('**/api/v1/salon/availability*', (route) => route.fulfill({ json: { success: true, data: { slots: [] } } }));
+  await page.route('**/api/v1/salon/appointments', (route) => {
+    if (route.request().method() === 'POST') return route.fulfill({ status: 201, json: { success: true, data: { id: 'appt_new', data: route.request().postDataJSON() } } });
+    return route.continue();
+  });
   await page.route('**/crm/builder/objects/obj_appointments/records', (route) => {
     if (route.request().method() === 'POST') return route.fulfill({ json: { success: true, data: { id: 'appt_new' } } });
     return route.fulfill({ json: { success: true, data: { objects: SUITE_OBJECTS } } });

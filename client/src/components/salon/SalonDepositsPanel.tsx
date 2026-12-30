@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import { apiClient } from '../../services/api';
+import { Button, EmptyState, Input, Sheet } from '../primitives';
+
+const formatPkr = (value: number) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
+
+export default function SalonDepositsPanel({
+  appointments,
+  onRefresh,
+  onMessage,
+  onOpenAppointment,
+}: {
+  appointments: any[];
+  onRefresh: () => void;
+  onMessage: (msg: string) => void;
+  onOpenAppointment: (appt: any) => void;
+}) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<any | null>(null);
+  const [rejectReason, setRejectReason] = useState('Receipt reference could not be matched. Please re-upload.');
+
+  const pending = appointments.filter((a) => {
+    const raw = String(a.data?.deposit_status ?? a.depositStatus ?? '');
+    if (['Cancelled', 'No-Show', 'Completed'].includes(String(a.status ?? ''))) return false;
+    return ['DEPOSIT_PENDING', 'Pending', 'Deposit pending', 'NEEDS_RETRY'].includes(raw) && !a.data?.deposit_paid;
+  });
+
+  const confirmed = appointments.filter((a) => a.depositStatus === 'Paid' || a.data?.deposit_paid === true);
+  const cashOnly = appointments.filter((a) => a.depositStatus === 'Cash at Salon' || a.data?.payment_mode === 'Cash at Salon');
+
+  async function confirmDeposit(appt: any) {
+    setBusyId(appt.id);
+    try {
+      const res = await apiClient.post(`/salon/appointments/${encodeURIComponent(appt.id)}/action`, {
+        action: 'confirm_deposit',
+        source: appt.paymentMode === 'Cash at Salon' ? 'cash' : 'merchant_transfer',
+      });
+      onMessage(res.data?.idempotent ? 'Deposit was already confirmed.' : 'Protected deposit confirmed and slot locked.');
+      await onRefresh();
+    } catch (err: any) {
+      onMessage(err?.response?.data?.error ?? 'Could not confirm deposit.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function submitReject() {
+    if (!rejectTarget) return;
+    setBusyId(rejectTarget.id);
+    try {
+      await apiClient.post(`/salon/appointments/${encodeURIComponent(rejectTarget.id)}/action`, {
+        action: 'reject_deposit',
+        reason: rejectReason.trim() || 'Receipt needs retry.',
+      });
+      setRejectTarget(null);
+      onMessage('Deposit marked as Needs Retry. Share the booking link so the guest can re-submit.');
+      await onRefresh();
+    } catch (err: any) {
+      onMessage(err?.response?.data?.error ?? 'Could not update deposit status.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="salon-team">
+      <div className="salon-dashboard__head">
+        <div>
+          <p className="salon-eyebrow">Protected Deposits</p>
+          <h1 className="salon-display">Deposit Review Queue</h1>
+          <p className="salon-subhead">
+            Verify direct-to-merchant Raast, IBAN, JazzCash or EasyPaisa receipts to lock slots. Pabandi never holds or fronts PKR.
+          </p>
+        </div>
+        <div className="salon-dashboard__actions">
+          <span className="salon-pill salon-pill--neutral">{pending.length} pending</span>
+          <span className="salon-pill salon-pill--active">{confirmed.length} confirmed</span>
+          <span className="salon-pill salon-pill--neutral">{cashOnly.length} cash at salon</span>
+        </div>
+      </div>
+
+      {pending.length === 0 ? (
+        <EmptyState
+          icon="verified"
+          title="No pending deposits"
+          description="All submitted protected deposits are verified. New Raast/JazzCash/EasyPaisa receipts appear here for 1-tap confirmation."
+        />
+      ) : (
+        <div className="salon-list">
+          {pending.map((appt) => {
+            const d = appt.data ?? {};
+            const isRetry = String(d.deposit_status ?? '') === 'NEEDS_RETRY';
+            return (
+              <div key={appt.id} className="salon-card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" className="salon-list-title underline-offset-2 hover:underline" onClick={() => onOpenAppointment(appt)}>
+                      {d.guest_name || 'Guest'} · {d.service || 'Service'}
+                    </button>
+                    <span className="salon-pill salon-pill--neutral">{appt.paymentMode || 'Raast'}</span>
+                    {isRetry ? <span className="salon-pill salon-pill--status border-rose-200 bg-rose-50 text-rose-800">Needs retry</span> : null}
+                  </div>
+                  <p className="salon-muted">
+                    {appt.dateKey} · {appt.start_time || '—'}–{appt.end_time || '—'} · Expected: <strong>{formatPkr(appt.depositAmount)}</strong>
+                  </p>
+                  <p className="text-xs font-mono text-[var(--pbn-text-muted)]">
+                    Ref: {d.receipt_ref || appt.refCode || 'Awaiting receipt'}
+                    {d.receipt_file_name ? ` · File: ${d.receipt_file_name}` : ''}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" disabled={busyId === appt.id} onClick={() => confirmDeposit(appt)}>
+                    {busyId === appt.id ? 'Confirming…' : 'Confirm deposit received'}
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled={busyId === appt.id} onClick={() => setRejectTarget(appt)}>
+                    Reject / Retry
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Sheet
+        isOpen={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        title="Mark deposit as Needs Retry"
+        description="The guest can re-submit their transfer reference on the booking link."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRejectTarget(null)}>Cancel</Button>
+            <Button variant="danger" onClick={submitReject} disabled={Boolean(busyId)}>Mark needs retry</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Input label="Reason shown to staff" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+        </div>
+      </Sheet>
+    </div>
+  );
+}

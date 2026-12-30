@@ -5,6 +5,12 @@ import { authenticate, AuthRequest } from '../middleware/auth.middleware';
 import { resolveCrmBusiness, requireCrmContext } from '../middleware/crmContext.middleware';
 import { CustomError } from '../middleware/errorHandler';
 import { applySalonSuite } from '../services/salonSuite.service';
+import {
+  checkSchedulingConflicts,
+  computeAvailableSlots,
+  minutesToTime,
+  parseTimeToMinutes,
+} from '../services/salonScheduling.service';
 
 const router = Router();
 router.use(authenticate, resolveCrmBusiness);
@@ -157,6 +163,72 @@ async function billingEntry(crm: ReturnType<typeof requireCrmContext>, record: a
   void updated;
 }
 
+function trustBandForScore(score: number): string {
+  if (score >= 90) return 'Verified Premier';
+  if (score >= 75) return 'Trusted';
+  if (score >= 60) return 'Established';
+  return 'Building Trust';
+}
+
+async function emitSalonTrustEvent(params: {
+  businessId: string;
+  userId: string;
+  eventType: string;
+  referenceId: string;
+  amount?: number;
+  metadata?: JsonObject;
+}): Promise<void> {
+  try {
+    if (!prisma.trustEvent?.upsert) return;
+    let passportId: string | null = null;
+    if (prisma.trustPassport?.findUnique) {
+      const biz = await prisma.business?.findUnique?.({
+        where: { id: params.businessId },
+        select: { ownerId: true },
+      }).catch(() => null);
+      const ownerId = biz?.ownerId || params.userId;
+      const passport = await prisma.trustPassport.findUnique({
+        where: { userId: ownerId },
+        select: { id: true },
+      }).catch(() => null);
+      passportId = passport?.id ?? null;
+    }
+    await prisma.trustEvent.upsert({
+      where: {
+        eventType_referenceId: {
+          eventType: params.eventType,
+          referenceId: params.referenceId,
+        },
+      },
+      create: {
+        eventType: params.eventType,
+        referenceId: params.referenceId,
+        passportId,
+        amount: typeof params.amount === 'number' && Number.isFinite(params.amount) ? params.amount : null,
+        metadata: { businessId: params.businessId, ...(params.metadata ?? {}) },
+      },
+      update: {},
+    });
+  } catch {
+    // Trust event recording is fail-open and never blocks salon operations.
+  }
+}
+
+async function loadSchedulingContext(businessId: string) {
+  const [chairs, shifts, timeOffs] = await Promise.all([
+    prisma.salonChair?.findMany
+      ? prisma.salonChair.findMany({ where: { businessId }, orderBy: { createdAt: 'asc' } }).catch(() => [])
+      : Promise.resolve([]),
+    prisma.salonShift?.findMany
+      ? prisma.salonShift.findMany({ where: { businessId }, orderBy: [{ overrideDate: 'asc' }, { dayOfWeek: 'asc' }] }).catch(() => [])
+      : Promise.resolve([]),
+    prisma.salonTimeOff?.findMany
+      ? prisma.salonTimeOff.findMany({ where: { businessId, active: true }, orderBy: { startAt: 'asc' } }).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  return { chairs, shifts, timeOffs };
+}
+
 router.get('/objects', async (req: AuthRequest, res, next) => {
   try {
     const crm = requireCrmContext(req);
@@ -179,6 +251,8 @@ const CRUD_OBJECTS: Record<string, string> = {
   stylists: 'Stylists & Chairs',
   guests: 'Guests',
   reminders: 'Reminders',
+  bridal: 'Bridal & Events',
+  waitlist: 'Waitlist',
 };
 
 function pickFields(body: JsonObject, object: any): JsonObject {
@@ -411,6 +485,8 @@ router.get('/calendar', async (req: AuthRequest, res, next) => {
         : [];
     }
 
+    const { chairs, shifts, timeOffs } = await loadSchedulingContext(crm.businessId!);
+
     appointments.sort((a, b) =>
       a.dateKey.localeCompare(b.dateKey) || String(a.start_time ?? '00:00').localeCompare(String(b.start_time ?? '00:00')),
     );
@@ -421,6 +497,9 @@ router.get('/calendar', async (req: AuthRequest, res, next) => {
         end,
         appointments,
         stylists: stylists.map((s: any) => ({ id: s.id, name: s.data.name, role: s.data.role, active: s.data.active !== false, chairRoomType: s.data.chair_room_type })),
+        chairs,
+        shifts,
+        timeOff: timeOffs,
         canManage: canManage(crm),
         role: crm.role ?? null,
       },
@@ -714,8 +793,16 @@ router.post('/appointments/:id/action', async (req: AuthRequest, res, next) => {
     if (action === 'mark_arrived') {
       data.status = 'Checked In';
       data.arrival_late = Boolean(req.body?.arrival_late);
+      data.audit_log = [
+        ...(Array.isArray(data.audit_log) ? data.audit_log : []),
+        { at: new Date().toISOString(), action: 'mark_arrived', actorUserId: crm.userId, actorRole: crm.role ?? null },
+      ];
     } else if (action === 'in_chair') {
       data.status = 'In Chair';
+      data.audit_log = [
+        ...(Array.isArray(data.audit_log) ? data.audit_log : []),
+        { at: new Date().toISOString(), action: 'in_chair', actorUserId: crm.userId, actorRole: crm.role ?? null },
+      ];
     } else if (action === 'confirm_deposit') {
       if (['Cancelled', 'No-Show', 'Completed'].includes(String(data.status ?? ''))) {
         throw new CustomError('This appointment is closed and cannot confirm a deposit', 409);
@@ -725,6 +812,9 @@ router.post('/appointments/:id/action', async (req: AuthRequest, res, next) => {
       }
       const previousStatus = String(data.deposit_status ?? 'NONE');
       data.deposit_status = 'CONFIRMED';
+      if (data.status === 'Deposit Pending' || data.status === 'Inquiry') {
+        data.status = 'Confirmed';
+      }
       data.deposit_paid = true;
       data.deposit_confirmed_at = new Date().toISOString();
       data.deposit_confirmed_by = crm.userId;
@@ -744,6 +834,28 @@ router.post('/appointments/:id/action', async (req: AuthRequest, res, next) => {
           source: data.deposit_source,
         },
       ];
+      await emitSalonTrustEvent({
+        businessId: crm.businessId!,
+        userId: crm.userId,
+        eventType: 'SALON_DEPOSIT_CONFIRMED',
+        referenceId: `salon_deposit_${record.id}`,
+        amount: Number(data.deposit_amount ?? 0),
+        metadata: { appointmentId: record.id, guestName: data.guest_name ?? null, service: data.service ?? null, source: data.deposit_source },
+      });
+    } else if (action === 'reject_deposit') {
+      data.deposit_status = 'NEEDS_RETRY';
+      data.deposit_paid = false;
+      data.deposit_rejection_reason = String(req.body?.reason ?? 'Receipt could not be verified. Please re-upload.');
+      data.audit_log = [
+        ...(Array.isArray(data.audit_log) ? data.audit_log : []),
+        {
+          at: new Date().toISOString(),
+          action: 'reject_deposit',
+          actorUserId: crm.userId,
+          actorRole: crm.role ?? null,
+          reason: data.deposit_rejection_reason,
+        },
+      ];
     } else if (action === 'complete') {
       data.status = 'Completed';
       if (String(data.payment_mode ?? '') === 'Cash at Salon') {
@@ -755,7 +867,32 @@ router.post('/appointments/:id/action', async (req: AuthRequest, res, next) => {
         data.deposit_source = data.deposit_source ?? 'merchant_transfer';
       }
       data.slot_locked = true;
+      data.audit_log = [
+        ...(Array.isArray(data.audit_log) ? data.audit_log : []),
+        { at: new Date().toISOString(), action: 'complete', actorUserId: crm.userId, actorRole: crm.role ?? null },
+      ];
       await billingEntry(crm, record, appointmentObject);
+      await emitSalonTrustEvent({
+        businessId: crm.businessId!,
+        userId: crm.userId,
+        eventType: 'SALON_APPOINTMENT_COMPLETED',
+        referenceId: `salon_complete_${record.id}`,
+        amount: Number(data.deposit_amount ?? 0),
+        metadata: { appointmentId: record.id, guestName: data.guest_name ?? null, service: data.service ?? null },
+      });
+    } else if (action === 'no_show') {
+      data.status = 'No-Show';
+      data.audit_log = [
+        ...(Array.isArray(data.audit_log) ? data.audit_log : []),
+        { at: new Date().toISOString(), action: 'no_show', actorUserId: crm.userId, actorRole: crm.role ?? null },
+      ];
+      await emitSalonTrustEvent({
+        businessId: crm.businessId!,
+        userId: crm.userId,
+        eventType: 'SALON_APPOINTMENT_NO_SHOW',
+        referenceId: `salon_noshow_${record.id}`,
+        metadata: { appointmentId: record.id, guestName: data.guest_name ?? null, service: data.service ?? null },
+      });
     } else if (action === 'cancel') {
       data.status = 'Cancelled';
       data.recovery_status = 'Open';
@@ -763,6 +900,17 @@ router.post('/appointments/:id/action', async (req: AuthRequest, res, next) => {
       const message = `Your appointment has been released. Reply to this message or check the waitlist for an opening: ${process.env.PABANDI_PUBLIC_URL ?? 'https://pabandi.com'}/contact/salon`;
       data.recovery_link = waitlistLink(phone, message);
       data.recovery_fee_percent = Number((await getSalonProfile(crm)).recoveryFeePercent ?? 10);
+      data.audit_log = [
+        ...(Array.isArray(data.audit_log) ? data.audit_log : []),
+        { at: new Date().toISOString(), action: 'cancel', actorUserId: crm.userId, actorRole: crm.role ?? null },
+      ];
+      await emitSalonTrustEvent({
+        businessId: crm.businessId!,
+        userId: crm.userId,
+        eventType: 'SALON_APPOINTMENT_CANCELLED',
+        referenceId: `salon_cancel_${record.id}`,
+        metadata: { appointmentId: record.id, guestName: data.guest_name ?? null, service: data.service ?? null },
+      });
     } else {
       throw new CustomError('Unknown salon action', 400);
     }
@@ -805,6 +953,14 @@ router.post('/waitlist/:waitlistId/claim', async (req: AuthRequest, res, next) =
 
     const updatedWaitlist = await prisma.crmCustomRecord.update({ where: { id: waitlist.id }, data: { data: wd } });
     const updatedAppointment = await prisma.crmCustomRecord.update({ where: { id: appointment.id }, data: { data: ad } });
+    await emitSalonTrustEvent({
+      businessId: crm.businessId!,
+      userId: crm.userId,
+      eventType: 'SALON_WAITLIST_RECOVERED',
+      referenceId: `salon_waitlist_${waitlist.id}_${appointment.id}`,
+      amount: Number(ad.recovered_amount_pkr ?? 0),
+      metadata: { waitlistId: waitlist.id, appointmentId: appointment.id, recoveryFeePercent: ad.recovery_fee_percent },
+    });
     res.json({ success: true, data: { waitlist: updatedWaitlist.data, appointment: updatedAppointment.data } });
   } catch (e) {
     next(e);
@@ -834,6 +990,756 @@ router.post('/bridal/:id/action', async (req: AuthRequest, res, next) => {
     }
     const updated = await prisma.crmCustomRecord.update({ where: { id: record.id }, data: { data } });
     res.json({ success: true, data: { id: updated.id, data: updated.data } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ============================================================================
+// CHAIRS / ROOMS CRUD
+// ============================================================================
+
+router.get('/chairs', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const chairs = await prisma.salonChair.findMany({
+      where: { businessId: crm.businessId! },
+      orderBy: { createdAt: 'asc' },
+    });
+    res.json({ success: true, data: { chairs } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/chairs', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const name = String(req.body?.name ?? '').trim();
+    if (!name) throw new CustomError('Chair or room name is required', 400);
+    const type = String(req.body?.type ?? 'general').trim().toLowerCase();
+    const capacity = Math.max(1, Number(req.body?.capacity ?? 1));
+    const assignedStylistIds = Array.isArray(req.body?.assignedStylistIds) ? req.body.assignedStylistIds : [];
+    const chair = await prisma.salonChair.create({
+      data: {
+        businessId: crm.businessId!,
+        name,
+        type,
+        capacity,
+        assignedStylistIds,
+        active: req.body?.active !== false,
+        notes: req.body?.notes ? String(req.body.notes).trim() : null,
+      },
+    });
+    res.status(201).json({ success: true, data: { chair } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.put('/chairs/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const existing = await prisma.salonChair.findFirst({
+      where: { id: String(req.params.id), businessId: crm.businessId! },
+    });
+    if (!existing) throw new CustomError('Chair not found', 404);
+    const chair = await prisma.salonChair.update({
+      where: { id: existing.id },
+      data: {
+        ...(req.body?.name !== undefined ? { name: String(req.body.name).trim() } : {}),
+        ...(req.body?.type !== undefined ? { type: String(req.body.type).trim().toLowerCase() } : {}),
+        ...(req.body?.capacity !== undefined ? { capacity: Math.max(1, Number(req.body.capacity)) } : {}),
+        ...(req.body?.assignedStylistIds !== undefined ? { assignedStylistIds: Array.isArray(req.body.assignedStylistIds) ? req.body.assignedStylistIds : [] } : {}),
+        ...(req.body?.active !== undefined ? { active: Boolean(req.body.active) } : {}),
+        ...(req.body?.notes !== undefined ? { notes: req.body.notes ? String(req.body.notes).trim() : null } : {}),
+      },
+    });
+    res.json({ success: true, data: { chair } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete('/chairs/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const deleted = await prisma.salonChair.deleteMany({
+      where: { id: String(req.params.id), businessId: crm.businessId! },
+    });
+    if (deleted.count === 0) throw new CustomError('Chair not found', 404);
+    res.json({ success: true, data: { deleted: true } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ============================================================================
+// SHIFTS / WORKING HOURS CRUD
+// ============================================================================
+
+router.get('/shifts', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const where: JsonObject = { businessId: crm.businessId! };
+    if (req.query.stylistId) where.stylistId = String(req.query.stylistId);
+    if (req.query.chairId) where.chairId = String(req.query.chairId);
+    const shifts = await prisma.salonShift.findMany({
+      where,
+      orderBy: [{ overrideDate: 'asc' }, { dayOfWeek: 'asc' }],
+    });
+    res.json({ success: true, data: { shifts } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/shifts', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const stylistId = req.body?.stylistId ? String(req.body.stylistId) : null;
+    const chairId = req.body?.chairId ? String(req.body.chairId) : null;
+    const overrideDate = req.body?.overrideDate ? String(req.body.overrideDate).slice(0, 10) : null;
+    const dayOfWeek =
+      overrideDate ? null : req.body?.dayOfWeek !== undefined && req.body?.dayOfWeek !== null ? Number(req.body.dayOfWeek) : null;
+    if (!overrideDate && (dayOfWeek === null || dayOfWeek < 0 || dayOfWeek > 6)) {
+      throw new CustomError('Provide either dayOfWeek (0-6) or overrideDate (YYYY-MM-DD)', 400);
+    }
+    const isOff = Boolean(req.body?.isOff);
+    const startTime = String(req.body?.startTime ?? '09:00');
+    const endTime = String(req.body?.endTime ?? '21:00');
+    if (!isOff) {
+      const s = parseTimeToMinutes(startTime);
+      const e = parseTimeToMinutes(endTime);
+      if (s === null || e === null || e <= s) {
+        throw new CustomError('Shift endTime must be after startTime (HH:MM)', 400);
+      }
+    }
+    const breaks = Array.isArray(req.body?.breaks) ? req.body.breaks : [];
+
+    // Upsert by (businessId, stylistId, chairId, dayOfWeek or overrideDate)
+    const existing = await prisma.salonShift.findFirst({
+      where: {
+        businessId: crm.businessId!,
+        stylistId,
+        chairId,
+        ...(overrideDate ? { overrideDate } : { dayOfWeek, overrideDate: null }),
+      },
+    });
+    const shift = existing
+      ? await prisma.salonShift.update({
+          where: { id: existing.id },
+          data: { startTime, endTime, breaks, isOff, notes: req.body?.notes ? String(req.body.notes) : null },
+        })
+      : await prisma.salonShift.create({
+          data: {
+            businessId: crm.businessId!,
+            stylistId,
+            chairId,
+            dayOfWeek,
+            overrideDate,
+            startTime,
+            endTime,
+            breaks,
+            isOff,
+            notes: req.body?.notes ? String(req.body.notes) : null,
+          },
+        });
+    res.status(existing ? 200 : 201).json({ success: true, data: { shift } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.put('/shifts/bulk', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const stylistId = req.body?.stylistId ? String(req.body.stylistId) : null;
+    const chairId = req.body?.chairId ? String(req.body.chairId) : null;
+    const days = Array.isArray(req.body?.days) ? req.body.days : [];
+    if (!days.length) throw new CustomError('days array is required', 400);
+
+    await prisma.salonShift.deleteMany({
+      where: { businessId: crm.businessId!, stylistId, chairId, overrideDate: null },
+    });
+
+    const created = await Promise.all(
+      days.map((d: any) =>
+        prisma.salonShift.create({
+          data: {
+            businessId: crm.businessId!,
+            stylistId,
+            chairId,
+            dayOfWeek: Number(d.dayOfWeek),
+            overrideDate: null,
+            startTime: String(d.startTime ?? '09:00'),
+            endTime: String(d.endTime ?? '21:00'),
+            breaks: Array.isArray(d.breaks) ? d.breaks : [],
+            isOff: Boolean(d.isOff),
+            notes: d.notes ? String(d.notes) : null,
+          },
+        }),
+      ),
+    );
+    res.json({ success: true, data: { shifts: created } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete('/shifts/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const deleted = await prisma.salonShift.deleteMany({
+      where: { id: String(req.params.id), businessId: crm.businessId! },
+    });
+    if (deleted.count === 0) throw new CustomError('Shift not found', 404);
+    res.json({ success: true, data: { deleted: true } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ============================================================================
+// TIME OFF / BLOCKED TIME CRUD
+// ============================================================================
+
+router.get('/time-off', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const where: JsonObject = { businessId: crm.businessId!, active: true };
+    if (req.query.stylistId) where.stylistId = String(req.query.stylistId);
+    if (req.query.chairId) where.chairId = String(req.query.chairId);
+    const timeOff = await prisma.salonTimeOff.findMany({
+      where,
+      orderBy: { startAt: 'asc' },
+    });
+    res.json({ success: true, data: { timeOff } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/time-off', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const startAt = new Date(String(req.body?.startAt ?? ''));
+    const endAt = new Date(String(req.body?.endAt ?? ''));
+    if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
+      throw new CustomError('Valid startAt and endAt (endAt after startAt) are required', 400);
+    }
+    const recurrence = ['none', 'daily', 'weekly'].includes(String(req.body?.recurrence ?? 'none').toLowerCase())
+      ? String(req.body?.recurrence ?? 'none').toLowerCase()
+      : 'none';
+    const entry = await prisma.salonTimeOff.create({
+      data: {
+        businessId: crm.businessId!,
+        stylistId: req.body?.stylistId ? String(req.body.stylistId) : null,
+        chairId: req.body?.chairId ? String(req.body.chairId) : null,
+        startAt,
+        endAt,
+        reason: req.body?.reason ? String(req.body.reason).trim() : 'Blocked time',
+        recurrence,
+        active: true,
+      },
+    });
+    res.status(201).json({ success: true, data: { timeOff: entry } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.put('/time-off/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const existing = await prisma.salonTimeOff.findFirst({
+      where: { id: String(req.params.id), businessId: crm.businessId! },
+    });
+    if (!existing) throw new CustomError('Time off entry not found', 404);
+    const startAt = req.body?.startAt ? new Date(String(req.body.startAt)) : existing.startAt;
+    const endAt = req.body?.endAt ? new Date(String(req.body.endAt)) : existing.endAt;
+    if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
+      throw new CustomError('Valid startAt and endAt are required', 400);
+    }
+    const updated = await prisma.salonTimeOff.update({
+      where: { id: existing.id },
+      data: {
+        stylistId: req.body?.stylistId !== undefined ? (req.body.stylistId ? String(req.body.stylistId) : null) : existing.stylistId,
+        chairId: req.body?.chairId !== undefined ? (req.body.chairId ? String(req.body.chairId) : null) : existing.chairId,
+        startAt,
+        endAt,
+        reason: req.body?.reason !== undefined ? String(req.body.reason).trim() : existing.reason,
+        recurrence: req.body?.recurrence !== undefined ? String(req.body.recurrence).toLowerCase() : existing.recurrence,
+        active: req.body?.active !== undefined ? Boolean(req.body.active) : existing.active,
+      },
+    });
+    res.json({ success: true, data: { timeOff: updated } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete('/time-off/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const deleted = await prisma.salonTimeOff.deleteMany({
+      where: { id: String(req.params.id), businessId: crm.businessId! },
+    });
+    if (deleted.count === 0) throw new CustomError('Time off entry not found', 404);
+    res.json({ success: true, data: { deleted: true } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ============================================================================
+// AVAILABILITY ENGINE & CONFLICT-CHECKED APPOINTMENT SCHEDULING
+// ============================================================================
+
+router.get('/availability', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    const dateKey = String(req.query.date ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const durationMin = Math.max(15, Number(req.query.durationMin ?? 60));
+    const bufferMin = Math.max(0, Number(req.query.bufferMin ?? 0));
+    const stylistId = req.query.stylistId ? String(req.query.stylistId) : null;
+    const stylistName = req.query.stylist ? String(req.query.stylist) : null;
+    const chairId = req.query.chairId ? String(req.query.chairId) : null;
+    const chairName = req.query.chair ? String(req.query.chair) : null;
+
+    const [{ shifts, timeOffs }, appointmentObject] = await Promise.all([
+      loadSchedulingContext(crm.businessId!),
+      getSuiteObject(crm, 'Appointments'),
+    ]);
+    const appointments = appointmentObject ? await getRecords(crm, appointmentObject.id) : [];
+
+    const slots = computeAvailableSlots({
+      dateKey,
+      durationMin,
+      bufferMin,
+      stylistId,
+      stylistName,
+      chairId,
+      chairName,
+      shifts,
+      timeOffs,
+      appointments,
+    });
+    res.json({ success: true, data: { date: dateKey, durationMin, bufferMin, slots } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/appointments', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    if (!appointmentObject) throw new CustomError('Salon suite is not applied', 409);
+
+    const body = (req.body ?? {}) as JsonObject;
+    const guestName = String(body.guest_name ?? '').trim();
+    const serviceName = String(body.service ?? '').trim();
+    if (!guestName || !serviceName) {
+      throw new CustomError('Guest name and service are required', 400);
+    }
+
+    const dateKey = String(body.start_at ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const startTime = String(body.start_time ?? '10:00');
+    const startMin = parseTimeToMinutes(startTime);
+    if (startMin === null) throw new CustomError('Valid start_time (HH:MM) is required', 400);
+
+    // Look up service duration & buffer if available
+    let durationMin = Number(body.duration_min ?? 0);
+    let bufferMin = Number(body.buffer_min ?? 0);
+    if (!durationMin) {
+      const serviceObj = await getSuiteObject(crm, 'Service Menu');
+      const services = serviceObj ? await getRecords(crm, serviceObj.id) : [];
+      const matched = services.find(
+        (s) => String(recordData(s).service_name ?? '').trim().toLowerCase() === serviceName.toLowerCase(),
+      );
+      if (matched) {
+        durationMin = Number(recordData(matched).duration_min ?? 60);
+        bufferMin = Number(recordData(matched).buffer_min ?? 0);
+      } else {
+        durationMin = 60;
+      }
+    }
+
+    const endTime =
+      body.end_time && parseTimeToMinutes(body.end_time) !== null && parseTimeToMinutes(body.end_time)! > startMin
+        ? String(body.end_time)
+        : minutesToTime(startMin + durationMin);
+
+    const stylistId = body.stylist_id ? String(body.stylist_id) : null;
+    const stylistName = body.stylist ? String(body.stylist).trim() : null;
+    const chairId = body.chair_id ? String(body.chair_id) : null;
+    const chairName = body.chair ? String(body.chair).trim() : null;
+
+    if (!body.force) {
+      const [{ shifts, timeOffs }, existingAppointments] = await Promise.all([
+        loadSchedulingContext(crm.businessId!),
+        getRecords(crm, appointmentObject.id),
+      ]);
+      const check = checkSchedulingConflicts({
+        dateKey,
+        startTime,
+        endTime,
+        bufferMin,
+        stylistId,
+        stylistName,
+        chairId,
+        chairName,
+        shifts,
+        timeOffs,
+        appointments: existingAppointments,
+      });
+      if (!check.ok) {
+        return res.status(409).json({
+          success: false,
+          code: check.conflicts[0]?.code ?? 'SCHEDULING_CONFLICT',
+          error: check.conflicts[0]?.message ?? 'Requested slot is not available',
+          conflicts: check.conflicts,
+        });
+      }
+    }
+
+    const depositMode = String(body.deposit_mode ?? (body.payment_mode === 'Cash at Salon' ? 'Cash at Salon' : 'Online Protected Deposit'));
+    const isCash = depositMode === 'Cash at Salon';
+    const data: JsonObject = {
+      ...body,
+      guest_name: guestName,
+      guest_phone: String(body.guest_phone ?? '').trim(),
+      service: serviceName,
+      stylist: stylistName ?? '',
+      stylist_id: stylistId ?? '',
+      chair: chairName ?? '',
+      chair_id: chairId ?? '',
+      start_at: dateKey,
+      end_at: String(body.end_at || dateKey).slice(0, 10),
+      start_time: startTime,
+      end_time: endTime,
+      buffer_min: bufferMin,
+      status: body.status || (isCash ? 'Confirmed' : 'Deposit Pending'),
+      deposit_mode: depositMode,
+      deposit_status: body.deposit_status || (isCash ? 'CASH_AT_SALON' : 'DEPOSIT_PENDING'),
+      payment_mode: body.payment_mode || (isCash ? 'Cash at Salon' : 'Raast'),
+      deposit_amount: isCash ? 0 : Number(body.deposit_amount ?? 0),
+      deposit_paid: false,
+      ref_code: body.ref_code || `SL${Date.now().toString(36).toUpperCase()}`,
+      recovery_status: 'Not applicable',
+      audit_log: [
+        {
+          at: new Date().toISOString(),
+          action: 'created',
+          actorUserId: crm.userId,
+          actorRole: crm.role ?? null,
+          dateKey,
+          startTime,
+          endTime,
+        },
+      ],
+    };
+
+    const created = await prisma.crmCustomRecord.create({
+      data: { objectId: appointmentObject.id, businessId: crm.businessId!, data },
+    });
+    res.status(201).json({ success: true, data: { id: created.id, data: created.data } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.put('/appointments/:id', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    if (!appointmentObject) throw new CustomError('Salon suite is not applied', 409);
+
+    const existing = await prisma.crmCustomRecord.findFirst({
+      where: {
+        id: String(req.params.id),
+        objectId: appointmentObject.id,
+        OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }],
+      },
+    });
+    if (!existing) throw new CustomError('Appointment not found', 404);
+
+    const prev = recordData(existing);
+    const body = (req.body ?? {}) as JsonObject;
+    const dateKey = String(body.start_at ?? prev.start_at ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const startTime = String(body.start_time ?? prev.start_time ?? '10:00');
+    const startMin = parseTimeToMinutes(startTime);
+    if (startMin === null) throw new CustomError('Valid start_time (HH:MM) is required', 400);
+    const endTime = String(body.end_time ?? prev.end_time ?? minutesToTime(startMin + 60));
+    const bufferMin = Number(body.buffer_min ?? prev.buffer_min ?? 0);
+    const stylistId = body.stylist_id !== undefined ? (body.stylist_id ? String(body.stylist_id) : null) : (prev.stylist_id || null);
+    const stylistName = body.stylist !== undefined ? String(body.stylist).trim() : String(prev.stylist ?? '');
+    const chairId = body.chair_id !== undefined ? (body.chair_id ? String(body.chair_id) : null) : (prev.chair_id || null);
+    const chairName = body.chair !== undefined ? String(body.chair).trim() : String(prev.chair ?? '');
+
+    if (!body.force) {
+      const [{ shifts, timeOffs }, allAppointments] = await Promise.all([
+        loadSchedulingContext(crm.businessId!),
+        getRecords(crm, appointmentObject.id),
+      ]);
+      const check = checkSchedulingConflicts({
+        dateKey,
+        startTime,
+        endTime,
+        bufferMin,
+        stylistId,
+        stylistName,
+        chairId,
+        chairName,
+        excludeAppointmentId: existing.id,
+        shifts,
+        timeOffs,
+        appointments: allAppointments,
+      });
+      if (!check.ok) {
+        return res.status(409).json({
+          success: false,
+          code: check.conflicts[0]?.code ?? 'SCHEDULING_CONFLICT',
+          error: check.conflicts[0]?.message ?? 'Requested slot is not available',
+          conflicts: check.conflicts,
+        });
+      }
+    }
+
+    const nextData: JsonObject = {
+      ...prev,
+      ...body,
+      start_at: dateKey,
+      end_at: String(body.end_at ?? dateKey).slice(0, 10),
+      start_time: startTime,
+      end_time: endTime,
+      stylist: stylistName,
+      stylist_id: stylistId ?? '',
+      chair: chairName,
+      chair_id: chairId ?? '',
+      audit_log: [
+        ...(Array.isArray(prev.audit_log) ? prev.audit_log : []),
+        {
+          at: new Date().toISOString(),
+          action: 'rescheduled',
+          actorUserId: crm.userId,
+          actorRole: crm.role ?? null,
+          from: `${prev.start_at ?? ''} ${prev.start_time ?? ''}`.trim(),
+          to: `${dateKey} ${startTime}-${endTime}`,
+        },
+      ],
+    };
+
+    const updated = await prisma.crmCustomRecord.update({
+      where: { id: existing.id },
+      data: { data: nextData },
+    });
+    res.json({ success: true, data: { id: updated.id, data: updated.data } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ============================================================================
+// TEAM MEMBER CLAIM / PIN GENERATOR
+// ============================================================================
+
+router.post('/team/:id/claim', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const stylistObj = await getSuiteObject(crm, 'Stylists & Chairs');
+    if (!stylistObj) throw new CustomError('Salon suite is not applied', 409);
+    const member = await prisma.crmCustomRecord.findFirst({
+      where: {
+        id: String(req.params.id),
+        objectId: stylistObj.id,
+        OR: [{ businessId: crm.businessId! }, { serviceBusinessId: crm.businessId! }],
+      },
+    });
+    if (!member) throw new CustomError('Team member not found', 404);
+    const memberData = recordData(member);
+    const result = await createOwnerClaim({
+      businessId: crm.businessId!,
+      createdBy: crm.userId,
+      phone: req.body?.phone ? String(req.body.phone) : memberData.phone ? String(memberData.phone) : undefined,
+      pin: req.body?.pin ? String(req.body.pin) : undefined,
+      ip: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+    });
+    const base = process.env.PABANDI_PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+    const link = `${base}/claim/${result.token}?biz=${encodeURIComponent(crm.businessId!)}&member=${encodeURIComponent(member.id)}`;
+    await prisma.crmCustomRecord.update({
+      where: { id: member.id },
+      data: { data: { ...memberData, claim_link: link } },
+    });
+    res.json({ success: true, data: { ...result, link, memberId: member.id } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// ============================================================================
+// SALON TRUST PASSPORT (OFF-CHAIN, CRYPTO-FREE SUMMARY FOR MONEY / ADVANCED)
+// ============================================================================
+
+router.get('/trust-passport', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) {
+      throw new CustomError('Owner or coordinator permission required to view financial trust settings', 403);
+    }
+
+    const business = await prisma.business.findUnique({
+      where: { id: crm.businessId! },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        ownerId: true,
+        trustScore: true,
+        reliabilityScore: true,
+        isVerified: true,
+        createdAt: true,
+      },
+    });
+
+    const verifiedEvidence = prisma.verificationEvidence?.findFirst
+      ? await prisma.verificationEvidence
+          .findFirst({
+            where: { holderId: crm.businessId!, status: 'VERIFIED' },
+            select: { id: true, status: true },
+          })
+          .catch(() => null)
+      : null;
+    const verificationStatus = verifiedEvidence ? 'VERIFIED' : business?.isVerified ? 'VERIFIED' : 'UNVERIFIED';
+
+    const ownerId = business?.ownerId || crm.userId;
+    let passport = await prisma.trustPassport.findUnique({
+      where: { userId: ownerId },
+      select: {
+        id: true,
+        handle: true,
+        displayName: true,
+        visibility: true,
+        category: true,
+        bio: true,
+        createdAt: true,
+      },
+    });
+
+    if (!passport && prisma.trustPassport?.create) {
+      const slugBase = (business?.slug || business?.name || `salon-${crm.businessId!.slice(-6)}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 32) || `salon-${crm.businessId!.slice(-6)}`;
+      try {
+        passport = await prisma.trustPassport.create({
+          data: {
+            userId: ownerId,
+            handle: `${slugBase}-${ownerId.slice(-4)}`,
+            displayName: business?.name || 'Salon Workspace',
+            category: 'SALON_BEAUTY',
+            visibility: 'PUBLIC',
+          },
+          select: {
+            id: true,
+            handle: true,
+            displayName: true,
+            visibility: true,
+            category: true,
+            bio: true,
+            createdAt: true,
+          },
+        });
+      } catch {
+        passport = await prisma.trustPassport.findUnique({
+          where: { userId: ownerId },
+          select: { id: true, handle: true, displayName: true, visibility: true, category: true, bio: true, createdAt: true },
+        });
+      }
+    }
+
+    const appointmentObject = await getSuiteObject(crm, 'Appointments');
+    const appointments = appointmentObject ? await getRecords(crm, appointmentObject.id) : [];
+
+    const confirmedDeposits = appointments.filter((r) => {
+      const d = recordData(r);
+      return d.deposit_status === 'CONFIRMED' || d.deposit_status === 'Paid' || d.deposit_paid === true;
+    });
+    const completedAppointments = appointments.filter((r) => String(recordData(r).status ?? '') === 'Completed');
+    const noShows = appointments.filter((r) => String(recordData(r).status ?? '') === 'No-Show');
+    const recoveredSlots = appointments.filter((r) => Boolean(recordData(r).recovered_by_waitlist));
+
+    // Protected deposit streak: consecutive recent non-cancelled appointments with confirmed/paid deposit
+    let streak = 0;
+    for (const r of appointments) {
+      const d = recordData(r);
+      if (['Cancelled'].includes(String(d.status ?? ''))) continue;
+      if (d.deposit_status === 'CONFIRMED' || d.deposit_status === 'Paid' || d.deposit_paid === true) {
+        streak += 1;
+      } else {
+        break;
+      }
+    }
+
+    const recentEvents = prisma.trustEvent?.findMany
+      ? await prisma.trustEvent
+          .findMany({
+            where: passport?.id ? { passportId: passport.id } : { eventType: { startsWith: 'SALON_' } },
+            orderBy: { createdAt: 'desc' },
+            take: 15,
+          })
+          .catch(() => [])
+      : [];
+
+    const score = Number(business?.trustScore ?? 70);
+    const base = process.env.PABANDI_PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+    const publicVerifyUrl = passport?.handle ? `${base}/passport/${encodeURIComponent(passport.handle)}` : `${base}/trust/passports`;
+
+    res.json({
+      success: true,
+      data: {
+        business: {
+          id: business?.id ?? crm.businessId,
+          name: business?.name ?? 'Salon Workspace',
+          verificationStatus,
+          trustScore: score,
+          reliabilityScore: Number(business?.reliabilityScore ?? 50),
+          trustBand: trustBandForScore(score),
+        },
+        passport,
+        metrics: {
+          protectedDepositsConfirmed: confirmedDeposits.length,
+          protectedDepositStreak: streak,
+          completedAppointments: completedAppointments.length,
+          noShows: noShows.length,
+          recoveredSlots: recoveredSlots.length,
+        },
+        recentEvents: recentEvents.map((ev: any) => ({
+          id: ev.id,
+          eventType: ev.eventType,
+          amount: ev.amount,
+          metadata: ev.metadata,
+          createdAt: ev.createdAt,
+        })),
+        publicVerifyUrl,
+        custodyNotice: 'Pabandi never holds or fronts PKR. Deposits go directly to the salon merchant account.',
+      },
+    });
   } catch (e) {
     next(e);
   }

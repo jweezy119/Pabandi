@@ -22,7 +22,8 @@ const SQL_FILES = ['agent-tables.sql', 'reconciliation-tables.sql', 'fee-tables.
   'crm-timeline-next-step.sql',
   'owner-claim-audit.sql',
   'blueprint-pack-isolation.sql',
-  'multi-business-workspaces.sql'];
+  'multi-business-workspaces.sql',
+  'salon-scheduling.sql'];
 const SQL_DIR_CANDIDATES = [
   path.join(__dirname, '..', 'sql'),
   path.join(__dirname, '..', 'dist', 'sql'),
