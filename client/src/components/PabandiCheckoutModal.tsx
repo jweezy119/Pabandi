@@ -288,6 +288,7 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
     if (!open || selectedRail !== 'square') return;
 
     let mounted = true;
+    let attachedCard: any = null;
     const initSquareSdk = async () => {
       setSquareLoadingSdk(true);
       try {
@@ -316,11 +317,14 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
         const payments = (window as any).Square.payments(appId, locationId);
         const card = await payments.card();
         const container = document.getElementById('pabandi-square-card-container');
-        if (container) {
+        if (container && mounted) {
           container.innerHTML = '';
           await card.attach('#pabandi-square-card-container');
+          attachedCard = card;
           if (mounted) {
             setSquareCardInstance(card);
+          } else {
+            await card.destroy?.().catch(() => {});
           }
         }
       } catch (e: any) {
@@ -335,6 +339,9 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
     return () => {
       mounted = false;
       clearTimeout(timer);
+      if (attachedCard?.destroy) {
+        attachedCard.destroy().catch(() => {});
+      }
     };
   }, [open, selectedRail]);
 
@@ -945,15 +952,16 @@ export const PabandiCheckoutModal: React.FC<PabandiCheckoutModalProps> = ({
                 </p>
               </div>
 
-              {/* Square Web Payments SDK Card Input Container */}
-              <div className="p-3 rounded-2xl bg-white border border-[#BFB3A3]/50 shadow-inner">
-                <div id="pabandi-square-card-container" className="min-h-[90px] flex items-center justify-center">
-                  {squareLoadingSdk && (
+              {/* Square Web Payments SDK Card Input Container — keep #pabandi-square-card-container empty of React children so card.attach() never triggers React removeChild NotFoundError */}
+              <div className="p-3 rounded-2xl bg-white border border-[#BFB3A3]/50 shadow-inner relative min-h-[114px]">
+                {squareLoadingSdk && (
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <span className="text-xs text-[#8a9aa8] font-mono animate-pulse">
                       Initializing Square Web Payments SDK...
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
+                <div id="pabandi-square-card-container" className="min-h-[90px]" />
               </div>
 
               {/* Action Buttons */}
