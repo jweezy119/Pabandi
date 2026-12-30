@@ -1,16 +1,23 @@
 import { test, expect, type Page } from '@playwright/test';
 
 
+let apiToken = '';
 test.beforeAll(async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  await page.goto('/');
-  const token: string = await page.evaluate(() => {
-    try { const s = JSON.parse(localStorage.getItem('auth-storage') || '{}'); return s.state?.token || ''; } catch { return ''; }
-  });
-  if (token) {
-    for (const b of [{ name: 'Beauty Studio by Ambreen', vertical: 'salon_beauty' }, { name: 'A&S Autoshops', vertical: 'auto_repair' }]) {
-      await page.request.post('/api/v1/businesses', { headers: { Authorization: `Bearer ${token}` }, data: b }).catch(() => {});
+  const email = `e2e-${Date.now()}@pabandi.test`;
+  const reg = await page.request.post('/api/v1/auth/register', { data: { email, password: 'E2ePass!2345', name: 'E2E Owner' } }).catch(() => null);
+  if (reg && reg.ok()) {
+    const body = await reg.json().catch(() => null);
+    apiToken = body?.token || body?.data?.token || body?.user?.token || '';
+  }
+  if (!apiToken) {
+    const token: string = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('auth-storage') || '{}').state?.token || ''; } catch { return ''; } });
+    apiToken = token;
+  }
+  if (apiToken) {
+    for (const b of [{ name: 'Beauty Studio by Ambreen', vertical: 'salon_beauty', category: 'SALON' }, { name: 'A&S Autoshops', vertical: 'auto_repair', category: 'AUTO_REPAIR' }]) {
+      await page.request.post('/api/v1/businesses', { headers: { Authorization: `Bearer ${apiToken}` }, data: b }).catch(() => {});
     }
   }
   await ctx.close();
@@ -61,10 +68,13 @@ test.describe('multi-business isolation (fixture-based)', () => {
   });
 
   test('switcher lists businesses and persists active business after reload', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForTimeout(1200);
+    if (apiToken) {
+      await page.addInitScript((t) => {
+        localStorage.setItem('auth-storage', JSON.stringify({ state: { token: t, user: { id: 'e2e', email: 'e2e@pabandi.test', name: 'E2E Owner' } } }));
+      }, apiToken);
+    }
     await page.goto('/contact/builder');
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2500);
     const switcher = page.getByRole('button', { name: /business|select business/i }).first();
     await switcher.click();
     const panel = page.locator('div').filter({ hasText: /Salon|Auto Repair|No businesses/ }).first();
