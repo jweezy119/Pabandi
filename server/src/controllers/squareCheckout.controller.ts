@@ -251,16 +251,58 @@ export const createSquareCheckout = async (req: Request, res: Response, next: Ne
       });
     }
 
+    if (target.kind === 'salonAppointment') {
+      const existingRec = await prisma.crmCustomRecord.findUnique({ where: { id: target.referenceId } });
+      const existingData = ((existingRec?.data && typeof existingRec.data === 'object' ? existingRec.data : {}) as Record<string, any>);
+      if (existingData.square_checkout_url && existingData.square_order_id) {
+        return res.json({
+          success: true,
+          checkout: {
+            id: existingData.square_payment_link_id || existingData.square_order_id,
+            url: existingData.square_checkout_url,
+            orderId: existingData.square_order_id,
+            referenceId: target.referenceId,
+          },
+          target: { kind: target.kind, referenceId: target.referenceId, amountCents: target.amountCents, currency: target.currency },
+        });
+      }
+    }
+
+    const effectiveRedirectUrl =
+      target.kind === 'salonAppointment' && redirectUrl
+        ? (redirectUrl.includes('square_return=') ? redirectUrl : `${redirectUrl}${redirectUrl.includes('?') ? '&' : '?'}square_return=1`)
+        : redirectUrl;
+
     const checkout = await squareService.createCheckout({
       referenceId: target.referenceId,
       amount: target.amountCents,
       currency: target.currency,
-      redirectUrl,
+      redirectUrl: effectiveRedirectUrl,
       cancelUrl,
       note: target.note,
       label,
       customerEmail,
     });
+
+    if (target.kind === 'salonAppointment' && checkout?.url) {
+      const rec = await prisma.crmCustomRecord.findUnique({ where: { id: target.referenceId } });
+      if (rec) {
+        const prevData = ((rec.data && typeof rec.data === 'object' ? rec.data : {}) as Record<string, any>);
+        await prisma.crmCustomRecord
+          .update({
+            where: { id: rec.id },
+            data: {
+              data: {
+                ...prevData,
+                square_order_id: checkout.orderId ?? null,
+                square_payment_link_id: checkout.id ?? null,
+                square_checkout_url: checkout.url,
+              },
+            },
+          })
+          .catch(() => undefined);
+      }
+    }
 
     res.json({
       success: true,
@@ -881,6 +923,75 @@ export const createSquareRefund = async (req: Request, res: Response, next: Next
       success: true,
       refund: outcome,
       squareRefund,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const verifySalonSquareReturn = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const appointmentId = String(req.params.id ?? '').trim();
+    if (!appointmentId) {
+      return res.status(400).json({ success: false, error: 'Appointment ID is required' });
+    }
+    const record = await prisma.crmCustomRecord.findUnique({
+      where: { id: appointmentId },
+      include: { object: true },
+    });
+    if (!record || record.object?.pluralName !== 'Appointments') {
+      return res.status(404).json({ success: false, error: 'Salon appointment not found' });
+    }
+    const data = ((record.data && typeof record.data === 'object' ? record.data : {}) as Record<string, any>);
+    if (data.deposit_status === 'CONFIRMED' && data.deposit_paid === true) {
+      return res.json({
+        success: true,
+        settled: true,
+        duplicate: true,
+        paymentId: data.square_payment_id ?? null,
+        receiptUrl: data.square_receipt_url ?? null,
+      });
+    }
+
+    const notePrefix = salonAppointmentNote(record.id);
+    const payment = await squareService.findCompletedPaymentForNote({
+      notePrefix,
+      orderId: data.square_order_id ?? null,
+    });
+
+    if (!payment) {
+      return res.json({
+        success: true,
+        settled: false,
+        status: 'pending',
+        message: 'No completed Square payment found yet. If you just paid, try again in a few seconds.',
+      });
+    }
+
+    const outcome = await settleSquareSalonAppointment({
+      appointmentId: record.id,
+      paymentId: payment.id,
+      orderId: payment.orderId,
+      receiptUrl: payment.receiptUrl,
+      amountCents: payment.amountCents,
+      currency: payment.currency,
+      source: 'square-webhook',
+    });
+
+    if (outcome.status === 'settled' || outcome.status === 'duplicate') {
+      return res.json({
+        success: true,
+        settled: true,
+        duplicate: outcome.status === 'duplicate',
+        paymentId: payment.id,
+        receiptUrl: payment.receiptUrl,
+      });
+    }
+
+    return res.status(409).json({
+      success: false,
+      settled: false,
+      error: `Payment found (${payment.id}) but could not settle: ${outcome.reason}`,
     });
   } catch (err) {
     next(err);

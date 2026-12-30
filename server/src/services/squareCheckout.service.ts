@@ -219,6 +219,93 @@ export class SquareService {
   }
 
   /**
+   * Server-to-server lookup of a COMPLETED Square payment for a hosted checkout
+   * order or canonical note (e.g. `pabandi:salon_appointment:<id>`).
+   *
+   * Used on hosted-checkout return (`?square_return=1`) so the UI confirms
+   * instantly without waiting for webhook delivery lag, while still trusting
+   * only Square's authenticated server-to-server API.
+   */
+  async findCompletedPaymentForNote(params: {
+    notePrefix: string;
+    orderId?: string | null;
+  }): Promise<{
+    id: string;
+    status: string;
+    amountCents: number;
+    currency: string;
+    orderId: string | null;
+    receiptUrl: string | null;
+    note: string | null;
+  } | null> {
+    // 1. Direct Order -> Tender -> Payment lookup when orderId was persisted
+    if (params.orderId) {
+      try {
+        const orderResp = await fetch(`${SQUARE_BASE}/v2/orders/${encodeURIComponent(params.orderId)}`, {
+          headers: authHeaders(),
+        });
+        const orderData: any = await orderResp.json().catch(() => null);
+        const tenders: any[] = Array.isArray(orderData?.order?.tenders) ? orderData.order.tenders : [];
+        for (const tender of tenders) {
+          const payId = tender?.payment_id || tender?.id;
+          if (!payId) continue;
+          const payResp = await fetch(`${SQUARE_BASE}/v2/payments/${encodeURIComponent(payId)}`, {
+            headers: authHeaders(),
+          });
+          const payData: any = await payResp.json().catch(() => null);
+          const p = payData?.payment;
+          if (p && p.status === 'COMPLETED') {
+            return {
+              id: String(p.id),
+              status: String(p.status),
+              amountCents: Number(p.amount_money?.amount ?? 0),
+              currency: String(p.amount_money?.currency || 'USD'),
+              orderId: p.order_id ? String(p.order_id) : params.orderId,
+              receiptUrl: p.receipt_url ? String(p.receipt_url) : null,
+              note: p.note ? String(p.note) : null,
+            };
+          }
+        }
+      } catch (err) {
+        logger.warn(`[SquareLookup] Order lookup failed for ${params.orderId}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+
+    // 2. Fallback: scan recent payments at our location matching the canonical note prefix
+    try {
+      const locationId = SQUARE_LOCATION_ID || process.env.SQUARE_LOCATION_ID || '';
+      const qs = new URLSearchParams({ limit: '25', sort_order: 'DESC' });
+      if (locationId) qs.set('location_id', locationId);
+      const listResp = await fetch(`${SQUARE_BASE}/v2/payments?${qs.toString()}`, {
+        headers: authHeaders(),
+      });
+      const listData: any = await listResp.json().catch(() => null);
+      const payments: any[] = Array.isArray(listData?.payments) ? listData.payments : [];
+      const matched = payments.find(
+        (p) =>
+          p?.status === 'COMPLETED' &&
+          ((typeof p?.note === 'string' && p.note.startsWith(params.notePrefix)) ||
+            (params.orderId && p?.order_id === params.orderId)),
+      );
+      if (matched) {
+        return {
+          id: String(matched.id),
+          status: String(matched.status),
+          amountCents: Number(matched.amount_money?.amount ?? 0),
+          currency: String(matched.amount_money?.currency || 'USD'),
+          orderId: matched.order_id ? String(matched.order_id) : null,
+          receiptUrl: matched.receipt_url ? String(matched.receipt_url) : null,
+          note: matched.note ? String(matched.note) : null,
+        };
+      }
+    } catch (err) {
+      logger.warn(`[SquareLookup] Payments list fallback failed: ${err instanceof Error ? err.message : err}`);
+    }
+
+    return null;
+  }
+
+  /**
    * Verify a Square webhook signature
    */
   async verifyWebhook(body: string, signature: string | undefined, url: string) {
