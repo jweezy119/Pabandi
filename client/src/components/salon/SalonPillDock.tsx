@@ -47,14 +47,13 @@ const GROUPS: SalonDockGroup[] = [
       { id: 'pending-deposits', label: 'Pending Deposits', icon: 'verified', view: 'deposits' },
       { id: 'services', label: 'Service Menu', icon: 'content_cut', view: 'services' },
       { id: 'payouts', label: 'Payments / Payout', icon: 'account_balance', view: 'monetization' },
-      { id: 'monetization', label: 'Monetization', icon: 'sell', view: 'monetization', advanced: true },
+      { id: 'monetization', label: 'Monetization', icon: 'sell', view: 'monetization' },
       {
         id: 'billing',
         label: 'Pabandi Billing',
         icon: 'payments',
         view: 'monetization',
         module: 'pabandi-billing',
-        advanced: true,
       },
       {
         id: 'trust-passport',
