@@ -6,6 +6,7 @@ Pabandi is the trust and settlement layer for local services. Agents can find bu
 
 - API and MCP: `https://api.pabandi.com` (preview: `https://pabandi.fly.dev`)
 - Marketing site: `https://pabandi.com`
+- Preview/fallback: `https://pabandi.fly.dev`
 
 ## Authentication
 
@@ -97,9 +98,6 @@ curl --get https://api.pabandi.com/.well-known/search --data-urlencode "q=how do
 | `pabandi_search_auto_repair` | Search US auto repair shops by zip code / location and service type (e.g. "brakes"). Returns shops, ML Trust Scores (Fair Price & Communication), and next available bay. | auth | `POST /mcp` (tools/call) |
 | `pabandi_book_auto_repair` | Book an auto repair order on behalf of a car owner. Decodes the vehicle VIN via NHTSA, creates a RepairOrder (isBookedByAgent: true), runs the AI Fair-Price Guardrail, and triggers an SMS Magic Link for the owner to approve & fund the deposit. Requires an agent API key with booking scope. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_check_shop_trust` | Check an auto repair shop's ML-calculated Pabandi Trust Score including Fair Price Score, Communication Score, and verified inspection proof metrics. | auth | `POST /mcp` (tools/call) |
-| `pabandi_get_repair_status` | Track live bay status of an auto RepairOrder, including FairPriceVerified badge, Vision Proof-of-Work SHA-256 hash, OBD-II plain-English diagnostics, and escrow deposit/remaining balance. | auth | `POST /mcp` (tools/call) |
-| `pabandi_search_verified_supply` | Search KYB + Trust Passport verified suppliers (starting with US-IL auto repair). Returns only active shops with valid license/insurance proof hashes, active Trust Passport, settledEscrowCount, and disputeRate. | auth | `POST /mcp` (tools/call) |
-| `pabandi_get_supply_terms` | Return DRPE deposit tiers, accepted settlement rails (Square, Solana USDC, x402), and non-custodial escrow terms for a verified supplier shop. | auth | `POST /mcp` (tools/call) |
 | `pabandi_search` | Search Pabandi public documentation and API surface (Cloudflare Search-for-Agents compatible). Returns Markdown excerpts with source URLs and relevance scores — retrieved content, never a generated answer. Use this before crawling individual pages. The same index is available at /.well-known/search?q=... | auth | `POST /mcp` (tools/call) |
 | `pabandi_ai_status` | Report which AI providers and the Jev decision engine are configured. Booleans only, never credentials — useful for agents deciding whether to request AI-backed work. | auth | `POST /mcp` (tools/call) |
 | `pabandi_ai_classify` | Classify a customer message into intent, language and confidence using the internal NLP model chain (with deterministic fallback). | agent key / user | `POST /mcp` (tools/call) |
@@ -151,11 +149,8 @@ curl --get https://api.pabandi.com/.well-known/search --data-urlencode "q=how do
 | `pabandi_dispute_get` | Read a Sulha dispute case including state, evidence URLs, resolution split, and messages. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_dispute_open` | Open a new Sulha dispute for a booking, escrow, or service context. | agent key / user | `POST /mcp` (tools/call) |
 | `pabandi_dispute_submit_evidence` | Submit supporting evidence and a message to an open Sulha dispute case. | agent key / user | `POST /mcp` (tools/call) |
-| `pabandi_crm_setup_workspace` | Idempotently bootstrap or update a Pabandi Business workspace and public Trust Passport directly from chat (no prior web onboarding needed), and optionally install CRM Builder templates ("builtin:property", "builtin:job", "builtin:product"). | agent key / user | `POST /mcp` (tools/call) |
-| `pabandi_prepare_escrow_link` | Create an unfunded booking escrow deposit link (https://pabandi.com/b/<id>) for 1-tap human approval and payment. Moves $0.00 automatically, so OAuth personal assistants can call it without HMAC signing. | agent key / user | `POST /mcp` (tools/call) |
-| `pabandi_receipt_proof` | Return and cryptographically verify the Merkle inclusion proof connecting a signed RFC 0001 agent receipt to its anchored Solana Memo batch transaction. | agent key / user | `POST /mcp` (tools/call) |
-| `pabandi_search_all` | Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }. | auth | `POST /mcp` (tools/call) |
-| `pabandi_fetch_resource` | Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }. | auth | `POST /mcp` (tools/call) |
+| `search` | Unified connector search (ChatGPT / Deep Research compatible) across Contact OS clients, deals, tasks, quotes, and Pabandi documentation. Returns { results: [{ id, title, text, url }] }. | auth | `POST /mcp` (tools/call) |
+| `fetch` | Fetch deep content by resource ID returned from search (e.g. client:<id>, deal:<id>, quote:<ref>, passport:<handle>, business:<id>, doc:<query>). Returns { id, title, text, url, metadata }. | auth | `POST /mcp` (tools/call) |
 <!-- END GENERATED TOOLS -->
 
 ## Agent REST API
@@ -384,7 +379,8 @@ No SDK package is published. Use the REST API or MCP endpoint with any HTTP clie
 
 ## Documentation
 
-- API Reference (OpenAPI): https://api.pabandi.com/openapi.yaml
+- API Reference (OpenAPI): https://api.pabandi.com/api/v1/docs/openapi.yaml
+- Swagger UI: https://api.pabandi.com/api/v1/docs/
 - Agent Guide (this file): https://pabandi.com/llms.txt
 - MCP endpoint: https://api.pabandi.com/mcp
 
