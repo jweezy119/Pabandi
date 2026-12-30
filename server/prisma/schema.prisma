@@ -199,7 +199,7 @@ model User {
   freelanceScore          Float?        @default(70.0)
   appointmentScore        Float?        @default(70.0)
 
-  business               Business?         @relation("BusinessOwner")
+  businesses             Business[]        @relation("BusinessOwner")
   payments               Payment[]         @relation("userPayments")
   payouts                Payout[]
   payoutRequests         PayoutRequest[]
@@ -224,7 +224,7 @@ model User {
 
 model Business {
   id                    String           @id @default(cuid())
-  ownerId               String?          @unique
+  ownerId               String?
   menuJson              Json?
   menuSyncedAt          DateTime?
   name                  String

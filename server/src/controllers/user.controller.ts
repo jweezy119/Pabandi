@@ -33,7 +33,7 @@ export const getPublicUserProfile = async (
         verificationTier: true,
         createdAt: true,
         // We do NOT return email, phone, passwordHash, fcmToken, etc.
-        business: {
+        businesses: {
           where: { isActive: true },
           select: {
             id: true,
@@ -58,6 +58,7 @@ export const getPublicUserProfile = async (
     // Format last name to just the initial for privacy
     const publicUser = {
       ...user,
+      business: user.businesses[0] ?? null,
       lastName: user.lastName ? `${user.lastName.charAt(0)}.` : '',
     };
 
@@ -182,7 +183,7 @@ export const deleteAccount = async (
     const user = await prisma.user.findUnique({
       where: { id: userId },
       include: {
-        business: true,
+        businesses: true,
         payments: { select: { id: true, status: true } },
         payouts: { select: { id: true, status: true } },
         payoutRequests: { select: { id: true, status: true } },
@@ -209,11 +210,11 @@ export const deleteAccount = async (
     }
 
     // Check for active business ownership - must transfer or delete business first
-    if (user.business) {
+    if (user.businesses.length > 0) {
       return res.status(400).json({
         success: false,
         message: 'Cannot delete account while owning an active business. Transfer ownership or delete the business first.',
-        businessId: user.business.id,
+        businessId: user.businesses[0].id,
       });
     }
 
@@ -448,7 +449,7 @@ export const exportUserData = async (
     const user = await prisma.user.findUnique({
       where: { id: userId },
       include: {
-        business: true,
+        businesses: true,
         payments: true,
         payouts: true,
         payoutRequests: true,
@@ -482,7 +483,8 @@ export const exportUserData = async (
       exportedAt: new Date().toISOString(),
       user: userData,
       // Include related data
-      business: user.business,
+      business: user.businesses[0] ?? null,
+      businesses: user.businesses,
       payments: user.payments,
       payouts: user.payouts,
       payoutRequests: user.payoutRequests,

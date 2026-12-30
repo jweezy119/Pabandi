@@ -71,4 +71,83 @@ describe('buildContactNavGroups', () => {
     expect(paths).not.toContain('/contact/invoices');
     expect(paths).not.toContain('/contact/builder');
   });
+
+  it('strictly isolates the 4 business verticals with zero cross-vertical leakage', () => {
+    const labelsFor = (vertical: string, activeBlueprintId: string) =>
+      buildContactNavGroups(
+        settings({
+          vertical,
+          activeBlueprintId,
+          enabledBlueprintIds: activeBlueprintId === 'general_crm' ? [] : [activeBlueprintId],
+        }),
+      ).flatMap((g) => g.items.map((i) => i.label));
+
+    const salonLabels = labelsFor('salon', 'salon_beauty');
+    expect(salonLabels).toEqual(
+      expect.arrayContaining([
+        'Today / Chair Board',
+        'Appointments',
+        'Guests',
+        'Service Menu',
+        'Stylists & Chairs',
+        'Bridal & Events',
+        'Waitlist',
+        'Protected Deposits & Invoices',
+        'WhatsApp Templates',
+      ]),
+    );
+    expect(salonLabels).not.toContain('Repair Bays');
+    expect(salonLabels).not.toContain('Service Dispatch');
+    expect(salonLabels).not.toContain('Coordinator');
+    expect(salonLabels).not.toContain('Companies');
+
+    const repairLabels = labelsFor('auto_repair', 'auto_repair');
+    expect(repairLabels).toEqual(
+      expect.arrayContaining([
+        'Repair Bays',
+        'Repair Orders',
+        'Vehicles (VIN)',
+        'Service Dispatch',
+        'DVI & Photos',
+        'Technicians',
+        'Estimates & Invoices',
+        'Protected Deposits',
+      ]),
+    );
+    expect(repairLabels).not.toContain('Today / Chair Board');
+    expect(repairLabels).not.toContain('Bridal & Events');
+    expect(repairLabels).not.toContain('Stylists & Chairs');
+    expect(repairLabels).not.toContain('Waitlist');
+    expect(repairLabels).not.toContain('Companies');
+
+    const homeLabels = labelsFor('home_services', 'home_services');
+    expect(homeLabels).toEqual(
+      expect.arrayContaining([
+        'Home Services Desk',
+        'Properties',
+        'Estimates',
+        'Jobs & Projects',
+        'Inspections',
+        'Milestones',
+        'Invoices',
+        'Protected Deposits',
+      ]),
+    );
+    expect(homeLabels).not.toContain('Repair Bays');
+    expect(homeLabels).not.toContain('Bridal & Events');
+
+    const generalLabels = labelsFor('general', 'general_crm');
+    expect(generalLabels).toEqual(
+      expect.arrayContaining([
+        'Command Center',
+        'Clients',
+        'Companies',
+        'Deals / Pipeline',
+        'Quotes & Estimates',
+        'Custom Objects / Builder',
+      ]),
+    );
+    expect(generalLabels).not.toContain('Repair Bays');
+    expect(generalLabels).not.toContain('Today / Chair Board');
+  });
 });

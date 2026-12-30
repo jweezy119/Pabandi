@@ -22,9 +22,9 @@ export type CanonicalPackId = 'salon' | 'auto_repair' | 'property' | 'freight' |
 
 export function normalizePackToken(raw?: string | null): CanonicalPackId | null {
   const v = (raw ?? '').toLowerCase().trim();
-  if (!v || v === 'general') return null;
+  if (!v || v === 'general' || v === 'general_crm') return null;
   if (v.includes('salon') || v.includes('beauty')) return 'salon';
-  if (v.includes('repair')) return 'auto_repair';
+  if (v.includes('repair') || v.includes('autoshop')) return 'auto_repair';
   if (v.includes('property') || v.includes('real_estate')) return 'property';
   if (v.includes('freight') || v.includes('logistic')) return 'freight';
   if (v.includes('trade') || v.includes('home_service') || v.includes('home-service')) return 'trades';
@@ -42,10 +42,16 @@ export function inferObjectPack(object: {
   if (explicit) return explicit;
   if (object.description === 'Salon & Beauty vertical object.') return 'salon';
   const names = `${object.name ?? ''}|${object.pluralName ?? ''}`.toLowerCase();
-  if (names.includes('beauty appointment') || names.includes('bridal & events') || names.includes('stylists & chairs')) {
+  if (
+    names.includes('beauty appointment') ||
+    names.includes('bridal & events') ||
+    names.includes('stylists & chairs') ||
+    names.includes('service menu')
+  ) {
     return 'salon';
   }
-  if (names.includes('repair order')) return 'auto_repair';
+  if (names.includes('repair order') || names.includes('autoshop')) return 'auto_repair';
+  if (names.includes('home service job')) return 'trades';
   return null;
 }
 

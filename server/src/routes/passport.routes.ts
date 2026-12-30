@@ -93,8 +93,9 @@ router.get('/evidence/mine', authenticate, async (req: AuthRequest, res: Respons
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-    const business = await prisma.business.findUnique({
+    const business = await prisma.business.findFirst({
       where: { ownerId: userId },
+      orderBy: { createdAt: 'asc' },
       select: { id: true },
     });
 

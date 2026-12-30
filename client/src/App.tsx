@@ -148,6 +148,7 @@ const ApiKeysPage = lazy(() => import('./pages/crm/settings/ApiKeysPage').then((
 const ContactSubscriptionPage = lazy(() => import('./pages/crm/settings/ContactSubscriptionPage').then((m) => ({ default: m.default })));
 const WebhooksPage = lazy(() => import('./pages/crm/settings/WebhooksPage').then((m) => ({ default: m.WebhooksPage })));
 const SetupWizardPage = lazy(() => import('./pages/contact/SetupWizardPage'));
+const HomeServicesWorkspacePage = lazy(() => import('./pages/contact/HomeServicesWorkspacePage'));
 const CoordinatorCommandSurface = lazy(() => import('./pages/coordinator/CoordinatorCommandSurface'));
 const AutoRepairDashboardPage = lazy(() => import('./pages/auto-repair/AutoRepairDashboardPage'));
 const CapitalOSPage = lazy(() => import('./pages/ledger/LedgerOSPage'));
@@ -395,6 +396,8 @@ function AnimatedAppRoutes() {
                 standalone page with hardcoded data. */}
             <Route path="dashboard" element={<Navigate to={dashboardTarget} replace />} />
             <Route path="profile" element={<Navigate to={user?.preferredMode === 'personal' ? '/me/profile' : '/contact/settings/profile'} replace />} />
+            <Route path="settings" element={<Navigate to={user?.preferredMode === 'personal' ? '/me' : '/contact/settings'} replace />} />
+            <Route path="settings/*" element={<Navigate to="/contact/settings" replace />} />
             <Route path="wallet" element={<Navigate to={`${dashboardTarget}?wallet=open`} replace />} />
             <Route path="sulha/:id" element={<SulhaCasePage />} />
             <Route path="arbiters" element={<ArbiterPanelPage />} />
@@ -428,6 +431,7 @@ function AnimatedAppRoutes() {
           <Route element={<ContactOSLayoutRoute />}>
             <Route path="outreach" element={<OutreachPage />} />
             <Route path="contact" element={<BusinessGuard><ContactOSPage /></BusinessGuard>} />
+            <Route path="contact/home-services" element={<BlueprintRouteGuard required="home_services"><BusinessGuard><HomeServicesWorkspacePage /></BusinessGuard></BlueprintRouteGuard>} />
             <Route path="contact/bookings" element={<ContactBookingsPage />} />
             <Route path="contact/clients" element={<BusinessGuard><FeatureGate feature="clients"><ContactClientsPage /></FeatureGate></BusinessGuard>} />
             <Route path="contact/companies" element={<FeatureGate feature="clients"><CompaniesPage /></FeatureGate>} />

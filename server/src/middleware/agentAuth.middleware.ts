@@ -1,3 +1,4 @@
+import { getActiveBusinessId } from '../services/identity.service';
 import { Request, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../utils/database';
@@ -56,7 +57,8 @@ async function resolveAgentKey(req: Request) {
     where: { id: key.ownerUserId },
     select: {
       id: true, email: true, role: true, firstName: true, lastName: true, phone: true,
-      business: { select: { id: true } },
+      businesses: { select: { id: true } },
+      activeBusinessId: true,
     },
   });
 
@@ -75,7 +77,7 @@ async function resolveAgentKey(req: Request) {
     firstName: owner.firstName,
     lastName: owner.lastName,
     phone: owner.phone ?? undefined,
-    businessId: owner.business?.id,
+    businessId: getActiveBusinessId(owner),
     agentKeyId: key.id,
     agentId: key.agentId ?? undefined,
     agentPassportId,

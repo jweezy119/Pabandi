@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { getSessionEpoch, useAuthStore } from '../store/authStore';
 import { installOfflineBridge } from '../lib/offlineBridge';
+import { getStoredActiveBusinessId } from '../config/workspaceTypes';
 // import { getToken } from 'firebase/app-check';
 // import { appCheck } from '../lib/firebase';
 
@@ -32,6 +33,10 @@ apiClient.interceptors.request.use(async (config) => {
   const token = useAuthStore.getState().token;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  const activeBizId = getStoredActiveBusinessId();
+  if (activeBizId && !config.headers['X-Business-Id']) {
+    config.headers['X-Business-Id'] = activeBizId;
   }
   // Try-catch block for App Check is disabled to prevent hangs on the live site/localhost
   /*
@@ -69,7 +74,15 @@ const isUnauthorized = (error: unknown) =>
 
 async function refreshAccessToken(): Promise<string | null> {
   const store = useAuthStore.getState();
-  if (!store.refreshToken) return null;
+  if (!store.refreshToken) {
+    try {
+      window.localStorage.removeItem('token');
+      window.localStorage.removeItem('pabandi_token');
+    } catch {
+      /* ignore storage errors */
+    }
+    return null;
+  }
   // Capture the epoch: if the user logs out while this is in flight, the
   // result must not be written back — that is the "logged back in immediately"
   // failure.
@@ -224,7 +237,8 @@ export const businessService = {
   /** Get the logged-in owner's business */
   getMyBusiness: () => apiClient.get('/businesses/me'),
   /** Public businesses for the homepage */
-  getPublicBusinesses: (params?: any) => apiClient.get('/businesses', { params }),
+  getPublicBusinesses: (params?: any) =>
+    apiClient.get('/businesses', { params: { directory: '1', ...(params || {}) } }),
   /** Claim an unclaimed business */
   claimBusiness: (id: string) => apiClient.post(`/businesses/${id}/claim`),
   /** Generate short booking link */

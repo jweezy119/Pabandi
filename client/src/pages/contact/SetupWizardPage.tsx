@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useBusinessSettings, VERTICAL_PRESETS } from '../../hooks/useBusinessSettings';
 import { useAuthStore } from '../../store/authStore';
 import { VERTICAL_LIST, getVerticalPersona } from '../../config/verticalPersonas';
+import { workspacePathForBusiness } from '../../config/workspaceTypes';
 import { DigitalDollarsSetupCard } from '../../components/DigitalDollarsSetupCard';
 import { getAuthToken } from '../../utils/authToken';
 
@@ -457,7 +458,8 @@ export default function SetupWizardPage() {
 
   const handleEnter = () => {
     markSetupComplete();
-    navigate('/contact?onboarded=true', { replace: true });
+    const target = workspacePathForBusiness({ vertical: selectedVertical });
+    navigate(target === '/contact' ? '/contact?onboarded=true' : target, { replace: true });
   };
 
   const handleSkip = async () => {

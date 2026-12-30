@@ -98,11 +98,19 @@ export async function resolveTenant(
     };
   }
 
+  // Prefer the resolved (active) business when the caller owns it; otherwise fall back
+  // to any owned workspace.
   const row = await prisma.business.findFirst({
-    where: { ownerId: userId },
-    orderBy: { createdAt: 'asc' },
+    where: businessId ? { id: businessId, ownerId: userId } : { ownerId: userId },
+    orderBy: { createdAt: 'desc' },
     select: { id: true },
-  });
+  }) ?? (businessId
+    ? await prisma.business.findFirst({
+        where: { ownerId: userId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      })
+    : null);
   if (!row) {
     throw new CustomError(
       'No business workspace is associated with this account. Finish setting up your business first.',
@@ -145,25 +153,48 @@ export async function resolvePlatformBusinessId(
   if (crm?.businessId) return crm.businessId as string;
   if (crm?.serviceBusinessId) return crm.serviceBusinessId as string;
 
-  const explicit = opts.serviceBusinessId;
+  const headerBizId =
+    typeof req.headers?.['x-business-id'] === 'string' && req.headers['x-business-id'].trim()
+      ? req.headers['x-business-id'].trim()
+      : null;
+  const explicit = opts.serviceBusinessId || headerBizId;
   if (explicit) {
     const owned = await prisma.business.findFirst({
       where: { id: explicit, ownerId: userId },
       select: { id: true },
     });
-    if (!owned) {
+    if (owned) return owned.id;
+    if (opts.serviceBusinessId) {
       logger.warn(`[Tenant] refused serviceBusinessId ${explicit} for user ${userId}: not owned`);
       throw new CustomError('That business is not associated with your account', 403);
     }
-    return owned.id;
   }
 
-  // 3. The verified token. Populated for anyone who completed Contact OS setup, because
-  //    /crm/enroll reissues the token with the business id.
-  const fromToken = (req as any).user?.businessId;
+  // 2. Persisted activeBusinessId on User (cross-device / multi-business selection).
+  const userRow = await prisma.user
+    ?.findUnique?.({
+      where: { id: userId },
+      select: { activeBusinessId: true },
+    })
+    .catch(() => null);
+  if (userRow?.activeBusinessId) {
+    const ownedActive = await prisma.business.findFirst({
+      where: { id: userRow.activeBusinessId, ownerId: userId },
+      select: { id: true },
+    });
+    if (ownedActive) return ownedActive.id;
+  }
+
+  // 3. The verified token claim (ownership-verified in case user has multiple businesses).
+  const fromToken = (req as any).user?.activeBusinessId || (req as any).user?.businessId;
   if (typeof fromToken === 'string' && fromToken) return fromToken;
 
-  return null;
+  const fallbackOwned = await prisma.business.findFirst({
+    where: { ownerId: userId },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true },
+  });
+  return fallbackOwned?.id ?? null;
 }
 
 /**

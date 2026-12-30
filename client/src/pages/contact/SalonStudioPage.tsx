@@ -4,6 +4,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { useBusinessSettings } from '../../hooks/useBusinessSettings';
 import { apiClient } from '../../services/api';
 import { Button, EmptyState, Sheet, Input } from '../../components/primitives';
+import { BusinessSwitcher } from '../../components/BusinessSwitcher';
 import InstallPrompt from '../../components/InstallPrompt';
 import SalonPillDock from '../../components/salon/SalonPillDock';
 import SalonDashboard from '../../components/salon/SalonDashboard';
@@ -582,6 +583,7 @@ export default function SalonStudioPage() {
           </div>
         </div>
         <div className="salon-studio__tools">
+          <BusinessSwitcher />
           <span className="salon-pill salon-pill--neutral">{date}</span>
           <Button variant="secondary" onClick={toggleSimpleMode} aria-label={advanced ? 'Simple mode' : 'Advanced / Full CRM'}>{advanced ? 'Simple mode' : 'Advanced / Full CRM'}</Button>
           <Button variant="ghost" onClick={toggleDockMode}>{dockMode === 'pill' ? 'Pill dock' : 'Expanded sidebar'}</Button>

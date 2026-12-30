@@ -24,7 +24,7 @@ describe('AI-backed MCP tools', () => {
     }
     expect(server).toMatch(/TOOL_RATE_LIMITS/);
     const auth = src('middleware/agentAuth.middleware.ts');
-    expect(auth).toMatch(/businessId: owner\.business\?\.id/);
+    expect(auth).toMatch(/businessId: getActiveBusinessId\(owner\)/);
     const adapter = src('services/agentCrmTools.service.ts');
     expect(adapter).toMatch(/never from an agent-supplied businessId/i);
   });

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { getAuthToken } from '../utils/authToken';
 import { useBusinessSettings } from './useBusinessSettings';
+import { buildAuthenticatedHeaders, getClientApiHost } from '../config/workspaceTypes';
 
 let syncedSession: { token: string; at: number } | null = null;
 
@@ -9,9 +10,10 @@ export function resetBusinessSettingsSyncCache() {
 }
 
 /**
- * Cross-device pack hydration: fetches `GET /api/v1/settings/config` once per
- * authenticated session using raw `fetch` (so unmocked offline/Playwright runs
- * fail open silently without triggering global axios 401 session clearing).
+ * Cross-device active business & pack hydration:
+ * 1. Fetches `GET /api/v1/businesses/mine` to hydrate `activeBusinessId` + active workspace vertical/packs.
+ * 2. Falls back to `GET /api/v1/settings/config` for single-business accounts.
+ * Uses raw `fetch` so unmocked offline/Playwright runs fail open silently.
  */
 export function useSyncBusinessSettings() {
   useEffect(() => {
@@ -22,27 +24,52 @@ export function useSyncBusinessSettings() {
     }
     syncedSession = { token, at: Date.now() };
 
-    const rawBase =
-      import.meta.env.VITE_API_URL ||
-      (typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-        ? 'http://localhost:5000'
-        : 'https://api.pabandi.com');
-    const apiHost = rawBase.replace(/\/api\/v\d+\/?$/, '');
-
+    const apiHost = getClientApiHost();
     let cancelled = false;
-    fetch(`${apiHost}/api/v1/settings/config`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => {
-        if (!cancelled && body) {
-          (useBusinessSettings as any).getState?.()?.hydrateFromServer?.(body);
+
+    (async () => {
+      try {
+        const mineRes = await fetch(`${apiHost}/api/v1/businesses`, {
+          headers: buildAuthenticatedHeaders(),
+        });
+        if (mineRes.ok) {
+          const mineBody = await mineRes.json();
+          if (
+            !cancelled &&
+            mineBody &&
+            typeof mineBody === 'object' &&
+            Array.isArray(mineBody.data) &&
+            mineBody.data.length > 0 &&
+            mineBody.data[0]?.id &&
+            ('isActive' in mineBody.data[0] || typeof mineBody.activeBusinessId === 'string')
+          ) {
+            const active =
+              mineBody.data.find((b: any) => b.isActive || b.id === mineBody.activeBusinessId) ||
+              mineBody.data[0];
+            if (active?.id) {
+              (useBusinessSettings as any).getState?.()?.activateWorkspace?.(active);
+              return;
+            }
+          }
         }
-      })
-      .catch(() => {
+      } catch {
+        /* fall through to /settings/config */
+      }
+
+      try {
+        const cfgRes = await fetch(`${apiHost}/api/v1/settings/config`, {
+          headers: buildAuthenticatedHeaders(),
+        });
+        if (cfgRes.ok) {
+          const cfgBody = await cfgRes.json();
+          if (!cancelled && cfgBody) {
+            (useBusinessSettings as any).getState?.()?.hydrateFromServer?.(cfgBody);
+          }
+        }
+      } catch {
         /* fail-open when offline or unmocked in isolated UI tests */
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;

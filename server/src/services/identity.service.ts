@@ -1,6 +1,17 @@
 import { prisma } from '../utils/database';
 import crypto from 'crypto';
 
+export function withActiveBusiness<T extends Record<string, any> | null>(user: T): T & { business?: any } {
+  if (!user) return user as any;
+  const list: any[] = Array.isArray((user as any).businesses) ? (user as any).businesses : [];
+  const active =
+    ((user as any).activeBusinessId && list.find((b) => b.id === (user as any).activeBusinessId)) ||
+    (user as any).business ||
+    list[0] ||
+    null;
+  return Object.assign(user, { business: active });
+}
+
 export async function findOrCreateUser({
   provider,
   providerId,
@@ -13,22 +24,22 @@ export async function findOrCreateUser({
   metadata?: any;
 }) {
   // 1. Try provider column match
-  let existingUser = null;
+  let existingUser: any = null;
   if (provider === 'github') {
-    existingUser = await prisma.user.findFirst({ where: { githubId: providerId }, include: { business: true } });
+    existingUser = await prisma.user.findFirst({ where: { githubId: providerId }, include: { businesses: true } });
   } else if (provider === 'telegram') {
-    existingUser = await prisma.user.findFirst({ where: { telegramId: providerId }, include: { business: true } });
+    existingUser = await prisma.user.findFirst({ where: { telegramId: providerId }, include: { businesses: true } });
   } else if (provider === 'google') {
-    existingUser = await prisma.user.findFirst({ where: { googleId: providerId }, include: { business: true } });
+    existingUser = await prisma.user.findFirst({ where: { googleId: providerId }, include: { businesses: true } });
   }
 
-  if (existingUser) return existingUser;
+  if (existingUser) return withActiveBusiness(existingUser);
 
   // 2. Try email match
   if (email) {
     existingUser = await prisma.user.findUnique({
       where: { email },
-      include: { business: true },
+      include: { businesses: true },
     });
     if (existingUser) {
       if (provider === 'github' || provider === 'telegram') {
@@ -38,10 +49,10 @@ export async function findOrCreateUser({
             ...(provider === 'github' && { githubId: providerId }),
             ...(provider === 'telegram' && { telegramId: providerId }),
           },
-          include: { business: true },
+          include: { businesses: true },
         });
       }
-      return existingUser;
+      return withActiveBusiness(existingUser);
     }
   }
 
@@ -71,14 +82,20 @@ export async function findOrCreateUser({
         ...(metadata?.username && { username: metadata.username.toLowerCase() }),
       }),
     },
-    include: { business: true },
+    include: { businesses: true },
   });
 
-  return newUser;
+  return withActiveBusiness(newUser);
 }
 
 export function getActiveBusinessId(user: any): string | null {
+  if (user?.activeBusinessId) {
+    if (!Array.isArray(user?.businesses) || user.businesses.some((b: any) => b.id === user.activeBusinessId)) {
+      return user.activeBusinessId;
+    }
+  }
   if (user?.business?.id) return user.business.id;
+  if (Array.isArray(user?.businesses) && user.businesses[0]?.id) return user.businesses[0].id;
   if (user?.businessId) return user.businessId;
   return null;
 }

@@ -1,3 +1,4 @@
+import { getActiveBusinessId } from '../services/identity.service';
 import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { prisma } from '../utils/database';
@@ -56,7 +57,7 @@ export const apiKeyAuth = async (
 
   const owner = await prisma.user.findUnique({
     where: { id: key.ownerUserId },
-    select: { id: true, email: true, role: true, business: { select: { id: true } } },
+    select: { id: true, email: true, role: true, businesses: { select: { id: true } }, activeBusinessId: true },
   });
 
   if (!owner) {
@@ -70,7 +71,7 @@ export const apiKeyAuth = async (
     tier: key.scopes.includes('*') ? 'ENTERPRISE' : 'PRO',
     callsUsed: Math.round(key.spendUsedUsd * 100),
     callsLimit: key.spendLimitUsd != null ? Math.round(key.spendLimitUsd * 100) : 0,
-    businessId: owner.business?.id ?? null,
+    businessId: getActiveBusinessId(owner) ?? null,
     agentKeyId: key.id,
     agentId: key.agentId ?? null,
     scopes: key.scopes,

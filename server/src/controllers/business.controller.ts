@@ -2,6 +2,11 @@ import { Response, NextFunction } from 'express';
 import axios from 'axios';
 import { prisma } from '../utils/database';
 import { SettingsService } from '../services/settings.service';
+import { invalidateCrmBusinessCache } from '../middleware/crmContext.middleware';
+import {
+  provisionWorkspaceBlueprint,
+  resolveWorkspaceType,
+} from '../services/workspaceProvisioner.service';
 import { CustomError } from '../middleware/errorHandler';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { BusinessCategory, UserRole } from '@prisma/client';
@@ -21,50 +26,52 @@ export const createBusiness = async (
       name,
       description,
       category,
+      vertical: rawVertical,
+      activeBlueprintId: rawBlueprintId,
+      assignOrphans,
       address,
       city,
       phone,
       email,
       website,
       timezone,
-      refCode,
-    } = req.body;
+    } = req.body ?? {};
 
-    // Check if user already has a business
-    const existingBusiness = await prisma.business.findUnique({
-      where: { ownerId: req.user!.id },
-    });
-
-    if (existingBusiness) {
-      throw new CustomError('User already has a business registered', 409);
+    const cleanName = typeof name === 'string' ? name.trim() : '';
+    if (!cleanName) {
+      throw new CustomError('Business name is required', 400);
     }
 
-    // Normalize category to enum (fallback to OTHER)
-    const resolvedCategory: BusinessCategory = (category && (Object.values(BusinessCategory) as string[]).includes(category))
-      ? (category as BusinessCategory)
-      : BusinessCategory.OTHER;
+    const spec = resolveWorkspaceType(rawVertical, rawBlueprintId || category);
 
-    // Resolve Account Manager Referral (optional)
-    let referredById: string | undefined;
+    // Normalize category to enum (explicit valid category wins; otherwise derive from workspace type)
+    const resolvedCategory: BusinessCategory =
+      category && (Object.values(BusinessCategory) as string[]).includes(category)
+        ? (category as BusinessCategory)
+        : spec.category;
 
-    // OSINT Checks are now handled asynchronously after business creation
+    const normalizedAddress =
+      typeof address === 'string' && address.trim()
+        ? address.trim()
+        : address && typeof address === 'object'
+        ? JSON.stringify(address)
+        : 'Not specified';
 
-    // Create business
+    // Create real Business workspace (owners may manage multiple workspaces)
     const business = await prisma.business.create({
       data: {
         ownerId: req.user!.id,
-        name,
-        description,
+        name: cleanName,
+        description: typeof description === 'string' ? description : null,
         category: resolvedCategory,
-        address,
+        address: normalizedAddress,
         city: city || 'Karachi',
-        phone,
-        email,
-        website,
+        phone: typeof phone === 'string' ? phone : null,
+        email: typeof email === 'string' ? email : req.user?.email ?? null,
+        website: typeof website === 'string' ? website : null,
         timezone: timezone || 'Asia/Karachi',
         businessTier: 'STANDARD',
         trustScore: 50.0,
-        ...(referredById ? { referredById } : {}),
       },
       include: {
         owner: {
@@ -78,22 +85,70 @@ export const createBusiness = async (
       },
     });
 
-    // Default business settings. Through SettingsService, not a bare create: businessId is
-    // UNIQUE, so a second setup for the same business throws P2002 here, and a direct write
-    // bypasses the custom-fields normalisation that updateSettings owns.
-    await SettingsService.ensureSettings(business.id);
+    const settings = await prisma.businessSettings.upsert({
+      where: { businessId: business.id },
+      create: {
+        businessId: business.id,
+        vertical: spec.vertical,
+        activeBlueprintId: spec.activeBlueprintId,
+        enabledBlueprintIds: spec.enabledBlueprintIds,
+        activePacks: spec.enabledBlueprintIds,
+        enabledModules: ['contact', 'booking'],
+      },
+      update: {
+        vertical: spec.vertical,
+        activeBlueprintId: spec.activeBlueprintId,
+        enabledBlueprintIds: spec.enabledBlueprintIds,
+        activePacks: spec.enabledBlueprintIds,
+      },
+    });
+
+    // Idempotently provision the vertical's blueprint objects into this workspace
+    await provisionWorkspaceBlueprint(prisma, business.id, spec).catch((err) => {
+      logger.warn(`[createBusiness] blueprint provision warning for ${business.id}: ${err?.message || err}`);
+    });
+
+    // Only link orphan CrmObjectDefinition rows when the owner explicitly opts in
+    if (assignOrphans === true) {
+      await prisma.crmObjectDefinition.updateMany({
+        where: {
+          businessId: null,
+          OR: [{ serviceBusinessId: null }, { serviceBusinessId: req.user!.id }],
+        },
+        data: {
+          businessId: business.id,
+          serviceBusinessId: business.id,
+        },
+      });
+    }
 
     const user = await prisma.user.update({
       where: { id: req.user!.id },
       data: {
-        role: UserRole.BUSINESS_OWNER,
+        role: req.user!.role === UserRole.ADMIN ? UserRole.ADMIN : UserRole.BUSINESS_OWNER,
+        activeBusinessId: business.id,
       },
-      select: { id: true, role: true },
+      select: { id: true, role: true, activeBusinessId: true },
     });
 
+    invalidateCrmBusinessCache(req.user!.id);
 
-
-    return ok(res, { business, user }, 201);
+    return ok(
+      res,
+      {
+        business: {
+          ...business,
+          vertical: settings.vertical,
+          activeBlueprintId: settings.activeBlueprintId,
+          enabledBlueprintIds: settings.enabledBlueprintIds,
+        },
+        settings,
+        user,
+        activeBusinessId: business.id,
+        workspacePath: spec.workspacePath,
+      },
+      201,
+    );
   } catch (error) {
     next(error);
   }

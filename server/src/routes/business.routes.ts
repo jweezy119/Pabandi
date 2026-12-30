@@ -23,12 +23,85 @@ import {
   getPayoutStatus
 } from '../controllers/business.controller';
 import { authenticate, authorize, optionalAuthenticate } from '../middleware/auth.middleware';
+import { invalidateCrmBusinessCache } from '../middleware/crmContext.middleware';
 import { rateLimiter } from '../middleware/rateLimiter';
 import { cacheService } from '../services/cache.service';
+import {
+  provisionWorkspaceBlueprint,
+  resolveWorkspaceType,
+  workspacePathForVertical,
+} from '../services/workspaceProvisioner.service';
 import axios from 'axios';
+import jwt from 'jsonwebtoken';
 import { prisma } from '../utils/database';
 
 const router = Router();
+
+async function listOwnedWorkspacesForUser(userId: string) {
+  const [userRow, businesses, orphanObjects] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { activeBusinessId: true },
+    }),
+    prisma.business.findMany({
+      where: { ownerId: userId },
+      include: { settings: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.crmObjectDefinition.findMany({
+      where: {
+        businessId: null,
+        serviceBusinessId: userId,
+      },
+      select: { id: true, name: true, pluralName: true },
+      take: 25,
+    }),
+  ]);
+
+  const resolvedActiveId =
+    (userRow?.activeBusinessId && businesses.some((b) => b.id === userRow.activeBusinessId)
+      ? userRow.activeBusinessId
+      : businesses[0]?.id) ?? null;
+
+  const items = businesses.map((b: any) => {
+    const vertical = b.settings?.vertical ?? null;
+    const activeBlueprintId = b.settings?.activeBlueprintId ?? null;
+    const enabledBlueprintIds = b.settings?.enabledBlueprintIds ?? [];
+    return {
+      id: b.id,
+      name: b.name,
+      slug: b.slug,
+      category: b.category,
+      vertical,
+      activeBlueprintId,
+      enabledBlueprintIds,
+      workspacePath: workspacePathForVertical(vertical, activeBlueprintId),
+      role: 'OWNER',
+      isActive: b.id === resolvedActiveId,
+    };
+  });
+
+  return {
+    items,
+    activeBusinessId: resolvedActiveId,
+    orphanObjects,
+  };
+}
+
+// GET /businesses/mine — authenticated list of the caller's owned/managed workspaces (never auto-creates dummy businesses)
+router.get('/mine', authenticate, async (req: any, res, next) => {
+  try {
+    const result = await listOwnedWorkspacesForUser(req.user.id);
+    return res.json({
+      success: true,
+      data: result.items,
+      activeBusinessId: result.activeBusinessId,
+      orphanObjects: result.orphanObjects,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // ── Geocode backfill (one-time data fix): fill null lat/lng from city ──
 // Guarded by ?key= so it is not an open write endpoint. Geocodes by CITY NAME ALONE
@@ -141,12 +214,49 @@ router.post('/geocode-backfill', async (req, res) => {
   })();
 });
 
-// Public route to get businesses for the homepage/search
+// Public route to get businesses for the homepage/search — OR owner-scoped workspace list when authenticated without directory search params
 // HARDENED: Rate limited to prevent scraping
 router.get('/', rateLimiter, async (req, res, next) => {
   try {
     const { prisma } = await import('../utils/database');
-    const { category, search, query, city, cursor, limit, latitude, longitude, googlePlaceId } = req.query;
+    const { category, search, query, city, cursor, limit, latitude, longitude, googlePlaceId, directory, mine } = req.query;
+
+    const hasDirectoryFilter =
+      directory === '1' ||
+      category !== undefined ||
+      search !== undefined ||
+      query !== undefined ||
+      city !== undefined ||
+      cursor !== undefined ||
+      limit !== undefined ||
+      latitude !== undefined ||
+      longitude !== undefined ||
+      googlePlaceId !== undefined;
+
+    const authHeader = req.headers.authorization;
+    if (mine === '1' || (!hasDirectoryFilter && authHeader?.startsWith('Bearer '))) {
+      const rawToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!rawToken) {
+        return res.status(401).json({ success: false, error: 'Authentication required' });
+      }
+      try {
+        const decoded = jwt.verify(rawToken, process.env.JWT_SECRET as string) as { id?: string; sub?: string };
+        const userId = decoded?.id || decoded?.sub;
+        if (userId) {
+          const result = await listOwnedWorkspacesForUser(userId);
+          return res.json({
+            success: true,
+            data: result.items,
+            activeBusinessId: result.activeBusinessId,
+            orphanObjects: result.orphanObjects,
+          });
+        }
+      } catch {
+        if (mine === '1') {
+          return res.status(401).json({ success: false, error: 'Invalid or expired token' });
+        }
+      }
+    }
 
     // === Cursor Pagination Discovery Contract (Part B1) ===
     if (cursor !== undefined || limit !== undefined || query !== undefined || city !== undefined) {
@@ -591,73 +701,38 @@ router.get('/', rateLimiter, async (req, res, next) => {
   }
 });
 
-// GET /businesses/me — fetch the logged-in owner's business
+// GET /businesses/me — fetch the logged-in owner's active business (scoped strictly to ownerId)
 router.get('/me', authenticate, async (req: any, res, next) => {
   try {
     const { prisma } = await import('../utils/database');
     const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { activeBusinessId: true } });
-    const business = user?.activeBusinessId
-      ? await prisma.business.findUnique({ where: { id: user.activeBusinessId }, include: { settings: true, businessHours: true } })
-      : await prisma.business.findFirst({ where: { ownerId: req.user.id }, include: { settings: true, businessHours: true }, orderBy: { createdAt: 'desc' } });
+    let business = user?.activeBusinessId
+      ? await prisma.business.findFirst({
+          where: { id: user.activeBusinessId, ownerId: req.user.id },
+          include: { settings: true, businessHours: true },
+        })
+      : null;
+    if (!business) {
+      business = await prisma.business.findFirst({
+        where: { ownerId: req.user.id },
+        include: { settings: true, businessHours: true },
+        orderBy: { createdAt: 'desc' },
+      });
+    }
     if (!business) {
       return res.json({ success: true, data: { business: null } });
     }
-    res.json({ success: true, data: { business } });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// GET /businesses — all businesses/projects the user owns or manages
-router.get('/', authenticate, async (req: any, res, next) => {
-  try {
-    const { prisma } = await import('../utils/database');
-    const businesses: any[] = await prisma.business.findMany({
-              where: { ownerId: req.user.id },
-              include: { settings: true },
-              orderBy: { createdAt: 'desc' },
-            });
-        // Orphan backfill: users with CRM objects but no Business workspace get a default
-        // workspace and their business-less objects are linked so the switcher never shows
-        // "No businesses yet" while objects exist.
-        if (businesses.length === 0) {
-          const orphanObjects = await prisma.crmObjectDefinition.findMany({
-            where: { businessId: null, OR: [{ serviceBusinessId: null }, { serviceBusinessId: req.user.id }] },
-            take: 20,
-          });
-          const defaultBiz: any = await prisma.business.create({
-                      data: {
-                        name: 'My Business',
-                        ownerId: req.user.id,
-                        category: 'OTHER',
-                        address: {} as any,
-                        settings: { create: { vertical: 'general_crm', activeBlueprintId: null, enabledBlueprintIds: [] } },
-                      },
-                      include: { settings: true },
-                    } as any);
-          if (orphanObjects.length > 0) {
-            await prisma.crmObjectDefinition.updateMany({
-              where: { id: { in: orphanObjects.map((o) => o.id) } },
-              data: { businessId: defaultBiz.id },
-            });
-          }
-          businesses.push(defaultBiz);
-        }
-        res.json({
+    res.json({
       success: true,
-      data: businesses.map((b: any) => ({
-        id: b.id,
-        name: b.name,
-        slug: b.slug,
-        category: b.category,
-        vertical: b.settings?.vertical ?? null,
-        activeBlueprintId: b.settings?.activeBlueprintId ?? null,
-        enabledBlueprintIds: b.settings?.enabledBlueprintIds ?? [],
-        role: 'OWNER',
-        isActive: b.isActive,
-      })),
+      data: {
+        business,
+        workspacePath: workspacePathForVertical(
+          business.settings?.vertical,
+          business.settings?.activeBlueprintId,
+        ),
+      },
     });
-  } catch (error: any) {
+  } catch (error) {
     next(error);
   }
 });
@@ -674,17 +749,48 @@ router.patch('/:id/active', authenticate, async (req: any, res, next) => {
       return res.status(404).json({ success: false, error: 'Business not found' });
     }
     await prisma.user.update({ where: { id: req.user.id }, data: { activeBusinessId: business.id } });
+    invalidateCrmBusinessCache(req.user.id);
+    const vertical = business.settings?.vertical ?? null;
+    const activeBlueprintId = business.settings?.activeBlueprintId ?? null;
+    const enabledBlueprintIds = business.settings?.enabledBlueprintIds ?? [];
     res.json({
       success: true,
       data: {
         id: business.id,
         name: business.name,
-        vertical: business.settings?.vertical ?? null,
-        activeBlueprintId: business.settings?.activeBlueprintId ?? null,
-        enabledBlueprintIds: business.settings?.enabledBlueprintIds ?? [],
+        vertical,
+        activeBlueprintId,
+        enabledBlueprintIds,
+        workspacePath: workspacePathForVertical(vertical, activeBlueprintId),
       },
     });
   } catch (error: any) {
+    next(error);
+  }
+});
+
+// POST /businesses/:id/claim-orphans — explicitly assign orphan custom objects to an owned workspace
+router.post('/:id/claim-orphans', authenticate, async (req: any, res, next) => {
+  try {
+    const business = await prisma.business.findFirst({
+      where: { id: req.params.id, ownerId: req.user.id },
+      select: { id: true },
+    });
+    if (!business) {
+      return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+    const updated = await prisma.crmObjectDefinition.updateMany({
+      where: {
+        businessId: null,
+        serviceBusinessId: req.user.id,
+      },
+      data: {
+        businessId: business.id,
+        serviceBusinessId: business.id,
+      },
+    });
+    return res.json({ success: true, data: { assignedCount: updated.count, businessId: business.id } });
+  } catch (error) {
     next(error);
   }
 });
@@ -785,36 +891,44 @@ router.patch('/:id/blueprint', authenticate, authorize('BUSINESS_OWNER', 'ADMIN'
       return res.status(403).json({ success: false, error: 'Forbidden: you do not own this business' });
     }
 
+    const spec = resolveWorkspaceType(cleanBlueprintId, cleanBlueprintId);
     const existing = await prisma.businessSettings.findUnique({ where: { businessId: id } });
     const current = existing?.enabledBlueprintIds ?? [];
     const next =
-      mode === 'add' && !current.includes(cleanBlueprintId)
-        ? [...current, cleanBlueprintId]
-        : [cleanBlueprintId];
+      spec.typeKey === 'general_crm' && mode === 'replace'
+        ? []
+        : mode === 'add' && !current.includes(spec.activeBlueprintId)
+        ? [...current, spec.activeBlueprintId]
+        : [spec.activeBlueprintId];
 
     const updated = await prisma.businessSettings.upsert({
       where: { businessId: id },
       create: {
         businessId: id,
-        vertical: cleanBlueprintId,
-        activeBlueprintId: cleanBlueprintId,
+        vertical: spec.vertical,
+        activeBlueprintId: spec.activeBlueprintId,
         enabledBlueprintIds: next,
         activePacks: next,
       },
       update: {
-        vertical: cleanBlueprintId,
-        activeBlueprintId: cleanBlueprintId,
+        vertical: spec.vertical,
+        activeBlueprintId: spec.activeBlueprintId,
         enabledBlueprintIds: next,
         activePacks: next,
       },
     });
 
+    await provisionWorkspaceBlueprint(prisma, id, spec).catch(() => {});
+    invalidateCrmBusinessCache(caller?.id);
+
     return res.json({
       success: true,
       data: {
+        vertical: updated.vertical,
         activeBlueprintId: updated.activeBlueprintId,
         enabledBlueprintIds: updated.enabledBlueprintIds,
         activePacks: updated.activePacks,
+        workspacePath: spec.workspacePath,
       },
     });
   } catch (e: any) {

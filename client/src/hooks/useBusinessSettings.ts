@@ -46,6 +46,7 @@ import { persist } from 'zustand/middleware';
  */
 interface BusinessSettings {
   businessId?: string | null;
+  businessName?: string | null;
   vertical: string | null;
   activeBlueprintId?: string | null;
   enabledBlueprintIds?: string[];
@@ -64,6 +65,13 @@ interface SettingsStore {
   setSettings: (settings: BusinessSettings) => void;
   setVertical: (vertical: string) => void;
   applyBlueprintPack: (blueprintId: string, mode?: 'replace' | 'add', serverEnabled?: string[]) => void;
+  activateWorkspace: (workspace: {
+    id: string;
+    name?: string | null;
+    vertical?: string | null;
+    activeBlueprintId?: string | null;
+    enabledBlueprintIds?: string[] | null;
+  }) => void;
   hydrateFromServer: (remote: Record<string, any> | null | undefined) => void;
   toggleModule: (moduleId: string) => void;
   toggleFeature: (moduleId: string, featureId: string) => void;
@@ -112,9 +120,6 @@ export const VERTICAL_PRESETS: Record<string, {
     label: 'Trades & Home Repair',
     modules: ['contact'],
     features: {
-      // 'team' added: /contact/team and /contact/team/:id are FeatureGate'd on it
-      // and no preset enabled it, so the staff roster was unreachable for every
-      // account — including the people jobs get assigned to.
       contact: ['clients', 'deals', 'invoices', 'jobs', 'activities', 'tasks', 'team', 'reliability'],
     },
     pipelineStages: ['Enquiry', 'Quote Sent', 'Job Scheduled', 'In Progress', 'Invoiced', 'Paid'],
@@ -188,9 +193,12 @@ export const useBusinessSettings = create<SettingsStore>()(
   })),
   applyBlueprintPack: (blueprintId, mode = 'replace', serverEnabled) => set((state) => {
     const current = state.settings.enabledBlueprintIds ?? [];
+    const isGeneral = blueprintId === 'general' || blueprintId === 'general_crm';
     const nextEnabled =
       serverEnabled && serverEnabled.length > 0
         ? serverEnabled
+        : isGeneral && mode === 'replace'
+        ? []
         : mode === 'add' && !current.includes(blueprintId)
         ? [...current, blueprintId]
         : [blueprintId];
@@ -199,8 +207,13 @@ export const useBusinessSettings = create<SettingsStore>()(
         ? 'real_estate'
         : blueprintId === 'freight'
         ? 'trades'
+        : blueprintId === 'salon_beauty'
+        ? 'salon'
+        : isGeneral
+        ? 'general'
         : blueprintId;
-    const preset = VERTICAL_PRESETS[mappedVertical];
+    const presetKey = mappedVertical === 'home_services' ? 'trades' : mappedVertical;
+    const preset = VERTICAL_PRESETS[presetKey] ?? VERTICAL_PRESETS.general;
     const existingContact = state.settings.enabledFeatures?.contact ?? [];
     const mergedContact = Array.from(new Set([...existingContact, ...(preset?.features?.contact ?? ['jobs'])]));
     return {
@@ -210,11 +223,62 @@ export const useBusinessSettings = create<SettingsStore>()(
         activeBlueprintId: blueprintId,
         enabledBlueprintIds: nextEnabled,
         activePacks: nextEnabled,
+        hasCompletedSetup: true,
         enabledModules: preset ? Array.from(new Set([...state.settings.enabledModules, ...preset.modules])) : state.settings.enabledModules,
         enabledFeatures: {
           ...state.settings.enabledFeatures,
           ...(preset?.features ?? {}),
           contact: mergedContact,
+        },
+      },
+    };
+  }),
+  activateWorkspace: (workspace) => set((state) => {
+    const rawBp = workspace.activeBlueprintId ?? workspace.vertical ?? 'general_crm';
+    const isGeneral = rawBp === 'general' || rawBp === 'general_crm';
+    const mappedVertical =
+      rawBp === 'salon_beauty'
+        ? 'salon'
+        : rawBp === 'property'
+        ? 'real_estate'
+        : rawBp === 'freight'
+        ? 'trades'
+        : isGeneral
+        ? 'general'
+        : workspace.vertical || rawBp;
+    const nextEnabled = Array.isArray(workspace.enabledBlueprintIds) && workspace.enabledBlueprintIds.length > 0
+      ? workspace.enabledBlueprintIds
+      : isGeneral
+      ? []
+      : [rawBp];
+    const presetKey = mappedVertical === 'home_services' ? 'trades' : mappedVertical;
+    const preset = VERTICAL_PRESETS[presetKey] ?? VERTICAL_PRESETS.general;
+    return {
+      settings: {
+        ...state.settings,
+        businessId: workspace.id,
+        ...(workspace.name ? { businessName: workspace.name } : {}),
+        vertical: mappedVertical,
+        activeBlueprintId: rawBp,
+        enabledBlueprintIds: nextEnabled,
+        activePacks: nextEnabled,
+        hasCompletedSetup: true,
+        enabledModules: preset ? Array.from(new Set(['contact', ...preset.modules])) : ['contact'],
+        enabledFeatures: {
+          ...state.settings.enabledFeatures,
+          ...(preset?.features ?? {}),
+          contact: Array.from(
+            new Set([
+              'clients',
+              'deals',
+              'invoices',
+              'jobs',
+              'activities',
+              'tasks',
+              'team',
+              ...(preset?.features?.contact ?? []),
+            ]),
+          ),
         },
       },
     };

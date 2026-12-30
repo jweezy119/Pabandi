@@ -7,7 +7,11 @@ import multer from 'multer';
 import { BusinessCategory, UserRole } from '@prisma/client';
 import { prisma } from '../utils/database';
 import { authenticate, AuthRequest } from '../middleware/auth.middleware';
-import { resolveCrmBusiness, requireCrmContext } from '../middleware/crmContext.middleware';
+import { resolveCrmBusiness, requireCrmContext, invalidateCrmBusinessCache } from '../middleware/crmContext.middleware';
+import {
+  provisionWorkspaceBlueprint,
+  resolveWorkspaceType,
+} from '../services/workspaceProvisioner.service';
 import { CustomError } from '../middleware/errorHandler';
 import { assertCrmQuota } from '../services/crmQuota.service';
 import { logger } from '../utils/logger';
@@ -64,34 +68,50 @@ router.post('/enroll', authenticate, async (req: AuthRequest, res: Response, nex
     });
 
     const vertical = typeof serviceType === 'string' && serviceType.trim() ? serviceType.trim() : 'general';
-    const category = SERVICE_TYPE_TO_CATEGORY[vertical] ?? BusinessCategory.OTHER;
+    const spec = resolveWorkspaceType(vertical, vertical);
+    const category = SERVICE_TYPE_TO_CATEGORY[vertical] ?? spec.category ?? BusinessCategory.OTHER;
+    const cleanName = typeof businessName === 'string' && businessName.trim() ? businessName.trim() : '';
+
+    if (!existing && !cleanName) {
+      throw new CustomError('Business name is required', 400);
+    }
 
     const business =
       existing ??
       (await prisma.business.create({
         data: {
           ownerId: userId,
-          name: (typeof businessName === 'string' && businessName.trim()) || 'My Business',
+          name: cleanName,
           category,
           address: (typeof address === 'string' && address.trim()) || 'Not specified',
           phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
           email: req.user?.email ?? null,
           settings: {
             create: {
-              vertical,
+              vertical: spec.vertical,
+              activeBlueprintId: spec.activeBlueprintId,
+              enabledBlueprintIds: spec.enabledBlueprintIds,
+              activePacks: spec.enabledBlueprintIds,
             },
           },
         },
       }));
 
-    if (req.user?.role === UserRole.CUSTOMER) {
-      await prisma.user
-        .update({
-          where: { id: userId },
-          data: { role: UserRole.BUSINESS_OWNER },
-        })
-        .catch(() => {});
+    if (!existing && spec.builtinTemplateId) {
+      await provisionWorkspaceBlueprint(prisma, business.id, spec).catch(() => {});
     }
+
+    await prisma.user
+      .update({
+        where: { id: userId },
+        data: {
+          ...(req.user?.role === UserRole.CUSTOMER ? { role: UserRole.BUSINESS_OWNER } : {}),
+          activeBusinessId: business.id,
+        },
+      })
+      .catch(() => {});
+
+    invalidateCrmBusinessCache(userId);
 
     const secret = process.env.JWT_SECRET;
     const token = secret
@@ -114,7 +134,7 @@ router.post('/enroll', authenticate, async (req: AuthRequest, res: Response, nex
     // reports 200 is wrong and the integration suite says so.
     res.status(201).json({
       success: true,
-      data: { enrolled: true, businessId: business.id, business },
+      data: { enrolled: true, businessId: business.id, business, workspacePath: spec.workspacePath },
       ...(token ? { token } : {}),
     });
   } catch (e) {
