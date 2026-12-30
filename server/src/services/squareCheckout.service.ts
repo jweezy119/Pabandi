@@ -8,6 +8,7 @@ import {
   parseAgentEscrowNote,
   parseUniversalEscrowNote,
   parseRepairOrderNote,
+  parseSalonAppointmentNote,
 } from './square-connection.service';
 
 const accessToken = process.env.SQUARE_ACCESS_TOKEN || '';
@@ -59,6 +60,11 @@ export type SquareWebhookResult =
       /** Set when the payment funded a US Auto Repair order deposit or final balance. */
       repairOrderId?: string | null;
       repairOrderStage?: 'deposit' | 'balance' | null;
+      /** Set when the payment funded a US Salon & Beauty protected deposit. */
+      salonAppointmentId?: string | null;
+      orderId?: string | null;
+      receiptUrl?: string | null;
+      eventId?: string | null;
       reconciliation?: SquareReconciliationNote;
     }
   | {
@@ -278,10 +284,14 @@ export class SquareService {
         const agentEscrow = parseAgentEscrowNote(note);
         const universalEscrow = parseUniversalEscrowNote(note);
         const repairOrder = parseRepairOrderNote(note);
+        const salonAppointment = parseSalonAppointmentNote(note);
 
         return {
           type: 'PAYMENT_UPDATED',
           paymentId: payment?.id,
+          eventId: event?.event_id ?? event?.eventId ?? null,
+          orderId: payment?.order_id ?? payment?.orderId ?? null,
+          receiptUrl: payment?.receipt_url ?? payment?.receiptUrl ?? null,
           status: payment?.status,
           // Square reports money in minor units; reconciliation compares
           // against Invoice.subtotal, which is stored in major units.
@@ -300,6 +310,7 @@ export class SquareService {
           universalEscrowRef: universalEscrow?.referenceId ?? null,
           repairOrderId: repairOrder?.repairOrderId ?? null,
           repairOrderStage: repairOrder?.stage ?? null,
+          salonAppointmentId: salonAppointment?.appointmentId ?? null,
         };
       }
       case 'invoice.payment_made':

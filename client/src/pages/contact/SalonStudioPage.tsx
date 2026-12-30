@@ -19,6 +19,7 @@ import SalonBridalWaitlistPage from '../../components/salon/SalonBridalWaitlistP
 import SalonTrustPassportPanel from '../../components/salon/SalonTrustPassportPanel';
 import { WhatsAppTemplateLibrary } from '../../components/WhatsAppTemplateLibrary';
 import { getWaTemplates, type WaTemplate } from './whatsappTemplates';
+import { formatSalonMoney, resolveSalonRegion } from '../../utils/salonCurrency';
 import '../../components/salon/SalonStudio.css';
 import {
   salonModulesFromCustomFields,
@@ -119,6 +120,7 @@ export default function SalonStudioPage() {
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamError, setTeamError] = useState('');
   const [profileForm, setProfileForm] = useState<any>({});
+  const [squareStatus, setSquareStatus] = useState<any>(null);
   const [templates, setTemplates] = useState<WaTemplate[]>(() => getWaTemplates({}));
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -135,6 +137,8 @@ export default function SalonStudioPage() {
   const appointmentObject = useMemo(() => objects.find((object) => object.pluralName === 'Appointments'), [objects]);
   const applied = objects.length > 0;
   const advanced = !simpleMode;
+  const region = useMemo(() => resolveSalonRegion(profileForm), [profileForm]);
+  const { country, currency, isUS, phonePlaceholder } = region;
 
   function dataOf(response: any) {
     return response?.data?.data ?? response?.data ?? {};
@@ -166,8 +170,10 @@ export default function SalonStudioPage() {
     setShifts(cal?.shifts ?? []);
     setTimeOff(cal?.timeOff ?? []);
     setDashboard(dataOf(dashboardRes));
-    const loadedProfile = dataOf(profileRes)?.profile ?? {};
+    const profilePayload = dataOf(profileRes);
+    const loadedProfile = profilePayload?.profile ?? {};
     setProfileForm(loadedProfile);
+    setSquareStatus(profilePayload?.squareStatus ?? null);
     setTemplates(getWaTemplates(loadedProfile));
     setBridal(dataOf(bridalRes)?.deals ?? []);
     setWaitlist(dataOf(waitlistRes)?.entries ?? []);
@@ -297,6 +303,7 @@ export default function SalonStudioPage() {
     const startTime = prefill?.start_time ?? '10:00';
     setForm({
       ...emptyForm(),
+      payment_mode: isUS ? 'Square' : 'Raast',
       ...(prefill ?? {}),
       start_at: prefill?.start_at ?? prefill?.date ?? date ?? today(),
       start_time: startTime,
@@ -355,7 +362,8 @@ export default function SalonStudioPage() {
         status: isCash ? 'Confirmed' : 'Deposit Pending',
         deposit_mode: form.deposit_mode,
         deposit_status: isCash ? 'CASH_AT_SALON' : 'DEPOSIT_PENDING',
-        payment_mode: isCash ? 'Cash at Salon' : (form.payment_mode === 'Cash at Salon' ? 'Raast' : form.payment_mode),
+        payment_mode: isCash ? 'Cash at Salon' : (form.payment_mode === 'Cash at Salon' ? (isUS ? 'Square' : 'Raast') : form.payment_mode),
+        currency,
         deposit_amount: isCash ? 0 : Number(form.deposit_amount) || 0,
         deposit_paid: false,
         preferred_stylist: optional.preferred_stylist.trim(),
@@ -431,6 +439,9 @@ export default function SalonStudioPage() {
       const response = await apiClient.put('/salon/profile', { profile: profileForm });
       const saved = response.data?.data?.profile ?? profileForm;
       setProfileForm(saved);
+      if (response.data?.data?.squareStatus) {
+        setSquareStatus(response.data.data.squareStatus);
+      }
       setMessage('Salon settings saved.');
     } catch (err: any) {
       setMessage(err?.response?.data?.error ?? 'Could not save salon settings.');
@@ -500,6 +511,7 @@ export default function SalonStudioPage() {
         return (
           <SalonServicesPage
             chairs={chairs}
+            currency={currency}
             onMessage={setMessage}
             onServicesChanged={loadCalendar}
           />
@@ -508,6 +520,7 @@ export default function SalonStudioPage() {
         return (
           <SalonDepositsPanel
             appointments={appointments}
+            currency={currency}
             onRefresh={loadCalendar}
             onMessage={setMessage}
             onOpenAppointment={setDetailsOpen}
@@ -572,7 +585,11 @@ export default function SalonStudioPage() {
               <div className="salon-card-heading">
                 <div>
                   <h2>Pabandi Billing &amp; protected deposits</h2>
-                  <p className="salon-muted">Pilot usage, fees and merchant collection details.</p>
+                  <p className="salon-muted">
+                    {isUS
+                      ? 'USD pilot usage, platform fees and Square card settlement.'
+                      : 'Pilot usage, fees and merchant collection details.'}
+                  </p>
                 </div>
                 <span className="salon-pill salon-pill--neutral">{profileForm.plan ?? 'FREE_TRIAL'}</span>
               </div>
@@ -580,11 +597,23 @@ export default function SalonStudioPage() {
                 <span>Free pilot used</span>
                 <span>{profileForm.pilotBookingsUsed ?? 0} / {profileForm.freePilotLimit ?? 3}</span>
                 <span>Per-booking fee</span>
-                <span>PKR {Number(profileForm.perBookingFeePKR ?? 0).toLocaleString('en-PK')}</span>
+                <span>
+                  {isUS
+                    ? formatSalonMoney((Number(profileForm.perBookingFeeCents ?? 150)) / 100, 'USD')
+                    : formatSalonMoney(profileForm.perBookingFeePKR ?? 0, 'PKR')}
+                </span>
                 <span>Monthly fee</span>
-                <span>PKR {Number(profileForm.monthlyFeePKR ?? 0).toLocaleString('en-PK')}</span>
+                <span>
+                  {isUS
+                    ? formatSalonMoney((Number(profileForm.monthlyFeeCents ?? 0)) / 100, 'USD')
+                    : formatSalonMoney(profileForm.monthlyFeePKR ?? 0, 'PKR')}
+                </span>
                 <span>Prepaid credits</span>
-                <span>{profileForm.prepaidCredits ?? 0}</span>
+                <span>
+                  {isUS
+                    ? formatSalonMoney((Number(profileForm.prepaidCreditsCents ?? 0)) / 100, 'USD')
+                    : String(profileForm.prepaidCredits ?? 0)}
+                </span>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => navigateView('settings')}>Open billing settings</Button>
@@ -595,24 +624,51 @@ export default function SalonStudioPage() {
             <section className="salon-card">
               <div className="salon-card-heading">
                 <div>
-                  <h2>Merchant payout</h2>
-                  <p className="salon-muted">Raast, IBAN, JazzCash and EasyPaisa for direct-to-merchant deposits.</p>
+                  <h2>{isUS ? 'Square Payments (USA)' : 'Merchant payout'}</h2>
+                  <p className="salon-muted">
+                    {isUS
+                      ? 'Card, Apple Pay, and Google Pay protected deposits with automatic webhook confirmation.'
+                      : 'Raast, IBAN, JazzCash and EasyPaisa for direct-to-merchant deposits.'}
+                  </p>
                 </div>
               </div>
-              <div className="salon-mini-list">
-                <span>Raast</span>
-                <span>{profileForm.merchantDeposit?.raastId || '—'}</span>
-                <span>IBAN</span>
-                <span>{profileForm.merchantDeposit?.iban || '—'}</span>
-                <span>JazzCash</span>
-                <span>{profileForm.merchantDeposit?.jazzCash || '—'}</span>
-                <span>EasyPaisa</span>
-                <span>{profileForm.merchantDeposit?.easyPaisa || '—'}</span>
-              </div>
-              <Button variant="secondary" onClick={() => navigateView('settings')}>Edit payout details</Button>
+              {isUS ? (
+                <div className="salon-mini-list">
+                  <span>Square status</span>
+                  <span>
+                    {squareStatus?.configured
+                      ? squareStatus.mode === 'merchant_oauth'
+                        ? 'Connected (Merchant)'
+                        : `Connected (${squareStatus.env})`
+                      : 'Not configured'}
+                  </span>
+                  <span>Webhook verification</span>
+                  <span>{squareStatus?.webhookSecretConfigured ? 'Signed & active' : 'Pending secret'}</span>
+                  <span>Cash at Salon</span>
+                  <span>{profileForm.cashAtSalonEnabled !== false ? 'Enabled' : 'Disabled'}</span>
+                </div>
+              ) : (
+                <div className="salon-mini-list">
+                  <span>Raast</span>
+                  <span>{profileForm.merchantDeposit?.raastId || '—'}</span>
+                  <span>IBAN</span>
+                  <span>{profileForm.merchantDeposit?.iban || '—'}</span>
+                  <span>JazzCash</span>
+                  <span>{profileForm.merchantDeposit?.jazzCash || '—'}</span>
+                  <span>EasyPaisa</span>
+                  <span>{profileForm.merchantDeposit?.easyPaisa || '—'}</span>
+                </div>
+              )}
+              <Button variant="secondary" onClick={() => navigateView('settings')}>
+                {isUS ? 'Configure Square & region' : 'Edit payout details'}
+              </Button>
             </section>
             <div className="salon-quiet-strip">
-              <span>Pabandi never holds or fronts PKR. The guest pays the merchant directly.</span>
+              <span>
+                {isUS
+                  ? 'Square deposits settle directly with automatic confirmation. Cash at Salon collects at the counter.'
+                  : 'Pabandi never holds or fronts PKR. The guest pays the merchant directly.'}
+              </span>
             </div>
             <WhatsAppTemplateLibrary
               templates={templates}
@@ -628,27 +684,137 @@ export default function SalonStudioPage() {
             <section className="salon-card">
               <div className="salon-card-heading">
                 <div>
-                  <h2>Salon profile &amp; payout</h2>
-                  <p className="salon-muted">Direct-to-merchant Raast, IBAN, JazzCash and EasyPaisa details for protected deposits.</p>
+                  <h2>{isUS ? 'US Salon Profile & Square Payments' : 'Salon profile & payout'}</h2>
+                  <p className="salon-muted">
+                    {isUS
+                      ? 'Configure your US salon location, USD pricing, Square card/Apple Pay deposits, and billing.'
+                      : 'Direct-to-merchant Raast, IBAN, JazzCash and EasyPaisa details for protected deposits.'}
+                  </p>
                 </div>
                 <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</Button>
               </div>
+
               <div className="salon-form-grid">
-                <Input label="Plan" value={profileForm.plan ?? 'FREE_TRIAL'} onChange={(event) => setProfileForm((current: any) => ({ ...current, plan: event.target.value }))} />
-                <Input label="Billing status" value={profileForm.billingStatus ?? 'PILOT'} onChange={(event) => setProfileForm((current: any) => ({ ...current, billingStatus: event.target.value }))} />
-                <Input label="Merchant Raast ID" value={profileForm.merchantDeposit?.raastId ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), raastId: event.target.value } }))} />
-                <Input label="Merchant IBAN" value={profileForm.merchantDeposit?.iban ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), iban: event.target.value } }))} />
-                <Input label="Merchant JazzCash" value={profileForm.merchantDeposit?.jazzCash ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), jazzCash: event.target.value } }))} />
-                <Input label="Merchant EasyPaisa" value={profileForm.merchantDeposit?.easyPaisa ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), easyPaisa: event.target.value } }))} />
-                <Input label="Merchant account title" value={profileForm.merchantDeposit?.accountTitle ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), accountTitle: event.target.value } }))} />
-                <Input label="Free pilot limit" type="number" value={profileForm.freePilotLimit ?? 3} onChange={(event) => setProfileForm((current: any) => ({ ...current, freePilotLimit: Number(event.target.value) }))} />
-                <Input label="Pilot bookings used" type="number" value={profileForm.pilotBookingsUsed ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, pilotBookingsUsed: Number(event.target.value) }))} />
-                <Input label="Per-booking fee PKR" type="number" value={profileForm.perBookingFeePKR ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, perBookingFeePKR: Number(event.target.value) }))} />
-                <Input label="Monthly fee PKR" type="number" value={profileForm.monthlyFeePKR ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, monthlyFeePKR: Number(event.target.value) }))} />
-                <Input label="Prepaid credits" type="number" value={profileForm.prepaidCredits ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, prepaidCredits: Number(event.target.value) }))} />
+                <ClaySelect
+                  label="Business location / Country"
+                  value={country}
+                  options={[
+                    { value: 'US', label: 'United States (USD · Square)' },
+                    { value: 'PK', label: 'Pakistan (PKR · Raast / JazzCash / EasyPaisa)' },
+                  ]}
+                  onChange={(val) =>
+                    setProfileForm((current: any) => ({
+                      ...current,
+                      country: val,
+                      currency: val === 'US' ? 'USD' : 'PKR',
+                      timezone: val === 'US' ? (current.timezone?.startsWith('America/') ? current.timezone : 'America/New_York') : 'Asia/Karachi',
+                    }))
+                  }
+                />
+                <ClaySelect
+                  label="Currency"
+                  value={currency}
+                  options={[
+                    { value: 'USD', label: 'USD ($)' },
+                    { value: 'PKR', label: 'PKR' },
+                  ]}
+                  onChange={(val) =>
+                    setProfileForm((current: any) => ({
+                      ...current,
+                      currency: val,
+                      country: val === 'USD' ? 'US' : 'PK',
+                    }))
+                  }
+                />
+
+                {isUS ? (
+                  <>
+                    <Input label="Business legal / display name" value={profileForm.legalName ?? ''} onChange={(e) => setProfileForm((c: any) => ({ ...c, legalName: e.target.value }))} placeholder="Atelier Beauty Studio LLC" />
+                    <Input label="Service address" value={profileForm.serviceAddress ?? ''} onChange={(e) => setProfileForm((c: any) => ({ ...c, serviceAddress: e.target.value }))} placeholder="420 Madison Ave, Suite 4B" />
+                    <Input label="ZIP code" value={profileForm.zipCode ?? ''} onChange={(e) => setProfileForm((c: any) => ({ ...c, zipCode: e.target.value }))} placeholder="10017" />
+                    <ClaySelect
+                      label="Timezone"
+                      value={profileForm.timezone || 'America/New_York'}
+                      options={[
+                        { value: 'America/New_York', label: 'Eastern (America/New_York)' },
+                        { value: 'America/Chicago', label: 'Central (America/Chicago)' },
+                        { value: 'America/Denver', label: 'Mountain (America/Denver)' },
+                        { value: 'America/Los_Angeles', label: 'Pacific (America/Los_Angeles)' },
+                        { value: 'America/Phoenix', label: 'Arizona (America/Phoenix)' },
+                      ]}
+                      onChange={(val) => setProfileForm((c: any) => ({ ...c, timezone: val }))}
+                    />
+                    <Input label="Free pilot limit" type="number" value={profileForm.freePilotLimit ?? 3} onChange={(e) => setProfileForm((c: any) => ({ ...c, freePilotLimit: Number(e.target.value) }))} />
+                    <Input label="Per-booking fee (USD)" type="number" step="0.25" value={((Number(profileForm.perBookingFeeCents ?? 150)) / 100).toFixed(2)} onChange={(e) => setProfileForm((c: any) => ({ ...c, perBookingFeeCents: Math.round(Number(e.target.value || 0) * 100) }))} />
+                    <Input label="Monthly fee (USD)" type="number" step="1" value={((Number(profileForm.monthlyFeeCents ?? 0)) / 100).toFixed(2)} onChange={(e) => setProfileForm((c: any) => ({ ...c, monthlyFeeCents: Math.round(Number(e.target.value || 0) * 100) }))} />
+                    <Input label="Prepaid credits (USD)" type="number" step="1" value={((Number(profileForm.prepaidCreditsCents ?? 0)) / 100).toFixed(2)} onChange={(e) => setProfileForm((c: any) => ({ ...c, prepaidCreditsCents: Math.round(Number(e.target.value || 0) * 100) }))} />
+                    <label className="salon-check">
+                      <input type="checkbox" checked={profileForm.cashAtSalonEnabled !== false} onChange={(e) => setProfileForm((c: any) => ({ ...c, cashAtSalonEnabled: e.target.checked }))} />
+                      Allow Cash at Salon option on booking link
+                    </label>
+                    {advanced ? (
+                      <label className="salon-check">
+                        <input type="checkbox" checked={Boolean(profileForm.usdcDepositEnabled)} onChange={(e) => setProfileForm((c: any) => ({ ...c, usdcDepositEnabled: e.target.checked }))} />
+                        Offer optional USDC Protected Deposit on booking link
+                      </label>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <Input label="Plan" value={profileForm.plan ?? 'FREE_TRIAL'} onChange={(event) => setProfileForm((current: any) => ({ ...current, plan: event.target.value }))} />
+                    <Input label="Billing status" value={profileForm.billingStatus ?? 'PILOT'} onChange={(event) => setProfileForm((current: any) => ({ ...current, billingStatus: event.target.value }))} />
+                    <Input label="Merchant Raast ID" value={profileForm.merchantDeposit?.raastId ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), raastId: event.target.value } }))} />
+                    <Input label="Merchant IBAN" value={profileForm.merchantDeposit?.iban ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), iban: event.target.value } }))} />
+                    <Input label="Merchant JazzCash" value={profileForm.merchantDeposit?.jazzCash ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), jazzCash: event.target.value } }))} />
+                    <Input label="Merchant EasyPaisa" value={profileForm.merchantDeposit?.easyPaisa ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), easyPaisa: event.target.value } }))} />
+                    <Input label="Merchant account title" value={profileForm.merchantDeposit?.accountTitle ?? ''} onChange={(event) => setProfileForm((current: any) => ({ ...current, merchantDeposit: { ...(current.merchantDeposit ?? {}), accountTitle: event.target.value } }))} />
+                    <Input label="Free pilot limit" type="number" value={profileForm.freePilotLimit ?? 3} onChange={(event) => setProfileForm((current: any) => ({ ...current, freePilotLimit: Number(event.target.value) }))} />
+                    <Input label="Pilot bookings used" type="number" value={profileForm.pilotBookingsUsed ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, pilotBookingsUsed: Number(event.target.value) }))} />
+                    <Input label="Per-booking fee PKR" type="number" value={profileForm.perBookingFeePKR ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, perBookingFeePKR: Number(event.target.value) }))} />
+                    <Input label="Monthly fee PKR" type="number" value={profileForm.monthlyFeePKR ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, monthlyFeePKR: Number(event.target.value) }))} />
+                    <Input label="Prepaid credits" type="number" value={profileForm.prepaidCredits ?? 0} onChange={(event) => setProfileForm((current: any) => ({ ...current, prepaidCredits: Number(event.target.value) }))} />
+                  </>
+                )}
               </div>
+
+              {isUS ? (
+                <div className="mt-4 rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="salon-eyebrow">Square Payments Status</p>
+                    <p className="mt-1 text-sm font-semibold">
+                      {squareStatus?.configured
+                        ? squareStatus.mode === 'merchant_oauth'
+                          ? 'Connected to your Square Merchant account'
+                          : `Connected (${squareStatus.env === 'production' ? 'Production' : 'Test / Sandbox mode'})`
+                        : 'Square not configured — use Cash at Salon / manual deposit'}
+                    </p>
+                    <p className="salon-muted text-xs">
+                      Webhook signature verification: {squareStatus?.webhookSecretConfigured ? 'Configured' : 'Pending SQUARE_WEBHOOK_SECRET on API'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const target = appointments[0];
+                        if (target) window.open(`/b/${target.id}`, '_blank', 'noopener,noreferrer');
+                        else openCreate();
+                      }}
+                    >
+                      {appointments.length > 0 ? 'Test Square checkout' : 'Create test booking'}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="salon-quiet-strip">
-                <span>Protected Deposits · Verified receipts · Pabandi never holds or fronts PKR</span>
+                <span>
+                  {isUS
+                    ? 'Protected Deposits · Square Card & Apple Pay · Instant booking confirmation'
+                    : 'Protected Deposits · Verified receipts · Pabandi never holds or fronts PKR'}
+                </span>
                 <div className="salon-quiet-actions">
                   <button type="button" className="underline" onClick={() => navigateView('trust')}>Salon Trust Passport</button>
                   <Link to="/trust/passports">Open Trust OS</Link>
@@ -690,6 +856,7 @@ export default function SalonStudioPage() {
             bridal={bridal}
             waitlist={waitlist}
             advanced={advanced}
+            currency={currency}
             onOpenAppointment={setDetailsOpen}
             onAdd={openCreate}
             onNavigate={(next) => navigateView(next)}
@@ -786,7 +953,7 @@ export default function SalonStudioPage() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="Guest name *" value={form.guest_name} onChange={(e) => setForm((c) => ({ ...c, guest_name: e.target.value }))} required />
-            <Input label="WhatsApp phone" value={form.guest_phone} onChange={(e) => setForm((c) => ({ ...c, guest_phone: e.target.value }))} placeholder="03001234567" />
+            <Input label={isUS ? 'US Mobile / SMS' : 'WhatsApp phone'} value={form.guest_phone} onChange={(e) => setForm((c) => ({ ...c, guest_phone: e.target.value }))} placeholder={phonePlaceholder} />
 
             <div>
               <Input
@@ -863,15 +1030,22 @@ export default function SalonStudioPage() {
 
             {form.deposit_mode === 'Online Protected Deposit' ? (
               <>
-                <Input label="Deposit PKR" type="number" value={form.deposit_amount} onChange={(e) => setForm((c) => ({ ...c, deposit_amount: e.target.value }))} />
+                <Input label={isUS ? 'Deposit USD ($)' : 'Deposit PKR'} type="number" value={form.deposit_amount} onChange={(e) => setForm((c) => ({ ...c, deposit_amount: e.target.value }))} />
                 <ClaySelect
                   label="Payment rail"
-                  value={form.payment_mode}
-                  options={[
-                    { value: 'Raast', label: 'Raast / IBAN' },
-                    { value: 'JazzCash', label: 'JazzCash' },
-                    { value: 'EasyPaisa', label: 'EasyPaisa' },
-                  ]}
+                  value={isUS ? (form.payment_mode === 'Square' || form.payment_mode === 'USDC' ? form.payment_mode : 'Square') : form.payment_mode}
+                  options={
+                    isUS
+                      ? [
+                          { value: 'Square', label: 'Square (Card / Apple Pay / Google Pay)' },
+                          ...(profileForm.usdcDepositEnabled ? [{ value: 'USDC', label: 'Protected Deposit via USDC' }] : []),
+                        ]
+                      : [
+                          { value: 'Raast', label: 'Raast / IBAN' },
+                          { value: 'JazzCash', label: 'JazzCash' },
+                          { value: 'EasyPaisa', label: 'EasyPaisa' },
+                        ]
+                  }
                   onChange={(val) => setForm((c) => ({ ...c, payment_mode: val }))}
                 />
               </>
@@ -901,7 +1075,9 @@ export default function SalonStudioPage() {
           ) : null}
 
           <p className="text-xs text-[var(--pbn-text-muted)]">
-            Online Protected Deposit sends the guest directly to your Raast / IBAN / JazzCash / EasyPaisa account. Pabandi never holds or fronts PKR.
+            {isUS
+              ? 'Online Protected Deposit lets the guest pay via Square (Card / Apple Pay / Google Pay) and locks the slot automatically.'
+              : 'Online Protected Deposit sends the guest directly to your Raast / IBAN / JazzCash / EasyPaisa account. Pabandi never holds or fronts PKR.'}
           </p>
 
           <button
@@ -938,7 +1114,8 @@ export default function SalonStudioPage() {
         onAction={runAction}
         onRescheduled={load}
         onMessage={setMessage}
-        salonName={profileForm.accountTitle || profileForm.merchantDeposit?.accountTitle || profileForm.salon_name || ''}
+        currency={currency}
+        salonName={profileForm.legalName || profileForm.accountTitle || profileForm.merchantDeposit?.accountTitle || profileForm.salon_name || ''}
       />
 
       <InstallPrompt />

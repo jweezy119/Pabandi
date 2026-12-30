@@ -858,3 +858,177 @@ export async function settleSquareRepairOrder(args: {
 
   return outcome;
 }
+
+export type SquareSalonAppointmentSettlement =
+  | {
+      status: 'settled';
+      appointmentId: string;
+      amountCents: number;
+      currency: 'USD';
+      nextStatus: string;
+      paymentId: string;
+    }
+  | { status: 'duplicate'; appointmentId: string }
+  | { status: 'ignored'; appointmentId: string; reason: string };
+
+/**
+ * Atomically settle a US Salon & Beauty Protected Deposit paid via Square
+ * (Web Payments SDK token or Square hosted checkout webhook).
+ *
+ * Invariants:
+ *  - Idempotent on paymentId / eventId / already-confirmed deposit.
+ *  - Never double-confirms, double-locks, or double-audits on webhook retries.
+ *  - Verifies USD amount in cents against the appointment's deposit_amount;
+ *    mismatches are logged as Square anomalies for manual review without auto-confirming.
+ *  - Never blocks on or invokes Solana/Arweave anchors.
+ */
+export async function settleSquareSalonAppointment(args: {
+  appointmentId: string;
+  paymentId: string;
+  eventId?: string | null;
+  orderId?: string | null;
+  receiptUrl?: string | null;
+  amountCents: number | null;
+  currency: string | null;
+  source: 'square-webhook' | 'square-token';
+}): Promise<SquareSalonAppointmentSettlement> {
+  if (args.currency && args.currency.toUpperCase() !== 'USD') {
+    return { status: 'ignored', appointmentId: args.appointmentId, reason: `unsupported currency ${args.currency}` };
+  }
+
+  const record = await prisma.crmCustomRecord.findUnique({
+    where: { id: args.appointmentId },
+    include: { object: true },
+  });
+  if (!record || record.object?.pluralName !== 'Appointments') {
+    return { status: 'ignored', appointmentId: args.appointmentId, reason: 'appointment_not_found' };
+  }
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    const fresh = await tx.crmCustomRecord.findUnique({ where: { id: record.id } });
+    if (!fresh) return { status: 'ignored' as const, appointmentId: record.id, reason: 'appointment_not_found' };
+
+    const data = ((fresh.data && typeof fresh.data === 'object' ? fresh.data : {}) as Record<string, any>);
+
+    // Idempotency guard: replay of same Square paymentId/eventId or already confirmed
+    if (
+      (data.square_payment_id && data.square_payment_id === args.paymentId) ||
+      (args.eventId && data.square_event_id && data.square_event_id === args.eventId) ||
+      (data.deposit_status === 'CONFIRMED' && data.deposit_paid === true && data.square_payment_id)
+    ) {
+      return { status: 'duplicate' as const, appointmentId: fresh.id };
+    }
+
+    const currentStatus = String(data.status ?? '');
+    if (['Cancelled', 'No-Show', 'Completed'].includes(currentStatus)) {
+      await recordSquareAnomalyInTx(tx, {
+        type: 'SALON_DEPOSIT_TERMINAL_APPOINTMENT',
+        externalId: args.paymentId,
+        localEntityId: fresh.id,
+        severity: 'HIGH',
+        payload: { appointmentId: fresh.id, currentStatus, paymentId: args.paymentId, amountCents: args.amountCents },
+        metadata: { source: args.source },
+      });
+      return { status: 'ignored' as const, appointmentId: fresh.id, reason: `terminal_status:${currentStatus}` };
+    }
+
+    const expectedCents = Math.round(Math.max(0, Number(data.deposit_amount ?? 0)) * 100);
+    if (expectedCents <= 0) {
+      return { status: 'ignored' as const, appointmentId: fresh.id, reason: 'no_deposit_configured' };
+    }
+
+    if (args.amountCents !== null && Math.abs(args.amountCents - expectedCents) > 1) {
+      await recordSquareAnomalyInTx(tx, {
+        type: 'SALON_DEPOSIT_AMOUNT_MISMATCH',
+        externalId: args.paymentId,
+        localEntityId: fresh.id,
+        severity: 'HIGH',
+        payload: { expectedCents, receivedCents: args.amountCents, paymentId: args.paymentId },
+        metadata: { source: args.source },
+      });
+      return {
+        status: 'ignored' as const,
+        appointmentId: fresh.id,
+        reason: `amount_mismatch:expected_${expectedCents}_got_${args.amountCents}`,
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextStatus = ['Deposit Pending', 'Inquiry', ''].includes(currentStatus) ? 'Confirmed' : currentStatus;
+    const prevLog = Array.isArray(data.audit_log) ? data.audit_log : [];
+
+    const nextData: Record<string, any> = {
+      ...data,
+      status: nextStatus,
+      currency: 'USD',
+      deposit_status: 'CONFIRMED',
+      deposit_paid: true,
+      deposit_confirmed_at: nowIso,
+      deposit_source: 'square_card',
+      payment_mode: 'Square',
+      slot_locked: true,
+      square_payment_id: args.paymentId,
+      square_order_id: args.orderId ?? data.square_order_id ?? null,
+      square_event_id: args.eventId ?? data.square_event_id ?? null,
+      square_receipt_url: args.receiptUrl ?? data.square_receipt_url ?? null,
+      audit_log: [
+        ...prevLog,
+        {
+          at: nowIso,
+          action: 'square_deposit_settled',
+          source: args.source,
+          paymentId: args.paymentId,
+          eventId: args.eventId ?? null,
+          amountCents: args.amountCents ?? expectedCents,
+          currency: 'USD',
+          previousStatus: currentStatus,
+          nextStatus,
+        },
+      ],
+    };
+
+    await tx.crmCustomRecord.update({
+      where: { id: fresh.id },
+      data: { data: nextData },
+    });
+
+    return {
+      status: 'settled' as const,
+      appointmentId: fresh.id,
+      amountCents: expectedCents,
+      currency: 'USD' as const,
+      nextStatus,
+      paymentId: args.paymentId,
+    };
+  });
+
+  // Fail-open off-chain TrustEvent write (never blocks Square settlement)
+  if (outcome.status === 'settled' && prisma.trustEvent?.upsert) {
+    try {
+      const businessId = record.businessId || record.serviceBusinessId;
+      let passportId: string | null = null;
+      if (businessId && prisma.business?.findUnique && prisma.trustPassport?.findUnique) {
+        const biz = await prisma.business.findUnique({ where: { id: businessId }, select: { ownerId: true } }).catch(() => null);
+        if (biz?.ownerId) {
+          const tp = await prisma.trustPassport.findUnique({ where: { userId: biz.ownerId }, select: { id: true } }).catch(() => null);
+          passportId = tp?.id ?? null;
+        }
+      }
+      await prisma.trustEvent.upsert({
+        where: { eventType_referenceId: { eventType: 'SALON_DEPOSIT_CONFIRMED', referenceId: `salon_deposit_${record.id}` } },
+        create: {
+          eventType: 'SALON_DEPOSIT_CONFIRMED',
+          referenceId: `salon_deposit_${record.id}`,
+          passportId,
+          amount: outcome.amountCents / 100,
+          metadata: { businessId, appointmentId: record.id, paymentId: args.paymentId, rail: 'square_usd' },
+        },
+        update: {},
+      });
+    } catch {
+      // Fail open
+    }
+  }
+
+  return outcome;
+}

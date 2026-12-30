@@ -1,20 +1,23 @@
 import { useState } from 'react';
 import { apiClient } from '../../services/api';
 import { Button, EmptyState, Input, Sheet } from '../primitives';
-
-const formatPkr = (value: number) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
+import { formatSalonMoney, type SalonCurrency } from '../../utils/salonCurrency';
 
 export default function SalonDepositsPanel({
   appointments,
+  currency = 'PKR',
   onRefresh,
   onMessage,
   onOpenAppointment,
 }: {
   appointments: any[];
+  currency?: SalonCurrency;
   onRefresh: () => void;
   onMessage: (msg: string) => void;
   onOpenAppointment: (appt: any) => void;
 }) {
+  const isUS = currency === 'USD';
+  const formatAmount = (value: number) => formatSalonMoney(value, currency);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<any | null>(null);
   const [rejectReason, setRejectReason] = useState('Receipt reference could not be matched. Please re-upload.');
@@ -69,7 +72,9 @@ export default function SalonDepositsPanel({
           <p className="salon-eyebrow">Protected Deposits</p>
           <h1 className="salon-display">Deposit Review Queue</h1>
           <p className="salon-subhead">
-            Verify direct-to-merchant Raast, IBAN, JazzCash or EasyPaisa receipts to lock slots. Pabandi never holds or fronts PKR.
+            {isUS
+              ? 'Square card & Apple Pay deposits settle automatically via webhook. Manual confirmation is available as fallback.'
+              : 'Verify direct-to-merchant Raast, IBAN, JazzCash or EasyPaisa receipts to lock slots. Pabandi never holds or fronts PKR.'}
           </p>
         </div>
         <div className="salon-dashboard__actions">
@@ -101,7 +106,7 @@ export default function SalonDepositsPanel({
                     {isRetry ? <span className="salon-pill salon-pill--status border-rose-200 bg-rose-50 text-rose-800">Needs retry</span> : null}
                   </div>
                   <p className="salon-muted">
-                    {appt.dateKey} · {appt.start_time || '—'}–{appt.end_time || '—'} · Expected: <strong>{formatPkr(appt.depositAmount)}</strong>
+                    {appt.dateKey} · {appt.start_time || '—'}–{appt.end_time || '—'} · Expected: <strong>{formatAmount(appt.depositAmount)}</strong>
                   </p>
                   <p className="text-xs font-mono text-[var(--pbn-text-muted)]">
                     Ref: {d.receipt_ref || appt.refCode || 'Awaiting receipt'}

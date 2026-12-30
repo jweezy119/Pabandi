@@ -11,6 +11,7 @@ import {
   minutesToTime,
   parseTimeToMinutes,
 } from '../services/salonScheduling.service';
+import { resolveSquareCredentials } from '../services/square-connection.service';
 
 const router = Router();
 router.use(authenticate, resolveCrmBusiness);
@@ -18,12 +19,23 @@ router.use(authenticate, resolveCrmBusiness);
 const SUITE_NAMES = ['Guests', 'Service Menu', 'Appointments', 'Stylists & Chairs', 'Bridal & Events', 'Waitlist', 'Reminders'];
 
 const DEFAULT_PROFILE = {
+  country: 'PK',
+  currency: 'PKR',
+  timezone: 'Asia/Karachi',
+  legalName: '',
+  serviceAddress: '',
+  zipCode: '',
+  cashAtSalonEnabled: true,
+  usdcDepositEnabled: false,
   plan: 'FREE_TRIAL',
   freePilotLimit: 3,
   pilotBookingsUsed: 0,
   perBookingFeePKR: 0,
   monthlyFeePKR: 0,
   prepaidCredits: 0,
+  perBookingFeeCents: 150,
+  monthlyFeeCents: 0,
+  prepaidCreditsCents: 0,
   recoveryFeePercent: 10,
   billingStatus: 'PILOT',
   merchantDeposit: {
@@ -39,6 +51,36 @@ const DEFAULT_PROFILE = {
     accountTitle: '',
   },
 };
+
+function normalizeRegion(countryRaw?: string | null, currencyRaw?: string | null): { country: 'US' | 'PK'; currency: 'USD' | 'PKR' } {
+  const c = String(countryRaw ?? '').trim().toUpperCase();
+  const cur = String(currencyRaw ?? '').trim().toUpperCase();
+  if (c === 'US' || c === 'USA' || c === 'UNITED STATES' || cur === 'USD') {
+    return { country: 'US', currency: 'USD' };
+  }
+  return { country: 'PK', currency: 'PKR' };
+}
+
+async function getSalonSquareStatus(businessId: string) {
+  const creds = await resolveSquareCredentials(businessId).catch(() => null);
+  const env = (process.env.SQUARE_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
+  const webhookSecretConfigured = Boolean(process.env.SQUARE_WEBHOOK_SECRET);
+  const configured = Boolean(creds?.accessToken && creds?.locationId);
+  const mode = !configured
+    ? 'unconfigured'
+    : creds?.source === 'merchant'
+      ? 'merchant_oauth'
+      : env === 'production'
+        ? 'platform_production'
+        : 'platform_sandbox';
+  return {
+    configured,
+    mode,
+    env,
+    locationIdPresent: Boolean(creds?.locationId),
+    webhookSecretConfigured,
+  };
+}
 
 type JsonObject = Record<string, any>;
 
@@ -627,8 +669,36 @@ router.get('/dashboard', async (req: AuthRequest, res, next) => {
 router.get('/profile', async (req: AuthRequest, res, next) => {
   try {
     const crm = requireCrmContext(req);
-    const profile = await getSalonProfile(crm);
-    res.json({ success: true, data: { profile } });
+    const [profile, business, squareStatus] = await Promise.all([
+      getSalonProfile(crm),
+      prisma.business
+        ?.findUnique?.({
+          where: { id: crm.businessId! },
+          select: { name: true, country: true, currency: true, timezone: true, postalCode: true, serviceAddress: true },
+        })
+        .catch(() => null),
+      getSalonSquareStatus(crm.businessId!),
+    ]);
+    const hasExplicitCountry = Boolean(profile.country && profile.country !== DEFAULT_PROFILE.country);
+    const region = hasExplicitCountry
+      ? normalizeRegion(profile.country, profile.currency)
+      : normalizeRegion(business?.country ?? profile.country, profile.currency === 'USD' ? 'USD' : business?.country === 'US' ? 'USD' : profile.currency);
+
+    res.json({
+      success: true,
+      data: {
+        profile: {
+          ...profile,
+          country: region.country,
+          currency: region.currency,
+          timezone: profile.timezone || business?.timezone || (region.country === 'US' ? 'America/New_York' : 'Asia/Karachi'),
+          legalName: profile.legalName || business?.name || '',
+          serviceAddress: profile.serviceAddress || business?.serviceAddress || '',
+          zipCode: profile.zipCode || business?.postalCode || '',
+        },
+        squareStatus,
+      },
+    });
   } catch (e) {
     next(e);
   }
@@ -639,12 +709,75 @@ router.put('/profile', async (req: AuthRequest, res, next) => {
     const crm = requireCrmContext(req);
     if (!canManageBilling(crm)) throw new CustomError('Owner or billing permission required', 403);
     const body = (req.body?.profile ?? req.body) as JsonObject;
-    const allowed = ['plan', 'freePilotLimit', 'pilotBookingsUsed', 'perBookingFeePKR', 'monthlyFeePKR', 'prepaidCredits', 'recoveryFeePercent', 'billingStatus', 'merchantDeposit', 'pabandiCollection', 'walletProvider', 'walletNumber'];
+    const allowed = [
+      'country', 'currency', 'timezone', 'legalName', 'serviceAddress', 'zipCode',
+      'cashAtSalonEnabled', 'usdcDepositEnabled',
+      'plan', 'freePilotLimit', 'pilotBookingsUsed',
+      'perBookingFeePKR', 'monthlyFeePKR', 'prepaidCredits',
+      'perBookingFeeCents', 'monthlyFeeCents', 'prepaidCreditsCents',
+      'recoveryFeePercent', 'billingStatus', 'merchantDeposit', 'pabandiCollection',
+      'walletProvider', 'walletNumber', 'whatsappTemplates',
+    ];
     const patch: JsonObject = {};
     for (const key of allowed) if (body[key] !== undefined) patch[key] = body[key];
+    if (patch.country !== undefined || patch.currency !== undefined) {
+      const region = normalizeRegion(patch.country, patch.currency);
+      patch.country = region.country;
+      patch.currency = region.currency;
+      if (!patch.timezone) {
+        patch.timezone = region.country === 'US' ? 'America/New_York' : 'Asia/Karachi';
+      }
+    }
     if (Object.keys(patch).length === 0) throw new CustomError('No profile fields supplied', 400);
     const profile = await updateSalonProfile(crm, patch);
-    res.json({ success: true, data: { profile } });
+
+    // Keep Business columns in sync for Magic Link & Square checkout resolution
+    if (prisma.business?.update && (patch.country || patch.currency || patch.timezone || patch.zipCode || patch.serviceAddress)) {
+      await prisma.business
+        .update({
+          where: { id: crm.businessId! },
+          data: {
+            ...(patch.country ? { country: patch.country === 'US' ? 'US' : 'Pakistan' } : {}),
+            ...(patch.currency ? { currency: String(patch.currency) } : {}),
+            ...(patch.timezone ? { timezone: String(patch.timezone) } : {}),
+            ...(patch.zipCode !== undefined ? { postalCode: String(patch.zipCode || '') || null } : {}),
+            ...(patch.serviceAddress !== undefined ? { serviceAddress: String(patch.serviceAddress || '') || null } : {}),
+          },
+        })
+        .catch(() => null);
+    }
+
+    const squareStatus = await getSalonSquareStatus(crm.businessId!);
+    res.json({ success: true, data: { profile, squareStatus } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const US_STARTER_SERVICES = [
+  { service_name: 'Haircut & Blowdry', category: 'Hair', price_pkr: 65, price_usd: 65, duration_min: 60, buffer_min: 10, deposit_rule: '$20', required_chair_room: 'Hair Station', active: true },
+  { service_name: 'Hair Color / Balayage', category: 'Color', price_pkr: 160, price_usd: 160, duration_min: 120, buffer_min: 15, deposit_rule: '$50', required_chair_room: 'Color Chair', active: true },
+  { service_name: 'Signature Facial', category: 'Skin', price_pkr: 95, price_usd: 95, duration_min: 60, buffer_min: 10, deposit_rule: '$25', required_chair_room: 'Facial Suite', active: true },
+  { service_name: 'Gel Manicure', category: 'Nails', price_pkr: 35, price_usd: 35, duration_min: 45, buffer_min: 10, deposit_rule: '$15', required_chair_room: 'Nail Bar', active: true },
+  { service_name: 'Bridal / Party Makeup', category: 'Bridal', price_pkr: 250, price_usd: 250, duration_min: 90, buffer_min: 15, deposit_rule: '$75', required_chair_room: 'Bridal Suite', active: true },
+];
+
+router.post('/services/seed-starter', async (req: AuthRequest, res, next) => {
+  try {
+    const crm = requireCrmContext(req);
+    if (!canManage(crm)) throw new CustomError('Owner or coordinator permission required', 403);
+    const serviceObject = await getSuiteObject(crm, 'Service Menu');
+    if (!serviceObject) throw new CustomError('Salon suite is not applied', 409);
+    const existing = await getRecords(crm, serviceObject.id);
+    const existingNames = new Set(existing.map((r) => String(recordData(r).service_name ?? '').trim().toLowerCase()));
+    const toAdd = US_STARTER_SERVICES.filter((s) => !existingNames.has(s.service_name.toLowerCase()));
+    for (const item of toAdd) {
+      await prisma.crmCustomRecord.create({
+        data: { objectId: serviceObject.id, businessId: crm.businessId!, data: item },
+      });
+    }
+    const services = await getRecords(crm, serviceObject.id);
+    res.json({ success: true, data: { services, added: toAdd.length } });
   } catch (e) {
     next(e);
   }
