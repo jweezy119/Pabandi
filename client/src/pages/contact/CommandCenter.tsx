@@ -2,8 +2,21 @@ import { useQuery } from 'react-query';
 import { Link } from 'react-router-dom';
 import { Children } from 'react';
 import type { ReactNode } from 'react';
+import {
+  buildAuthenticatedHeaders,
+  getClientApiHost,
+  getStoredActiveBusinessId,
+} from '../../config/workspaceTypes';
 
-const CRM = `${import.meta.env.VITE_API_URL || 'https://api.pabandi.com'}/api/v1/crm`;
+const CRM = `${getClientApiHost()}/api/v1/crm`;
+
+async function fetchCrmCollection(endpoint: string) {
+  const res = await fetch(`${CRM}/${endpoint}`, {
+    headers: buildAuthenticatedHeaders(),
+  });
+  if (!res.ok) throw new Error(`${endpoint} ${res.status}`);
+  return res.json();
+}
 
 function listOf(payload: any): any[] {
   if (Array.isArray(payload)) return payload;
@@ -41,26 +54,12 @@ const DONE_JOB_STATUSES = new Set(['attended', 'completed', 'complete', 'done', 
 const OPEN_DEAL_STATUSES = new Set(['open', 'qualified', 'proposal', 'negotiation', 'won_not_billed']);
 
 export default function CommandCenter() {
-  const tasks = useQuery(`cc-tasks`, async () => {
-    const res = await fetch(`${CRM}/tasks`);
-    if (!res.ok) throw new Error(`tasks ${res.status}`);
-    return res.json();
-  });
-  const deals = useQuery(`cc-deals`, async () => {
-    const res = await fetch(`${CRM}/deals`);
-    if (!res.ok) throw new Error(`deals ${res.status}`);
-    return res.json();
-  });
-  const activities = useQuery(`cc-activity`, async () => {
-    const res = await fetch(`${CRM}/activities`);
-    if (!res.ok) throw new Error(`activity ${res.status}`);
-    return res.json();
-  });
-  const jobs = useQuery(`cc-jobs`, async () => {
-    const res = await fetch(`${CRM}/jobs`);
-    if (!res.ok) throw new Error(`jobs ${res.status}`);
-    return res.json();
-  });
+  const activeBizKey = getStoredActiveBusinessId() || 'default';
+  const queryOpts = { retry: false as const, refetchOnWindowFocus: false };
+  const tasks = useQuery(['cc-tasks', activeBizKey], () => fetchCrmCollection('tasks'), queryOpts);
+  const deals = useQuery(['cc-deals', activeBizKey], () => fetchCrmCollection('deals'), queryOpts);
+  const activities = useQuery(['cc-activity', activeBizKey], () => fetchCrmCollection('activities'), queryOpts);
+  const jobs = useQuery(['cc-jobs', activeBizKey], () => fetchCrmCollection('jobs'), queryOpts);
 
   const today = new Date();
   const soon = new Date(today.getTime() + 2 * 24 * 60 * 60 * 1000);

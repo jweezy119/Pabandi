@@ -56,7 +56,7 @@ export const apiKeyAuth = async (
 
   const owner = await prisma.user.findUnique({
     where: { id: key.ownerUserId },
-    select: { id: true, email: true, role: true, business: { select: { id: true } } },
+    select: { id: true, email: true, role: true, businesses: { select: { id: true } }, activeBusinessId: true },
   });
 
   if (!owner) {
@@ -70,7 +70,7 @@ export const apiKeyAuth = async (
     tier: key.scopes.includes('*') ? 'ENTERPRISE' : 'PRO',
     callsUsed: Math.round(key.spendUsedUsd * 100),
     callsLimit: key.spendLimitUsd != null ? Math.round(key.spendLimitUsd * 100) : 0,
-    businessId: owner.business?.id ?? null,
+    businessId: (owner.businesses.find((b) => b.id === owner.activeBusinessId) ?? owner.businesses[0])?.id ?? null,
     agentKeyId: key.id,
     agentId: key.agentId ?? null,
     scopes: key.scopes,

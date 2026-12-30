@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../utils/database';
+import { withActiveBusiness } from '../services/identity.service';
 import { logger } from '../utils/logger';
 import { getActiveBusinessId } from '../services/identity.service';
 import { resolveFrontendOrigin } from '../utils/oauthRedirect';
@@ -194,27 +195,28 @@ async function resolveUser(
 ) {
   const byProvider = await prisma.user.findFirst({
     where: { microsoftId: providerId },
-    include: { business: true },
+    include: { businesses: true },
   });
-  if (byProvider) return byProvider;
+  if (byProvider) return withActiveBusiness(byProvider);
 
-  const byEmail = await prisma.user.findUnique({ where: { email }, include: { business: true } });
+  const byEmail = await prisma.user.findUnique({ where: { email }, include: { businesses: true } });
   if (byEmail) {
     if (!trustedEmail) {
       throw new Error(
         'An account with this email already exists. Sign in with your existing method first, then link Microsoft from settings.',
       );
     }
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: byEmail.id },
       data: { microsoftId: providerId },
-      include: { business: true },
+      include: { businesses: true },
     });
+    return withActiveBusiness(updated);
   }
 
   const displayName = String(claims.name || `${claims.given_name || ''} ${claims.family_name || ''}`.trim() || email.split('@')[0]);
   const [givenName, ...rest] = displayName.split(/\s+/);
-  return prisma.user.create({
+  const created = await prisma.user.create({
     data: {
       email,
       microsoftId: providerId,
@@ -225,8 +227,9 @@ async function resolveUser(
       trustScore: 70.0,
       profilePictureUrl: null,
     },
-    include: { business: true },
+    include: { businesses: true },
   });
+  return withActiveBusiness(created);
 }
 
 function redirectToLogin(origin: string, message: string) {

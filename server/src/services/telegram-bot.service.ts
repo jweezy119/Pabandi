@@ -135,6 +135,8 @@ if (telegramBot) {
         });
       }
 
+      if (!user) throw new Error('Unable to resolve Telegram user');
+
       const currentScore = user.trustScore && user.trustScore >= 700 ? user.trustScore : 700;
       const newScore = Math.min(850, currentScore + 50);
 

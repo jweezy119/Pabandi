@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import DashboardLayout from '../../components/DashboardLayout';
 import { Button } from '../../components/primitives/Button';
 import { Card } from '../../components/primitives/Card';
-import { getAuthToken } from '../../utils/authToken';
+import { buildAuthenticatedHeaders, getClientApiHost } from '../../config/workspaceTypes';
+import { invalidateCustomObjectsCache } from '../../hooks/useCustomObjects';
+import { readFieldValue, recordHasAnyValue } from '../../utils/crmRecordData';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken() || ''}` });
+const API_BASE = getClientApiHost();
+const headers = () => buildAuthenticatedHeaders({ 'Content-Type': 'application/json' });
 
 type FieldType = 'text' | 'longText' | 'number' | 'currency' | 'date' | 'boolean' | 'select' | 'multiSelect' | 'email' | 'phone' | 'link';
 
@@ -170,9 +173,8 @@ export function CrmBuilderPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeObject, setActiveObject] = useState<ObjectDef | null>(null);
   const [records, setRecords] = useState<RecordRow[]>([]);
-  const [recordDraft, setRecordDraft] = useState<Record<string, unknown>>({});
-  const [vin, setVin] = useState('');
-  const [vinStatus, setVinStatus] = useState<string | null>(null);
+  const [recordSearch, setRecordSearch] = useState('');
+  const [editingRecord, setEditingRecord] = useState<RecordRow | null>(null);
   const activeFields = activeObject?.fields ?? [];
   const [newEntry, setNewEntry] = useState(false);
 
@@ -200,7 +202,8 @@ export function CrmBuilderPage() {
 
   const openObject = (object: ObjectDef) => {
     setActiveObject(object);
-    setRecordDraft({});
+    setRecordSearch('');
+    setEditingRecord(null);
     void loadRecords(object.id);
   };
 
@@ -319,11 +322,13 @@ export function CrmBuilderPage() {
         headers: headers(),
       });
       if (!res.ok) throw new Error(String(res.status));
+      const body = await res.json().catch(() => ({}));
+      const created = body?.data?.objects ? body.data.objects[0] : body?.data;
+      invalidateCustomObjectsCache();
       await load();
-      const created = (await res.json().catch(() => ({}))).data;
-      if (created) {
+      if (created?.id) {
         setActiveObject(created);
-        setRecordDraft({});
+        setEditingRecord(null);
         void loadRecords(created.id);
       }
       setStep(4);
@@ -340,49 +345,22 @@ export function CrmBuilderPage() {
   const applyHomeServices = () => applyTemplate('builtin:home-services', 'Home Services');
   const applySalon = () => applyTemplate('builtin:salon', 'Salon & Beauty');
 
-  const decodeVinForRecord = async () => {
-    const clean = vin.trim().toUpperCase();
-    if (!activeObject) return;
-    if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(clean)) {
-      setVinStatus('Enter a valid VIN to decode.');
-      return;
-    }
-    setVinStatus('Looking up NHTSA…');
-    try {
-      const res = await fetch(`${API_BASE}/api/v1/vehicles/decode-vin/${clean}`);
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body?.error || 'decode failed');
-      const d = body.data || {};
-      if (!d.year && !d.make && !d.model && !d.trim) {
-        setVinStatus('VIN decoded, but the manufacturer returned no year, make, model or trim.');
-        return;
-      }
-      const fieldFor = (label: string, type: FieldType, name: string) =>
-        (activeObject?.fields ?? []).find((f) => f.label === label) ?? { id: name, name, label, type };
-      setRecordDraft((draft) => ({
-        ...draft,
-        [fieldKey(fieldFor('Year', 'number', 'year'))]: d.year ?? '',
-        [fieldKey(fieldFor('Make', 'text', 'make'))]: d.make ?? '',
-        [fieldKey(fieldFor('Model', 'text', 'model'))]: d.model ?? '',
-        [fieldKey(fieldFor('Trim', 'text', 'trim'))]: d.trim ?? '',
-      }));
-      setVinStatus(`Decoded: ${d.year || '—'} ${d.make || '—'} ${d.model || '—'}${d.trim ? ` / ${d.trim}` : ''}.`);
-    } catch (err: any) {
-      setVinStatus(`VIN decode unavailable: ${err?.message || 'try again or enter details manually'}.`);
-    }
-  };
-
-  const saveRecord = async () => {
+  const saveModalRecord = async (payload: Record<string, unknown>) => {
     if (!activeObject) return;
     setSaving(true);
+    setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/crm/builder/objects/${activeObject.id}/records`, {
-        method: 'POST',
+      const url = editingRecord
+        ? `${API_BASE}/api/v1/crm/builder/objects/${activeObject.id}/records/${editingRecord.id}`
+        : `${API_BASE}/api/v1/crm/builder/objects/${activeObject.id}/records`;
+      const res = await fetch(url, {
+        method: editingRecord ? 'PATCH' : 'POST',
         headers: headers(),
-        body: JSON.stringify({ data: recordDraft }),
+        body: JSON.stringify({ data: payload }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      setRecordDraft({});
+      setNewEntry(false);
+      setEditingRecord(null);
       await loadRecords(activeObject.id);
       await load();
       setCelebrating(true);
@@ -454,7 +432,47 @@ export function CrmBuilderPage() {
         {error && <p className="text-sm text-[var(--dusty-rose)]">{error}</p>}
 
         {objects.length > 0 && step < 4 && (
-          <Button variant="ghost" onClick={() => setStep(4)}>← Back to my stuff ({objects.length})</Button>
+          <div className="space-y-3 rounded-2xl border border-[var(--warm-sand)] bg-[var(--cream)]/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--soft-stone)]">
+                  Workspace Objects ({objects.length})
+                </p>
+                <p className="text-xs text-[var(--soft-stone)]">
+                  Click an object to browse records or add a new entry.
+                </p>
+              </div>
+              <Button variant="ghost" onClick={() => setStep(4)}>
+                Manage objects ({objects.length}) →
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {objects.map((object) => (
+                <button
+                  key={object.id}
+                  type="button"
+                  data-testid={`workspace-object-${object.id}`}
+                  onClick={() => {
+                    openObject(object);
+                    setStep(4);
+                  }}
+                  className="rounded-xl border border-[var(--warm-sand)] bg-white p-3 text-left hover:border-[var(--clay)] transition-colors"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm text-[var(--warm-ink)]">
+                      {object.icon} {object.pluralName || object.name}
+                    </span>
+                    <span className="text-xs text-[var(--soft-stone)]">
+                      {object._count?.records ?? 0} entries
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[var(--soft-stone)]">
+                    {(object.fields ?? []).length} details
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         <AnimatePresence mode="wait">
@@ -784,11 +802,45 @@ export function CrmBuilderPage() {
                     initial={reduced ? false : { opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={reduced ? undefined : { opacity: 0, y: 12 }}
-                    className="rounded-2xl border border-[var(--warm-sand)] bg-[var(--cream)] p-4 space-y-4"
+                    className="rounded-2xl border border-[var(--warm-sand)] bg-[var(--cream)] p-4 sm:p-5 space-y-4"
                   >
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-bold text-[var(--warm-ink)]">{activeObject.icon} {activeObject.pluralName || activeObject.name}</h3>
-                      <button onClick={() => setActiveObject(null)} className="min-h-[40px] min-w-[40px] text-[var(--soft-stone)]">✕</button>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-lg font-bold text-[var(--warm-ink)]">
+                          {activeObject.icon} {activeObject.pluralName || activeObject.name}
+                        </h3>
+                        <p className="text-xs text-[var(--soft-stone)]">
+                          {records.length} {records.length === 1 ? 'record' : 'records'} · {activeFields.length} fields
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/contact/objects/${activeObject.id}`}
+                          className="min-h-[40px] inline-flex items-center rounded-xl border border-[var(--warm-sand)] bg-white px-3 text-xs font-bold text-[var(--warm-ink)]"
+                        >
+                          Full table / Kanban →
+                        </Link>
+                        {activeFields.length > 0 && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => {
+                              setEditingRecord(null);
+                              setNewEntry(true);
+                            }}
+                          >
+                            + New Entry
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Close object view"
+                          onClick={() => setActiveObject(null)}
+                          className="min-h-[40px] min-w-[40px] rounded-xl text-[var(--soft-stone)] hover:bg-black/5"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
 
                     {activeFields.length === 0 ? (
@@ -801,37 +853,92 @@ export function CrmBuilderPage() {
                       </Card>
                     ) : (
                       <>
-  <div className="flex items-center justify-between gap-2">
-    <h3 className="font-bold text-[var(--warm-ink)]">{activeObject.icon} {activeObject.pluralName || activeObject.name}</h3>
-    <div className="flex items-center gap-2">
-      <span className="text-sm text-[var(--soft-stone)]">{records.length} {records.length === 1 ? 'record' : 'records'}</span>
-      <Button size="sm" onClick={() => setNewEntry(true)}>+ New Entry</Button>
-      <button onClick={() => setActiveObject(null)} className="min-h-[40px] min-w-[40px] text-[var(--soft-stone)]">✕</button>
-    </div>
-  </div>
-  <div className="space-y-2">
-    {records.length === 0 && <p className="text-sm text-[var(--soft-stone)]">No entries yet. Add your first above.</p>}
-    {records.map((record) => (
-      <button key={record.id} type="button" onClick={() => setNewEntry(true)} className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-white p-3 text-left text-sm text-[var(--warm-ink)] hover:bg-[var(--cream)]">
-        {activeFields.slice(0, 3).map((field) => (
-          <span key={field.id} className="rounded-full bg-[var(--cream)] px-2 py-1">
-            <strong className="text-[var(--soft-stone)]">{field.label}:</strong>{' '}
-            {String(record.data?.[fieldKey(field)] ?? '—')}
-          </span>
-        ))}
-      </button>
-    ))}
-  </div>
-  {newEntry && (
-    <CrmRecordFormModal
-      objectName={activeObject.pluralName || activeObject.name}
-      fields={activeFields}
-      saving={saving}
-      onClose={() => setNewEntry(false)}
-      onSave={async (data) => { setRecordDraft(data); await saveRecord(); setNewEntry(false); }}
-    />
-  )}
-</>
+                        {records.length > 0 && (
+                          <input
+                            type="text"
+                            value={recordSearch}
+                            onChange={(e) => setRecordSearch(e.target.value)}
+                            placeholder={`Search ${activeObject.pluralName || activeObject.name}…`}
+                            style={{ backgroundColor: '#ffffff', color: '#2A211B' }}
+                            className="w-full min-h-[42px] rounded-xl border border-[var(--warm-sand)] bg-white px-3 text-sm text-[var(--warm-ink)]"
+                          />
+                        )}
+
+                        {records.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-[var(--warm-sand)] bg-white/80 py-8 text-center space-y-2">
+                            <p className="text-sm font-semibold text-[var(--warm-ink)]">
+                              No entries in {activeObject.pluralName || activeObject.name} yet
+                            </p>
+                            <p className="text-xs text-[var(--soft-stone)]">
+                              Click + New Entry to add your first record with Essentials and collapsible details.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto rounded-xl border border-[var(--warm-sand)] bg-white">
+                            <table className="w-full text-left text-sm">
+                              <thead className="bg-[var(--cream)] text-xs font-bold text-[var(--soft-stone)]">
+                                <tr>
+                                  {activeFields.slice(0, 4).map((f) => (
+                                    <th key={f.id} className="px-3 py-2.5">
+                                      {f.label}
+                                    </th>
+                                  ))}
+                                  <th className="px-3 py-2.5 text-right">Action</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {records
+                                  .filter((rec) => {
+                                    const q = recordSearch.trim().toLowerCase();
+                                    if (!q) return true;
+                                    return Object.values(rec.data || {}).some((v) =>
+                                      String(v ?? '').toLowerCase().includes(q),
+                                    );
+                                  })
+                                  .map((record) => {
+                                    const hasValues = recordHasAnyValue(record.data, activeFields);
+                                    return (
+                                      <tr
+                                        key={record.id}
+                                        onClick={() => {
+                                          setEditingRecord(record);
+                                          setNewEntry(true);
+                                        }}
+                                        className="border-t border-[var(--warm-sand)]/50 hover:bg-[var(--cream)]/50 cursor-pointer"
+                                      >
+                                        {activeFields.slice(0, 4).map((field, idx) => (
+                                          <td key={field.id} className="px-3 py-2.5 text-[var(--warm-ink)]">
+                                            {!hasValues && idx === 0
+                                              ? 'Untitled record (click to fill details)'
+                                              : readFieldValue(record.data, field)}
+                                          </td>
+                                        ))}
+                                        <td className="px-3 py-2.5 text-right">
+                                          <span className="text-xs font-semibold text-[var(--clay)]">Edit</span>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {newEntry && (
+                          <CrmRecordFormModal
+                            objectName={activeObject.name || activeObject.pluralName || 'Entry'}
+                            fields={activeFields}
+                            initialData={editingRecord?.data}
+                            mode={editingRecord ? 'edit' : 'create'}
+                            saving={saving}
+                            onClose={() => {
+                              setNewEntry(false);
+                              setEditingRecord(null);
+                            }}
+                            onSave={saveModalRecord}
+                          />
+                        )}
+                      </>
                     )}
                   </motion.div>
                 )}

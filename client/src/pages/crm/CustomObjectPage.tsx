@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useParams } from 'react-router-dom';
+import { CrmRecordFormModal } from '../../components/CrmRecordFormModal';
 import DashboardLayout from '../../components/DashboardLayout';
-import { Button, Card, InlineEdit } from '../../components/primitives';
+import { Button, InlineEdit } from '../../components/primitives';
+import { buildAuthenticatedHeaders, getClientApiHost } from '../../config/workspaceTypes';
+import { canonicalFieldKey, rawFieldValue, readFieldValue } from '../../utils/crmRecordData';
 import { SavedViewsBar } from './components/SavedViewsBar';
-import { getAuthToken } from '../../utils/authToken';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.pabandi.com';
-const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken() || ''}` });
+const API_BASE = getClientApiHost();
+const headers = () => buildAuthenticatedHeaders({ 'Content-Type': 'application/json' });
 
 interface FieldDef {
   id: string;
@@ -40,7 +42,9 @@ export function CustomObjectPage() {
   const [view, setView] = useState<'table' | 'kanban'>('table');
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('');
-  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingRow, setEditingRow] = useState<Row | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -71,7 +75,7 @@ export function CustomObjectPage() {
     const q = search.trim().toLowerCase();
     return rows.filter((row) => {
       if (q && !Object.values(row.data || {}).some((v) => String(v ?? '').toLowerCase().includes(q))) return false;
-      if (stageField && stageFilter && String(row.data?.[stageField.name] ?? '') !== stageFilter) return false;
+      if (stageField && stageFilter && String(rawFieldValue(row.data, stageField) ?? '') !== stageFilter) return false;
       return true;
     });
   }, [rows, search, stageField, stageFilter]);
@@ -86,19 +90,26 @@ export function CustomObjectPage() {
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, data: { ...r.data, ...patch } } : r)));
   };
 
-  const addRow = async () => {
+  const saveModalEntry = async (payload: Record<string, unknown>) => {
     setError(null);
+    setSaving(true);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/crm/builder/objects/${objectId}/records`, {
-        method: 'POST',
+      const url = editingRow
+        ? `${API_BASE}/api/v1/crm/builder/objects/${objectId}/records/${editingRow.id}`
+        : `${API_BASE}/api/v1/crm/builder/objects/${objectId}/records`;
+      const res = await fetch(url, {
+        method: editingRow ? 'PATCH' : 'POST',
         headers: headers(),
-        body: JSON.stringify({ data: draft }),
+        body: JSON.stringify({ data: payload }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      setDraft({});
+      setModalOpen(false);
+      setEditingRow(null);
       await load();
     } catch {
-      setError('Could not add this entry. Check the required details.');
+      setError('Could not save this entry. Check the required details.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -119,7 +130,17 @@ export function CustomObjectPage() {
             <h1 className="text-2xl font-bold text-[var(--warm-ink)]">{object.pluralName || object.name}</h1>
             <p className="text-sm text-[var(--soft-stone)]">{visible.length} of {rows.length} entries</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setEditingRow(null);
+                setModalOpen(true);
+              }}
+              disabled={object.fields.length === 0}
+            >
+              + New Entry
+            </Button>
             <SavedViewsBar
               objectType={`custom:${object.id}`}
               current={{ search, stage: stageFilter }}
@@ -173,25 +194,39 @@ export function CustomObjectPage() {
                 <table className="mobile-table w-full text-left text-sm">
                   <thead className="bg-[var(--warm-sand)]/40 text-[var(--soft-stone)]">
                     <tr>
-                      {object.fields.map((f) => <th key={f.id} className="p-3 font-semibold">{f.label}</th>)}
-                      <th className="p-3" />
+                      {object.fields.slice(0, 6).map((f) => <th key={f.id} className="p-3 font-semibold">{f.label}</th>)}
+                      <th className="p-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map((row) => (
                       <tr key={row.id} className="border-t border-[var(--warm-sand)]/40">
-                        {object.fields.map((field) => (
+                        {object.fields.slice(0, 6).map((field) => (
                           <td key={field.id} className="p-3 text-[var(--warm-ink)]">
-                            <Cell field={field} value={row.data?.[field.name]} onSave={(value) => patchRow(row, { [field.name]: value })} />
+                            <Cell
+                              field={field}
+                              value={rawFieldValue(row.data, field)}
+                              onSave={(value) => patchRow(row, { [canonicalFieldKey(field)]: value })}
+                            />
                           </td>
                         ))}
-                        <td className="p-3 text-right">
+                        <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRow(row);
+                              setModalOpen(true);
+                            }}
+                            className="min-h-[40px] px-2 text-xs font-semibold text-[var(--clay)]"
+                          >
+                            Edit
+                          </button>
                           <button onClick={() => removeRow(row.id)} className="min-h-[40px] min-w-[40px] text-[var(--dusty-rose)]" aria-label="Delete entry">✕</button>
                         </td>
                       </tr>
                     ))}
                     {visible.length === 0 && (
-                      <tr><td colSpan={object.fields.length + 1} className="p-6 text-center text-[var(--soft-stone)]">No entries yet.</td></tr>
+                      <tr><td colSpan={Math.min(object.fields.length, 6) + 1} className="p-6 text-center text-[var(--soft-stone)]">No entries yet.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -199,7 +234,9 @@ export function CustomObjectPage() {
             ) : (
               <div className="flex gap-4 overflow-x-auto pb-4">
                 {(stageField?.options || ['All']).map((option) => {
-                  const cards = visible.filter((r) => String(r.data?.[stageField?.name ?? ''] ?? '') === option);
+                  const cards = visible.filter((r) =>
+                    stageField ? String(rawFieldValue(r.data, stageField) ?? '') === option : true,
+                  );
                   return (
                     <div
                       key={option}
@@ -208,7 +245,7 @@ export function CustomObjectPage() {
                       onDrop={(e) => {
                         e.preventDefault();
                         const id = e.dataTransfer.getData('text/plain');
-                        if (id && stageField) void patchRow({ id, data: {} }, { [stageField.name]: option });
+                        if (id && stageField) void patchRow({ id, data: {} }, { [canonicalFieldKey(stageField)]: option });
                       }}
                     >
                       <p className="mb-3 text-sm font-bold text-[var(--warm-ink)]">{option} <span className="text-[var(--soft-stone)]">({cards.length})</span></p>
@@ -218,14 +255,18 @@ export function CustomObjectPage() {
                             key={row.id}
                             draggable={!reduced}
                             onDragStart={(e: any) => e.dataTransfer.setData('text/plain', row.id)}
+                            onClick={() => {
+                              setEditingRow(row);
+                              setModalOpen(true);
+                            }}
                             whileHover={reduced ? undefined : { y: -2 }}
-                            className="cursor-grab rounded-xl bg-white p-3 shadow-sm"
+                            className="cursor-pointer rounded-xl bg-white p-3 shadow-sm"
                           >
                             <p className="font-semibold text-[var(--warm-ink)]">
-                              {String(row.data?.[object.fields[0]?.name] ?? 'Entry')}
+                              {object.fields[0] ? readFieldValue(row.data, object.fields[0], 'Entry') : 'Entry'}
                             </p>
                             {object.fields.slice(1, 4).map((f) => (
-                              <p key={f.id} className="text-xs text-[var(--soft-stone)]">{f.label}: {String(row.data?.[f.name] ?? '—')}</p>
+                              <p key={f.id} className="text-xs text-[var(--soft-stone)]">{f.label}: {readFieldValue(row.data, f)}</p>
                             ))}
                           </motion.div>
                         ))}
@@ -239,41 +280,20 @@ export function CustomObjectPage() {
           </motion.div>
         </AnimatePresence>
 
-        <Card className="space-y-3">
-          <p className="font-bold text-[var(--warm-ink)]">+ Add an entry</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {object.fields.map((field) => (
-              <label key={field.id} className="block text-sm">
-                <span className="text-xs font-bold text-[var(--warm-ink)]">{field.label}</span>
-                {field.type === 'boolean' ? (
-                  <input
-                    type="checkbox"
-                    checked={Boolean(draft[field.name])}
-                    onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.checked }))}
-                    className="ml-2 mt-2 h-5 w-5"
-                  />
-                ) : field.type === 'select' ? (
-                  <select
-                    value={String(draft[field.name] ?? '')}
-                    onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
-                    className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--warm-sand)] bg-white px-2"
-                  >
-                    <option value="">Choose…</option>
-                    {(field.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                ) : (
-                  <input
-                    type={field.type === 'date' ? 'date' : field.type === 'email' ? 'email' : ['number', 'currency'].includes(field.type) ? 'number' : 'text'}
-                    value={String(draft[field.name] ?? '')}
-                    onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
-                    className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--warm-sand)] bg-white px-3"
-                  />
-                )}
-              </label>
-            ))}
-          </div>
-          <Button variant="primary" onClick={addRow} disabled={object.fields.length === 0}>Add entry</Button>
-        </Card>
+        {modalOpen && (
+          <CrmRecordFormModal
+            objectName={object.name || object.pluralName || 'Entry'}
+            fields={object.fields}
+            initialData={editingRow?.data}
+            mode={editingRow ? 'edit' : 'create'}
+            saving={saving}
+            onClose={() => {
+              setModalOpen(false);
+              setEditingRow(null);
+            }}
+            onSave={saveModalEntry}
+          />
+        )}
       </div>
     </DashboardLayout>
   );

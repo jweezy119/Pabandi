@@ -56,7 +56,8 @@ async function resolveAgentKey(req: Request) {
     where: { id: key.ownerUserId },
     select: {
       id: true, email: true, role: true, firstName: true, lastName: true, phone: true,
-      business: { select: { id: true } },
+      businesses: { select: { id: true } },
+      activeBusinessId: true,
     },
   });
 
@@ -75,7 +76,7 @@ async function resolveAgentKey(req: Request) {
     firstName: owner.firstName,
     lastName: owner.lastName,
     phone: owner.phone ?? undefined,
-    businessId: owner.business?.id,
+    businessId: (owner.businesses.find((b) => b.id === owner.activeBusinessId) ?? owner.businesses[0])?.id,
     agentKeyId: key.id,
     agentId: key.agentId ?? undefined,
     agentPassportId,

@@ -457,7 +457,8 @@ export async function resolveOAuthAccessToken(rawToken: string) {
       firstName: true,
       lastName: true,
       phone: true,
-      business: { select: { id: true } },
+      businesses: { select: { id: true } },
+      activeBusinessId: true,
     },
   });
   if (!owner) return null;
@@ -474,7 +475,7 @@ export async function resolveOAuthAccessToken(rawToken: string) {
     firstName: owner.firstName,
     lastName: owner.lastName,
     phone: owner.phone ?? undefined,
-    businessId: owner.business?.id,
+    businessId: (owner.businesses.find((b) => b.id === owner.activeBusinessId) ?? owner.businesses[0])?.id,
     agentKeyId: key.id,
     agentId: key.agentId ?? undefined,
     scopes: key.scopes,

@@ -26,7 +26,8 @@ test.describe('salon a11y', () => {
       await page.setViewportSize({ width: 1280, height: 900 });
       const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
       expect(response?.status()).toBe(200);
-      await page.waitForTimeout(500);
+      await expect(page.locator('main').first()).toBeVisible();
+      await page.waitForTimeout(250);
       expect(await runAxe(page)).toEqual([]);
     });
 

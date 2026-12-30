@@ -155,40 +155,10 @@ import { useSyncBusinessSettings } from '../hooks/useSyncBusinessSettings';
 import { getVerticalPersona } from '../config/verticalPersonas';
 
 function buildNavFromSettings(settings: any, osName: string, defaultNav?: NavItem[]): NavItem[] {
-  const persona = getVerticalPersona(settings?.vertical);
+  if (osName === 'Contact OS' || osName === 'ContactOS') {
+    return buildContactNavGroups(settings as any, undefined).flatMap((g) => g.items);
+  }
   const map: Record<string, any[]> = {
-     'Contact OS': [
-      { path: '/contact', label: 'Dashboard', icon: 'dashboard', feature: null, end: true },
-      // Industry-personalized display labels powered by verticalPersonas.ts.
-      // Underlying routes and canonical CRM states stay unified across all verticals.
-      { path: '/contact/clients', label: persona.navLabels.clients, icon: 'verified_user', feature: 'clients' },
-      { path: '/contact/companies', label: 'Companies', icon: 'business', feature: 'clients' },
-      { path: '/contact/deals', label: persona.navLabels.deals, icon: 'workspace_premium', feature: 'deals' },
-      { path: '/contact/jobs', label: persona.navLabels.jobs, icon: 'work', feature: 'jobs' },
-      { path: '/auto-repair', label: 'Repair Bays', icon: 'directions_car', feature: 'jobs' },
-      { path: '/coordinator', label: 'Coordinator', icon: 'precision_manufacturing', feature: 'jobs' },
-      { path: '/contact/activities', label: persona.navLabels.activities, icon: 'notifications', feature: 'activities' },
-      { path: '/contact/tasks', label: persona.navLabels.tasks, icon: 'check', feature: 'tasks' },
-      { path: '/outreach', label: 'Reach Customers', icon: 'campaign', feature: null },
-      { path: '/contact/invoices', label: persona.navLabels.invoices, icon: 'lock', feature: 'invoices' },
-      { path: '/contact/money-flow', label: 'Money Flow', icon: 'account_balance_wallet', feature: 'invoices' },
-      { path: '/contact/trust-passport', label: 'Trust Passport', icon: 'shield_check', feature: null },
-      { path: '/contact/team', label: persona.navLabels.team, icon: 'users', feature: 'team' },
-      // NOTE: 'Companies' / B2B accounts used to sit here. It was removed
-      // rather than pointed somewhere: there is no Company model, and CrmClient
-      // has no company or account field, so there is no data behind the idea
-      // and no page that could honestly render it. It is a product decision,
-      // not a routing fix — reintroduce it with a model and a page together.
-      // The Business OS workspace: the module grid that merges this CRM's data
-      // with the other OSs, including PropertyOS. It is the only place the server
-      // reports which modules are installed, so it is how a landlord reaches
-      // their properties from inside the CRM rather than by typing a URL.
-      { path: '/contact/builder', label: 'Build your CRM', icon: 'auto_awesome', feature: null },
-      { path: '/contact/settings/automations', label: 'Automations', icon: 'bolt', feature: null },
-      { path: '/contact/settings/channels', label: 'Email & Calendar', icon: 'mail', feature: null },
-      { path: '/contact/settings/tags', label: 'Tags & Lists', icon: 'sell', feature: null },
-      { path: '/contact/settings', label: 'Settings', icon: 'settings', feature: null },
-    ],
     'Trust OS': [
       { path: '/trust-os', label: 'Reliability Engine', icon: 'shield', feature: null, end: true },
       { path: '/trust-os/passport', label: 'ZK Trust Passport', icon: 'badge', feature: null },
@@ -200,7 +170,7 @@ function buildNavFromSettings(settings: any, osName: string, defaultNav?: NavIte
   };
 
   if (map[osName]) {
-    const enabled = Array.isArray(settings.enabledFeatures?.['contact'])
+    const enabled = Array.isArray(settings?.enabledFeatures?.['contact'])
       ? settings.enabledFeatures['contact']
       : [];
     return map[osName].filter(item =>
@@ -270,8 +240,14 @@ function DashboardLayoutShell({
     if (customObjects.length > 0) {
       const build = groups.find((group) => group.label === 'Build');
       if (build) {
+        const existingLabels = new Set(
+          groups.flatMap((g) => g.items.map((item) => item.label.trim().toLowerCase())),
+        );
+        const deduped = customObjects.filter(
+          (object) => !existingLabels.has((object.pluralName || object.name).trim().toLowerCase()),
+        );
         build.items.push(
-          ...customObjects.map((object) => ({
+          ...deduped.map((object) => ({
             path: `/contact/objects/${object.id}`,
             label: object.pluralName || object.name,
             icon: 'deployed_code',

@@ -47,6 +47,7 @@ const SQL_FILES = [
   'crm-timeline-next-step.sql',
   'owner-claim-audit.sql',
   'blueprint-pack-isolation.sql',
+  'multi-business-workspaces.sql',
 ];
 const SQL_DIR_CANDIDATES = [
   path.join(__dirname, '..', '..', 'sql'),

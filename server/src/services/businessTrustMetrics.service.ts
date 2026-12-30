@@ -24,8 +24,9 @@ export async function getBusinessTrustMetrics(userId: string): Promise<BusinessT
       where: { id: userId },
       select: { id: true, trustScore: true, reliabilityScore: true, role: true },
     }),
-    prisma.business.findUnique({
+    prisma.business.findFirst({
       where: { ownerId: userId },
+      orderBy: { createdAt: 'asc' },
       select: { id: true, name: true },
     }),
     prisma.trustPassport.findUnique({

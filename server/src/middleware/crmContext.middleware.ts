@@ -12,15 +12,6 @@ export function invalidateCrmBusinessCache(userId: string): void {
   ownerBusinessCache.delete(userId);
 }
 
-/**
- * Resolved business context for a CRM request.
- *
- * The CRM is a *view* over a platform business, not a silo: `serviceBusinessId`
- * scopes operational records (jobs, clients, payroll) while `businessId` points
- * at the platform `Business` that other layers — booking, capital, property —
- * already key off. Every cross-layer join in the unified platform goes through
- * `businessId`; everything CRM-native goes through `serviceBusinessId`.
- */
 export interface CrmContext {
   userId: string;
   serviceBusinessId: string;
@@ -31,16 +22,12 @@ export interface CrmContext {
 }
 
 /**
- * Resolve the caller's CRM business onto `req.crm`.
+ * Resolve the caller's active CRM business workspace onto `req.crm`.
  *
- * Resolution order:
- *   1. an explicit `businessId` (query or body) — used by admins, by the public
- *      invoice surface, and by tests;
- *   2. the caller's `CrmServiceBusiness` row, either by its platform `businessId`
- *      or by `ownerId`.
- *
- * Failing this check means the caller has no business enrolled, which is a 403
- * rather than a 404 — the endpoint exists, the caller just isn't provisioned.
+ * Resolution order (all ownership-checked against `ownerId: userId`):
+ *   1. Explicit `X-Business-Id` header or `businessId` in body/query.
+ *   2. `User.activeBusinessId` persisted across reloads/devices.
+ *   3. Most recently created owned `Business`.
  */
 export const resolveCrmBusiness = async (
   req: AuthRequest,
@@ -53,29 +40,53 @@ export const resolveCrmBusiness = async (
       return next(new CustomError('Authentication required', 401));
     }
 
-    const requested = req.body?.businessId || req.query?.businessId;
+    const headerBizId =
+      typeof req.headers?.['x-business-id'] === 'string' && req.headers['x-business-id'].trim()
+        ? req.headers['x-business-id'].trim()
+        : undefined;
+    const requested = headerBizId || req.body?.businessId || req.query?.businessId;
 
     let biz: { id: string; ownerId: string | null } | null = null;
     if (requested) {
+      const targetId = String(requested).trim();
       const cached = ownerBusinessCache.get(userId);
-      if (cached && cached.id === String(requested)) {
+      if (cached && cached.id === targetId) {
         biz = cached;
       } else {
         biz = await prisma.business.findFirst({
-          where: { id: String(requested), ownerId: userId },
+          where: { id: targetId, ownerId: userId },
           select: { id: true, ownerId: true },
         });
       }
-    } else {
+    }
+
+    if (!biz) {
       const cached = ownerBusinessCache.get(userId);
       if (cached) {
         biz = cached;
       } else {
-        biz = await prisma.business.findFirst({
-          where: { ownerId: userId },
-          orderBy: { createdAt: 'asc' },
-          select: { id: true, ownerId: true },
-        });
+        const userRow = await prisma.user
+          ?.findUnique?.({
+            where: { id: userId },
+            select: { activeBusinessId: true },
+          })
+          .catch(() => null);
+
+        if (userRow?.activeBusinessId) {
+          biz = await prisma.business.findFirst({
+            where: { id: userRow.activeBusinessId, ownerId: userId },
+            select: { id: true, ownerId: true },
+          });
+        }
+
+        if (!biz) {
+          biz = await prisma.business.findFirst({
+            where: { ownerId: userId },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true, ownerId: true },
+          });
+        }
+
         if (biz) {
           ownerBusinessCache.set(userId, biz);
         }
@@ -92,8 +103,6 @@ export const resolveCrmBusiness = async (
       userId,
       serviceBusinessId: biz.id,
       platformBusinessId: biz.id,
-      // Real role from the session, not a hardcoded owner flag. Route-level
-      // checks can now distinguish an owner from an employee/agent.
       isOwner: biz.ownerId === userId,
       role: req.user?.role ?? 'CUSTOMER',
       businessId: biz.id,
@@ -104,11 +113,6 @@ export const resolveCrmBusiness = async (
   }
 };
 
-/**
- * Read the resolved context from a request that has passed through
- * `resolveCrmBusiness`. Throws rather than returning undefined so a missing
- * middleware registration surfaces as a loud 500 instead of a null-deref.
- */
 export function requireCrmContext(req: AuthRequest): CrmContext {
   if (!req.crm) {
     throw new CustomError(

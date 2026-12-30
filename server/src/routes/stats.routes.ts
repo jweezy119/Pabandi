@@ -66,8 +66,9 @@ businessStatsRouter.get('/', authenticate, async (req: AuthRequest, res: Respons
     if (!userId) {
       return res.status(401).json({ success: false, error: 'Authentication required' });
     }
-    const business = await prisma.business.findUnique({
+    const business = await prisma.business.findFirst({
       where: { ownerId: userId },
+      orderBy: { createdAt: 'asc' },
       select: { id: true, name: true, trustScore: true, reliabilityScore: true },
     });
     if (!business) {

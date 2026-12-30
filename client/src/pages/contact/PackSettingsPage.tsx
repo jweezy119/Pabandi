@@ -1,26 +1,37 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import DashboardLayout from '../../components/DashboardLayout';
 import { Card } from '../../components/primitives/Card';
+import { WORKSPACE_TYPE_OPTIONS, workspacePathForBusiness } from '../../config/workspaceTypes';
 import { useBusinessSettings } from '../../hooks/useBusinessSettings';
+import { invalidateCustomObjectsCache } from '../../hooks/useCustomObjects';
 import { resetBusinessSettingsSyncCache } from '../../hooks/useSyncBusinessSettings';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 
-const BLUEPRINTS = [
-  { id: 'salon', label: 'Salon & Beauty' },
-  { id: 'auto_repair', label: 'Auto Repair' },
-  { id: 'property', label: 'Property' },
-  { id: 'freight', label: 'Freight' },
-];
+const BLUEPRINTS = WORKSPACE_TYPE_OPTIONS.map((opt) => ({
+  id: opt.id,
+  label: opt.label,
+  workspacePath: opt.workspacePath,
+}));
 
 export function PackSwitcherCard() {
+  const navigate = useNavigate();
   const store = useBusinessSettings();
   const settings = store?.settings;
   const applyBlueprintPack = store?.applyBlueprintPack;
   const user = useAuthStore((s) => s.user);
+  const normalizeSelectId = (raw?: string | null) => {
+    const v = (raw ?? '').toLowerCase();
+    if (v.includes('salon') || v.includes('beauty')) return 'salon_beauty';
+    if (v.includes('repair')) return 'auto_repair';
+    if (v.includes('home') || v.includes('trade')) return 'home_services';
+    if (v.includes('general')) return 'general_crm';
+    return 'salon_beauty';
+  };
   const [blueprintId, setBlueprintId] = useState<string>(
-    settings?.activeBlueprintId ?? settings?.vertical ?? 'salon',
+    normalizeSelectId(settings?.activeBlueprintId ?? settings?.vertical),
   );
   const [userEdited, setUserEdited] = useState(false);
   const [mode, setMode] = useState<'replace' | 'add'>('replace');
@@ -28,22 +39,21 @@ export function PackSwitcherCard() {
 
   useEffect(() => {
     if (!userEdited && (settings?.activeBlueprintId || settings?.vertical)) {
-      const next = settings.activeBlueprintId ?? settings.vertical ?? 'salon';
-      if (BLUEPRINTS.some((b) => b.id === next)) {
-        setBlueprintId(next);
-      }
+      setBlueprintId(normalizeSelectId(settings.activeBlueprintId ?? settings.vertical));
     }
   }, [settings?.activeBlueprintId, settings?.vertical, userEdited]);
 
   const apply = async () => {
     setStatus('Saving…');
     resetBusinessSettingsSyncCache();
-    // Immediately update persisted client settings so nav & route guards react without delay
-    applyBlueprintPack(blueprintId, mode);
+    invalidateCustomObjectsCache();
+    applyBlueprintPack?.(blueprintId, mode);
+    const targetPath = workspacePathForBusiness({ activeBlueprintId: blueprintId, vertical: blueprintId });
 
     const bizId = settings?.businessId || (user as any)?.businessId;
     if (!bizId) {
       setStatus('Saved');
+      if (mode === 'replace') navigate(targetPath);
       return;
     }
 
@@ -54,13 +64,22 @@ export function PackSwitcherCard() {
       });
       const data = res.data;
       if (data?.success) {
-        applyBlueprintPack(blueprintId, mode, data.data?.enabledBlueprintIds);
+        applyBlueprintPack?.(
+          data.data?.activeBlueprintId ?? blueprintId,
+          mode,
+          data.data?.enabledBlueprintIds,
+        );
         setStatus('Saved');
+        if (mode === 'replace') {
+          navigate(data.data?.workspacePath || targetPath);
+        }
       } else {
         setStatus(data?.error ?? 'Saved locally');
+        if (mode === 'replace') navigate(targetPath);
       }
     } catch (e: any) {
       setStatus(e?.response?.data?.error ?? 'Saved locally');
+      if (mode === 'replace') navigate(targetPath);
     }
   };
 

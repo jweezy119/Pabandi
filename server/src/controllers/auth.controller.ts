@@ -54,7 +54,7 @@ import { encrypt } from '../utils/encryption';
 import { odooService } from '../services/odoo.service';
 import { notificationService } from '../services/notification.service';
 import { emailService } from '../services/email.service';
-import { findOrCreateUser, getActiveBusinessId } from '../services/identity.service';
+import { findOrCreateUser, getActiveBusinessId, withActiveBusiness } from '../services/identity.service';
 import { seedColdStartScore } from '../services/trust-core.service';
 import { queueWelcomeEmailForUser } from '../queues/email.queue';
 
@@ -318,12 +318,13 @@ export const register = async (
           freelanceScore: true,
           appointmentScore: true,
           createdAt: true,
-          business: true,
+          businesses: true,
+          activeBusinessId: true,
           activeMode: true,
         },
       });
 
-    const codeBusinessId = (updatedUser as any).business?.id ?? null;
+    const codeBusinessId = withActiveBusiness(updatedUser as any).business?.id ?? null;
     const codeMode: 'business' | 'personal' =
       updatedUser.role === UserRole.BUSINESS_OWNER ? 'business' : 'personal';
 
@@ -470,7 +471,8 @@ export const register = async (
         freelanceScore: true,
          appointmentScore: true,
         createdAt: true,
-        business: true,
+        businesses: true,
+        activeBusinessId: true,
         activeMode: true,
         tokenVersion: true,
       },
@@ -489,7 +491,7 @@ export const register = async (
       logger.error('Failed to send verification email:', err);
     });
 
-    const registerBusinessId = (user.business as { id?: string } | null)?.id ?? null;
+    const registerBusinessId = (withActiveBusiness(user as any).business as { id?: string } | null)?.id ?? null;
     const registerMode: 'business' | 'personal' =
       resolvedRole === UserRole.BUSINESS_OWNER ? 'business' : 'personal';
 
@@ -575,10 +577,11 @@ export const login = async (
     logger.info(`Login controller received email: '${email}'`);
 
     // Find user
-    const user = await prisma.user.findUnique({
+    const rawUser = await prisma.user.findUnique({
       where: { email },
-      include: { business: true },
+      include: { businesses: true },
     });
+    const user = withActiveBusiness(rawUser);
 
     if (!user) {
       throw new CustomError('Invalid email or password', 401);
@@ -774,7 +777,8 @@ export const getMe = async (req: AuthRequest, res: Response, next: NextFunction)
         activeMode: true,
         walletAddress: true,
         isEmailVerified: true,
-        business: true,
+        businesses: true,
+        activeBusinessId: true,
       },
     });
 
@@ -784,7 +788,7 @@ export const getMe = async (req: AuthRequest, res: Response, next: NextFunction)
       success: true,
       data: {
         user: {
-          ...user,
+          ...withActiveBusiness(user as any),
           preferredMode: user.preferredMode === 'personal' ? 'personal' : 'business',
           businessId: (user as any).business?.id ?? null,
         },
@@ -821,7 +825,8 @@ export const refreshToken = async (
         role: true,
         activeMode: true,
         preferredMode: true,
-        business: { select: { id: true } },
+        businesses: { select: { id: true } },
+        activeBusinessId: true,
       },
     });
 
@@ -1017,10 +1022,11 @@ export const verifyLoginCode = async (
     const email = String(rawEmail).trim().toLowerCase();
     const code = String(rawCode).trim();
 
-    const user = await prisma.user.findUnique({ 
+    const rawUser = await prisma.user.findUnique({ 
       where: { email },
-      include: { business: true }
+      include: { businesses: true }
     });
+    const user = withActiveBusiness(rawUser);
     if (!user) {
       return res.status(400).json({ success: false, message: 'Invalid code' });
     }
@@ -1365,14 +1371,15 @@ export const updateProfile = async (
         lastName: true,
         phone: true,
         role: true,
-        business: true,
+        businesses: true,
+        activeBusinessId: true,
       }
     });
     
     res.json({
       success: true,
       message: 'Profile updated successfully',
-      data: { user },
+      data: { user: withActiveBusiness(user as any) },
     });
   } catch (error) {
     next(error);
@@ -1440,10 +1447,11 @@ export const verifyWallet = async (req: AuthRequest, res: Response, next: NextFu
       throw new CustomError('Wallet signature is required', 400);
     }
 
-    const user = await prisma.user.findUnique({
+    const rawUser = await prisma.user.findUnique({
       where: { walletAddress },
-      include: { business: true },
+      include: { businesses: true },
     });
+    const user = withActiveBusiness(rawUser);
 
     if (!user || !user.nonce) {
       throw new CustomError('Nonce not found. Please request a new sign-in code.', 400);
@@ -1608,7 +1616,7 @@ export const loginWithPrivy = async (req: AuthRequest, res: Response, next: Next
       privyUserEmail || `${privyUserId.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}@privy.pabandi.local`;
 
     const findUserBy = async (where: { email: string } | { walletAddress: string }) =>
-      prisma.user.findUnique({ where: where as any, include: { business: true } });
+      withActiveBusiness(await prisma.user.findUnique({ where: where as any, include: { businesses: true } }));
 
     let user: any = null;
 
@@ -1630,7 +1638,7 @@ export const loginWithPrivy = async (req: AuthRequest, res: Response, next: Next
       const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
 
       try {
-        user = await prisma.user.create({
+        user = withActiveBusiness(await prisma.user.create({
           data: {
             email: safeEmail,
             passwordHash,
@@ -1643,8 +1651,8 @@ export const loginWithPrivy = async (req: AuthRequest, res: Response, next: Next
             verificationTier: 'BASIC',
             gracePeriodUntil: new Date(Date.now() + 48 * 60 * 60 * 1000),
           },
-          include: { business: true },
-        });
+          include: { businesses: true },
+        }));
 
         await seedColdStartScore('user', user.id);
       } catch (createErr) {
@@ -1661,11 +1669,11 @@ export const loginWithPrivy = async (req: AuthRequest, res: Response, next: Next
       }
     } else if (privyWalletAddress && !user.walletAddress) {
       try {
-        user = await prisma.user.update({
+        user = withActiveBusiness(await prisma.user.update({
           where: { id: user.id },
           data: { walletAddress: privyWalletAddress },
-          include: { business: true },
-        });
+          include: { businesses: true },
+        }));
       } catch (linkErr) {
         // The wallet is already attached to a different account. Logging in as the
         // email-matched user is still correct; failing the whole login is not.
@@ -1791,7 +1799,8 @@ export const toggleUserMode = async (req: AuthRequest, res: Response, next: Next
           lastName: true,
           role: true,
           preferredMode: true,
-          business: true,
+          businesses: true,
+          activeBusinessId: true,
         },
       });
     } catch (dbErr) {
@@ -1805,7 +1814,8 @@ export const toggleUserMode = async (req: AuthRequest, res: Response, next: Next
           firstName: true,
           lastName: true,
           role: true,
-          business: true,
+          businesses: true,
+          activeBusinessId: true,
         },
       }).catch(() => null);
 
@@ -1816,11 +1826,11 @@ export const toggleUserMode = async (req: AuthRequest, res: Response, next: Next
         lastName: existing?.lastName ?? req.user!.lastName,
         role: existing?.role || req.user!.role,
         preferredMode: mode,
-        business: existing?.business ?? (req.user!.businessId ? { id: req.user!.businessId } : null),
+        business: (existing ? withActiveBusiness(existing as any).business : null) ?? (req.user!.businessId ? { id: req.user!.businessId } : null),
       };
     }
 
-    const businessId = (userRecord.business as { id?: string } | null)?.id ?? req.user?.businessId ?? null;
+    const businessId = (withActiveBusiness(userRecord as any).business as { id?: string } | null)?.id ?? req.user?.businessId ?? null;
 
     const secret = process.env.JWT_SECRET || JWT_SECRET;
     if (!secret) {
@@ -1968,17 +1978,24 @@ export const completeOnboarding = async (
         trustScore: true,
         disputeRate: true,
         preferredMode: true,
-        business: {
+        activeBusinessId: true,
+        businesses: {
           select: {
             id: true,
             name: true,
             category: true,
           },
+          orderBy: { createdAt: 'desc' },
         },
       },
     });
 
-    const activeBusinessId = updatedUser.business?.id ?? null;
+    const selectedBiz =
+      (updatedUser.activeBusinessId &&
+        updatedUser.businesses.find((b) => b.id === updatedUser.activeBusinessId)) ||
+      updatedUser.businesses[0] ||
+      null;
+    const activeBusinessId = selectedBiz?.id ?? null;
     const resolvedMode: 'business' | 'personal' =
       updatedUser.preferredMode === 'personal' ? 'personal' : 'business';
 
