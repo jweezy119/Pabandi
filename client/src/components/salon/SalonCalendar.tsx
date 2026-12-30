@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import { Button } from '../primitives';
 
 type Appointment = any;
+export type CalendarViewMode = 'day' | '3day' | 'week' | 'month' | 'chairs';
 
 const START_HOUR = 9;
 const END_HOUR = 21;
 const ROW_HOUR_HEIGHT = 64;
-
 
 const statusClass = (status: string) => {
   if (['Completed', 'Confirmed', 'Paid', 'Confirmed Deposit'].includes(status)) {
@@ -55,22 +55,49 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function daysInMonth(value: string) {
-  const date = new Date(`${value}T00:00:00`);
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-}
-
 function monthDays(value: string) {
   const date = new Date(`${value}T00:00:00`);
-  return Array.from({ length: daysInMonth(value) }, (_, index) => {
+  const count = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  return Array.from({ length: count }, (_, index) => {
     const day = new Date(date.getFullYear(), date.getMonth(), index + 1);
     return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   });
 }
 
+function blockedOnDate(timeOff: any[], dateKey: string, stylistId?: string | null, chairId?: string | null) {
+  const dayStart = new Date(`${dateKey}T00:00:00.000Z`).getTime();
+  const dayEnd = new Date(`${dateKey}T23:59:59.999Z`).getTime();
+  const targetDow = new Date(`${dateKey}T00:00:00.000Z`).getUTCDay();
+
+  return timeOff
+    .filter((entry) => {
+      if (entry.active === false) return false;
+      const matchesTarget =
+        (!entry.stylistId && !entry.chairId) ||
+        (stylistId && entry.stylistId === stylistId) ||
+        (chairId && entry.chairId === chairId);
+      if (!matchesTarget) return false;
+      const s = new Date(entry.startAt);
+      const e = new Date(entry.endAt);
+      if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return false;
+      if (entry.recurrence === 'daily') return dateKey >= s.toISOString().slice(0, 10);
+      if (entry.recurrence === 'weekly') return dateKey >= s.toISOString().slice(0, 10) && s.getUTCDay() === targetDow;
+      return e.getTime() > dayStart && s.getTime() <= dayEnd;
+    })
+    .map((entry) => {
+      const s = new Date(entry.startAt);
+      const e = new Date(entry.endAt);
+      const startMin = s.getUTCHours() * 60 + s.getUTCMinutes();
+      const endMin = Math.max(startMin + 30, e.getUTCHours() * 60 + e.getUTCMinutes());
+      return { id: entry.id, startMin, endMin, reason: entry.reason || 'Blocked time' };
+    });
+}
+
 export default function SalonCalendar({
   appointments,
   stylists,
+  chairs = [],
+  timeOff = [],
   date,
   view,
   onDateChange,
@@ -81,10 +108,12 @@ export default function SalonCalendar({
 }: {
   appointments: Appointment[];
   stylists: any[];
+  chairs?: any[];
+  timeOff?: any[];
   date: string;
-  view: 'day' | '3day' | 'week' | 'month';
+  view: CalendarViewMode;
   onDateChange: (date: string) => void;
-  onViewChange: (view: 'day' | '3day' | 'week' | 'month') => void;
+  onViewChange: (view: CalendarViewMode) => void;
   onOpen: (appointment: Appointment) => void;
   onAdd: (prefill?: Record<string, string>) => void;
   onAction?: (action: string, appointment?: Appointment) => void;
@@ -95,29 +124,44 @@ export default function SalonCalendar({
 
   const days = useMemo(() => {
     if (view === 'month') return monthDays(date);
-    if (view === 'day') return [date];
+    if (view === 'day' || view === 'chairs') return [date];
     if (view === '3day') return [date, addDays(date, 1), addDays(date, 2)];
     return Array.from({ length: 7 }, (_, index) => addDays(date, index));
   }, [date, view]);
 
-  const visibleStylists = useMemo(
-    () => stylists.filter((stylist) => stylist.active !== false && (filterStylist === 'all' || stylist.id === filterStylist)),
-    [filterStylist, stylists],
-  );
+  const visibleStylists = useMemo(() => {
+    const active = stylists.filter((s) => s.active !== false && (filterStylist === 'all' || s.id === filterStylist));
+    return active.length > 0 ? active : [{ id: 'unassigned', name: 'Open chair', active: true }];
+  }, [filterStylist, stylists]);
+
+  const visibleChairs = useMemo(() => {
+    const active = chairs.filter((c) => c.active !== false);
+    if (active.length > 0) return active;
+    return [{ id: 'default_chair', name: 'Main Chair', type: 'general' }];
+  }, [chairs]);
 
   const appointmentsForDay = useMemo(() => {
     const map = new Map<string, Appointment[]>();
     for (const day of days) map.set(day, []);
     for (const appointment of appointments) {
+      if (filterStylist !== 'all') {
+        const s = stylists.find((st) => st.id === filterStylist);
+        const match =
+          String(appointment.data?.stylist_id ?? '') === filterStylist ||
+          (s && String(appointment.data?.stylist ?? '') === String(s.name ?? ''));
+        if (!match) continue;
+      }
       if (map.has(appointment.dateKey)) map.get(appointment.dateKey)!.push(appointment);
     }
     for (const list of map.values()) {
       list.sort((a, b) => String(a.start_time ?? '00:00').localeCompare(String(b.start_time ?? '00:00')));
     }
     return map;
-  }, [appointments, days]);
+  }, [appointments, days, filterStylist, stylists]);
 
   const isMonth = view === 'month';
+  const isMultiDay = view === '3day' || view === 'week';
+  const isChairs = view === 'chairs';
   const gridHours = Array.from({ length: END_HOUR - START_HOUR }, (_, index) => START_HOUR + index);
   const selectedDay = days.includes(date) ? date : days[0];
   const selectedAppointments = appointmentsForDay.get(selectedDay) ?? [];
@@ -125,32 +169,66 @@ export default function SalonCalendar({
   function shift(daysOffset: number) {
     if (view === 'month') {
       const current = new Date(`${date}T00:00:00`);
-      current.setMonth(current.getMonth() + Math.sign(daysOffset) || 1);
+      current.setMonth(current.getMonth() + (Math.sign(daysOffset) || 1));
       onDateChange(`${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-01`);
       return;
     }
-    const step = view === 'day' ? 1 : view === '3day' ? 3 : 7;
+    const step = view === 'day' || view === 'chairs' ? 1 : view === '3day' ? 3 : 7;
     onDateChange(addDays(date, daysOffset * step));
   }
 
   function openActions(action: string) {
     setActionsOpen(false);
     if (action === 'Add appointment') {
-      onAdd({ date: selectedDay });
+      onAdd({ start_at: selectedDay });
       return;
     }
-    if (action === 'Add blocked time') {
-      onAdd({ date: selectedDay, blocked_time: 'true' });
+    if (action === 'Add blocked time' || action === 'Add time off') {
+      onAction?.('add-time-off', undefined);
       return;
     }
-    if (action === 'Edit shift' || action === 'Add time off') {
-      onAction?.(action.toLowerCase().replace(/\s+/g, '-'), undefined);
+    if (action === 'Edit shift') {
+      onAction?.('edit-shift', undefined);
       return;
     }
     if (action === 'View team member') {
       onAction?.('view-team-member', undefined);
+      return;
+    }
+    if (action === 'Chair timeline') {
+      onViewChange(view === 'chairs' ? 'day' : 'chairs');
     }
   }
+
+  const columns = isMultiDay
+    ? days.map((d) => ({
+        key: d,
+        label: new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+        dateKey: d,
+        stylistId: filterStylist === 'all' ? null : filterStylist,
+        stylistName: filterStylist === 'all' ? '' : (stylists.find((s) => s.id === filterStylist)?.name ?? ''),
+        chairId: null as string | null,
+        chairName: '',
+      }))
+    : isChairs
+      ? visibleChairs.map((c) => ({
+          key: c.id,
+          label: `${c.name} (${c.type || 'general'})`,
+          dateKey: selectedDay,
+          stylistId: null as string | null,
+          stylistName: '',
+          chairId: c.id,
+          chairName: c.name,
+        }))
+      : visibleStylists.map((s) => ({
+          key: s.id,
+          label: s.name,
+          dateKey: selectedDay,
+          stylistId: s.id === 'unassigned' ? null : s.id,
+          stylistName: s.id === 'unassigned' ? '' : s.name,
+          chairId: null as string | null,
+          chairName: '',
+        }));
 
   return (
     <section className="salon-calendar" aria-label="Timeline calendar">
@@ -172,11 +250,22 @@ export default function SalonCalendar({
 
         <div className="salon-calendar__controls">
           <label className="salon-select-label">
+            <span className="salon-sr-only">Filter stylist</span>
+            <select className="salon-select" value={filterStylist} onChange={(e) => setFilterStylist(e.target.value)} aria-label="Filter by stylist">
+              <option value="all">All stylists</option>
+              {stylists.filter((s) => s.active !== false).map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="salon-select-label">
             <span className="salon-sr-only">View</span>
-            <select className="salon-select" value={view} onChange={(event) => onViewChange(event.target.value as any)}>
+            <select className="salon-select" value={view} onChange={(event) => onViewChange(event.target.value as CalendarViewMode)} aria-label="Calendar view">
               <option value="day">Day</option>
               <option value="3day">3-day</option>
               <option value="week">Week</option>
+              <option value="chairs">Chair timeline</option>
               <option value="month">Month</option>
             </select>
           </label>
@@ -193,11 +282,14 @@ export default function SalonCalendar({
                 <button type="button" role="menuitem" onClick={() => openActions('Edit shift')}>Edit shift</button>
                 <button type="button" role="menuitem" onClick={() => openActions('Add time off')}>Add time off</button>
                 <button type="button" role="menuitem" onClick={() => openActions('View team member')}>View team member</button>
+                <button type="button" role="menuitem" onClick={() => openActions('Chair timeline')}>
+                  {view === 'chairs' ? 'Switch to Stylist view' : 'Switch to Chair timeline'}
+                </button>
               </div>
             ) : null}
           </div>
 
-          <Button onClick={() => onAdd({ date: selectedDay })}>+ Add</Button>
+          <Button onClick={() => onAdd({ start_at: selectedDay })}>+ Add</Button>
         </div>
       </div>
 
@@ -239,52 +331,83 @@ export default function SalonCalendar({
           </div>
 
           <div className="salon-calendar__columns">
-            <div className="salon-calendar__stylist-headers" style={{ gridTemplateColumns: `repeat(${visibleStylists.length}, minmax(0, 1fr))` }}>
+            <div className="salon-calendar__stylist-headers" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
               <div className="salon-calendar__corner" />
-              {visibleStylists.map((stylist) => (
-                <div className="salon-stylist-head" key={stylist.id}>
-                  <span className="salon-avatar" aria-hidden="true">{String(stylist.name ?? '?').slice(0, 1).toUpperCase()}</span>
-                  <span className="salon-stylist-name">{stylist.name}</span>
-                  <button
-                    type="button"
-                    className="salon-stylist-caret"
-                    aria-label={`Filter by ${stylist.name}`}
-                    onClick={() => setFilterStylist((current) => (current === stylist.id ? 'all' : stylist.id))}
-                  >
-                    <span className="material-symbols-outlined" aria-hidden="true">{filterStylist === stylist.id ? 'expand_less' : 'expand_more'}</span>
-                  </button>
+              {columns.map((col) => (
+                <div className="salon-stylist-head" key={col.key}>
+                  <span className="salon-avatar" aria-hidden="true">{String(col.label).slice(0, 1).toUpperCase()}</span>
+                  <span className="salon-stylist-name">{col.label}</span>
                 </div>
               ))}
             </div>
 
-            <div className="salon-calendar__grid" style={{ gridTemplateColumns: `repeat(${visibleStylists.length}, minmax(0, 1fr))`, height: (END_HOUR - START_HOUR) * ROW_HOUR_HEIGHT }}>
+            <div className="salon-calendar__grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`, height: (END_HOUR - START_HOUR) * ROW_HOUR_HEIGHT }}>
               {gridHours.map((hour) => (
                 <div key={hour} className="salon-calendar__hour-row" style={{ height: ROW_HOUR_HEIGHT }} />
               ))}
-              {currentDate === selectedDay ? (
+              {days.includes(currentDate) ? (
                 <div
                   className="salon-current-time"
-                  style={{ top: `${(toMinutes(new Date().toTimeString().slice(0, 5)) - START_HOUR * 60) / 60 * ROW_HOUR_HEIGHT}px` }}
+                  style={{ top: `${Math.max(0, ((toMinutes(new Date().toTimeString().slice(0, 5)) - START_HOUR * 60) / 60) * ROW_HOUR_HEIGHT)}px` }}
                   data-testid="current-time-line"
                 >
                   <span>Now</span>
                 </div>
               ) : null}
-              {visibleStylists.map((stylist) => (
-                <div className="salon-calendar-col" key={stylist.id}>
-                  {gridHours.map((hour) => (
-                    <button
-                      key={hour}
-                      type="button"
-                      className="salon-slot"
-                      style={{ top: (hour - START_HOUR) * ROW_HOUR_HEIGHT }}
-                      onClick={() => onAdd({ date: selectedDay, stylist: stylist.name, start_time: minutesToLabel(hour * 60) })}
-                      aria-label={`Add ${stylist.name} at ${minutesToLabel(hour * 60)}`}
-                    />
-                  ))}
-                  {(appointmentsForDay.get(selectedDay) ?? [])
-                    .filter((appointment) => String(appointment.data?.stylist ?? appointment.data?.chair ?? '') === String(stylist.name))
-                    .map((appointment) => {
+
+              {columns.map((col) => {
+                const colAppointments = (appointmentsForDay.get(col.dateKey) ?? []).filter((appointment) => {
+                  if (isMultiDay) return true;
+                  if (isChairs) {
+                    const ch = String(appointment.data?.chair ?? '');
+                    return ch === col.chairName || (!ch && col.key === visibleChairs[0]?.id);
+                  }
+                  const st = String(appointment.data?.stylist ?? '');
+                  return !col.stylistName || st === col.stylistName || (!st && col.key === visibleStylists[0]?.id);
+                });
+                const colBlocks = blockedOnDate(timeOff, col.dateKey, col.stylistId, col.chairId);
+
+                return (
+                  <div className="salon-calendar-col" key={col.key}>
+                    {gridHours.map((hour) => (
+                      <button
+                        key={hour}
+                        type="button"
+                        className="salon-slot"
+                        style={{ top: (hour - START_HOUR) * ROW_HOUR_HEIGHT }}
+                        onClick={() =>
+                          onAdd({
+                            start_at: col.dateKey,
+                            start_time: minutesToLabel(hour * 60),
+                            ...(col.stylistName ? { stylist: col.stylistName } : {}),
+                            ...(col.chairName ? { chair: col.chairName } : {}),
+                          })
+                        }
+                        aria-label={`Add booking on ${col.dateKey} at ${minutesToLabel(hour * 60)}`}
+                      />
+                    ))}
+
+                    {colBlocks.map((block) => (
+                      <button
+                        key={`blk_${block.id}_${col.key}`}
+                        type="button"
+                        onClick={() => onAction?.('add-time-off', undefined)}
+                        className="salon-appointment-block"
+                        style={{
+                          top: Math.max(0, ((block.startMin - START_HOUR * 60) / 60) * ROW_HOUR_HEIGHT),
+                          height: Math.max(32, ((block.endMin - block.startMin) / 60) * ROW_HOUR_HEIGHT),
+                          background: 'repeating-linear-gradient(45deg, rgba(148,163,184,0.18), rgba(148,163,184,0.18) 6px, rgba(148,163,184,0.08) 6px, rgba(148,163,184,0.08) 12px)',
+                          borderColor: '#94A3B8',
+                          color: '#334155',
+                        }}
+                        aria-label={`Blocked time: ${block.reason}`}
+                      >
+                        <span className="salon-block-time">{minutesToLabel(block.startMin)}–{minutesToLabel(block.endMin)}</span>
+                        <span className="salon-block-guest">Blocked · {block.reason}</span>
+                      </button>
+                    ))}
+
+                    {colAppointments.map((appointment) => {
                       const start = toMinutes(appointment.start_time);
                       const end = Math.max(start + 30, toMinutes(appointment.end_time));
                       const category = categoryForService(appointment.data?.service);
@@ -294,8 +417,8 @@ export default function SalonCalendar({
                           type="button"
                           className="salon-appointment-block"
                           style={{
-                            top: (start - START_HOUR * 60) / 60 * ROW_HOUR_HEIGHT,
-                            height: Math.max(38, (end - start) / 60 * ROW_HOUR_HEIGHT),
+                            top: Math.max(0, ((start - START_HOUR * 60) / 60) * ROW_HOUR_HEIGHT),
+                            height: Math.max(38, ((end - start) / 60) * ROW_HOUR_HEIGHT),
                             background: category.background,
                             borderColor: category.border,
                             color: category.color,
@@ -310,8 +433,9 @@ export default function SalonCalendar({
                         </button>
                       );
                     })}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -326,9 +450,9 @@ export default function SalonCalendar({
         </div>
         {selectedAppointments.length === 0 ? (
           <div className="salon-empty">
-            <p className="salon-empty-title">No chairs on this date</p>
+            <p className="salon-empty-title">No chairs booked on this date</p>
             <p className="salon-muted">Add an appointment or move the date.</p>
-            <Button size="sm" onClick={() => onAdd({ date: selectedDay })}>+ New booking</Button>
+            <Button size="sm" onClick={() => onAdd({ start_at: selectedDay })}>+ New booking</Button>
           </div>
         ) : (
           <div className="salon-list">
@@ -348,7 +472,7 @@ export default function SalonCalendar({
                 key={hour}
                 type="button"
                 className="salon-agenda-slot"
-                onClick={() => onAdd({ date: selectedDay, start_time: minutesToLabel(hour * 60) })}
+                onClick={() => onAdd({ start_at: selectedDay, start_time: minutesToLabel(hour * 60) })}
               >
                 + {minutesToLabel(hour * 60)} open
               </button>
@@ -361,6 +485,7 @@ export default function SalonCalendar({
         <span><i className="salon-legend-dot" style={{ background: '#E6F2FF' }} /> Hair</span>
         <span><i className="salon-legend-dot" style={{ background: '#FDE7EF' }} /> Color / Makeup</span>
         <span><i className="salon-legend-dot" style={{ background: '#DDF7F1' }} /> Facial</span>
+        <span><i className="salon-legend-dot" style={{ background: '#94A3B8' }} /> Blocked / Time Off</span>
       </div>
     </section>
   );

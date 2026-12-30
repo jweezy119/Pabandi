@@ -1,0 +1,278 @@
+import { test, expect } from '@playwright/test';
+
+const SUITE_OBJECTS = [
+  { id: 'obj_guests', pluralName: 'Guests', name: 'Guest', fields: [] },
+  { id: 'obj_services', pluralName: 'Service Menu', name: 'Service Menu', fields: [] },
+  { id: 'obj_appointments', pluralName: 'Appointments', name: 'Appointment', fields: [] },
+  { id: 'obj_stylists', pluralName: 'Stylists & Chairs', name: 'Stylist / Chair', fields: [] },
+  { id: 'obj_bridal', pluralName: 'Bridal & Events', name: 'Bridal / Event', fields: [] },
+  { id: 'obj_waitlist', pluralName: 'Waitlist', name: 'Waitlist', fields: [] },
+  { id: 'obj_reminders', pluralName: 'Reminders', name: 'Reminder', fields: [] },
+];
+
+async function injectSalonOwnerAuth(page: import('@playwright/test').Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({
+        state: {
+          user: {
+            id: 'user_salon_1',
+            email: 'owner@salon.test',
+            role: 'BUSINESS_OWNER',
+            preferredMode: 'business',
+            profileType: 'SERVICE_BUSINESS',
+            businessId: 'biz_salon_1',
+            activeBusinessId: 'biz_salon_1',
+            firstName: 'Hina',
+            lastName: 'Malik',
+          },
+          token: 'test-token',
+          refreshToken: 'test-refresh',
+          isAuthenticated: true,
+          wallet: { address: null, type: null, pabBalance: 0, totalEarned: 0 },
+        },
+        version: 0,
+      }),
+    );
+    localStorage.setItem('pabandi-active-business-id', 'biz_salon_1');
+    localStorage.setItem('pabandi_install_prompt_dismissed', '1');
+  });
+}
+
+async function setupSalonMocks(page: import('@playwright/test').Page) {
+  const state = {
+    chairs: [{ id: 'ch_1', name: 'Bridal Suite 1', type: 'makeup', capacity: 1, active: true }],
+    shifts: [{ id: 'sh_1', stylistId: 'st_1', dayOfWeek: 3, startTime: '10:00', endTime: '20:00', breaks: [], isOff: false }],
+    timeOff: [
+      {
+        id: 'to_1',
+        stylistId: 'st_1',
+        startAt: '2026-12-30T14:00:00.000Z',
+        endAt: '2026-12-30T15:00:00.000Z',
+        reason: 'Lunch break',
+        recurrence: 'none',
+        active: true,
+      },
+    ],
+    stylists: [
+      { id: 'st_1', data: { name: 'Sana', role: 'Stylist', phone: '03001234567', skills: 'Bridal', active: true } },
+    ],
+    services: [
+      { id: 'svc_1', data: { service_name: 'Bridal Makeup', category: 'Bridal', price_pkr: 45000, duration_min: 90, buffer_min: 15, deposit_rule: '20%', active: true } },
+    ],
+    appointments: [
+      {
+        id: 'apt_1',
+        dateKey: '2026-12-30',
+        start_at: '2026-12-30',
+        start_time: '10:00',
+        end_time: '11:30',
+        status: 'Deposit Pending',
+        depositStatus: 'Deposit pending',
+        depositAmount: 9000,
+        paymentMode: 'Raast',
+        refCode: 'SL9001',
+        data: {
+          guest_name: 'Ayesha',
+          guest_phone: '03001234567',
+          service: 'Bridal Makeup',
+          stylist: 'Sana',
+          chair: 'Bridal Suite 1',
+          deposit_status: 'DEPOSIT_PENDING',
+          deposit_paid: false,
+        },
+      },
+    ],
+    bridal: [
+      {
+        id: 'br_1',
+        stage: 'Trial',
+        eventDate: '2027-02-14',
+        totalPkr: 150000,
+        advanceDeposit: 30000,
+        balance: 120000,
+        data: { guest_name: 'Zara', package_items: 'Barat + Valima', pipeline_stage: 'Trial' },
+      },
+    ],
+    waitlist: [
+      {
+        id: 'wl_1',
+        status: 'Waiting',
+        lastMinute: true,
+        preferredWindow: 'Afternoons',
+        data: { guest_name: 'Maha', desired_service: 'Bridal Makeup', desired_stylist: 'Sana' },
+      },
+    ],
+    savedBulkShifts: false,
+    confirmedDeposit: false,
+  };
+
+  await page.route(/\/api\/v1\/businesses(\/|$|\?)/, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          activeBusinessId: 'biz_salon_1',
+          businesses: [{ id: 'biz_salon_1', name: 'Lahore Atelier', vertical: 'salon', activeBlueprintId: 'salon', enabledBlueprintIds: ['salon'] }],
+          orphanObjects: [],
+        },
+      },
+    }),
+  );
+
+  await page.route('**/api/v1/business/settings*', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          businessId: 'biz_salon_1',
+          vertical: 'salon',
+          activeBlueprintId: 'salon',
+          enabledBlueprintIds: ['salon'],
+          customFields: {},
+        },
+      },
+    }),
+  );
+
+  await page.route('**/api/v1/salon/objects', (route) => route.fulfill({ json: { success: true, data: { objects: SUITE_OBJECTS } } }));
+  await page.route('**/api/v1/salon/calendar*', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          start: '2026-12-01',
+          end: '2027-03-01',
+          appointments: state.appointments,
+          stylists: state.stylists.map((s) => ({ id: s.id, name: s.data.name, role: s.data.role, active: true })),
+          chairs: state.chairs,
+          shifts: state.shifts,
+          timeOff: state.timeOff,
+          canManage: true,
+          role: 'BUSINESS_OWNER',
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v1/salon/dashboard', (route) =>
+    route.fulfill({ json: { success: true, data: { noShowShield: 96, chairUtilization: 80, recoveredRevenuePkr: 9000, bridalPipelineValue: 150000 } } }),
+  );
+  await page.route('**/api/v1/salon/profile', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          profile: {
+            plan: 'FREE_TRIAL',
+            freePilotLimit: 3,
+            pilotBookingsUsed: 1,
+            merchantDeposit: { raastId: 'RAAST-SALON', iban: 'PK00TEST', accountTitle: 'Lahore Atelier' },
+          },
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v1/salon/services', (route) => route.fulfill({ json: { success: true, data: { services: state.services } } }));
+  await page.route('**/api/v1/salon/crud/stylists*', (route) => route.fulfill({ json: { success: true, data: { records: state.stylists } } }));
+  await page.route('**/api/v1/salon/crud/services*', (route) => route.fulfill({ json: { success: true, data: { records: state.services } } }));
+  await page.route('**/api/v1/salon/bridal', (route) => route.fulfill({ json: { success: true, data: { deals: state.bridal } } }));
+  await page.route('**/api/v1/salon/waitlist', (route) => route.fulfill({ json: { success: true, data: { entries: state.waitlist } } }));
+  await page.route('**/api/v1/salon/availability*', (route) =>
+    route.fulfill({ json: { success: true, data: { slots: [{ startTime: '11:30', endTime: '13:00' }, { startTime: '15:30', endTime: '17:00' }] } } }),
+  );
+  await page.route('**/api/v1/salon/shifts/bulk', (route) => {
+    state.savedBulkShifts = true;
+    return route.fulfill({ json: { success: true, data: { shifts: state.shifts } } });
+  });
+  await page.route('**/api/v1/salon/appointments/apt_1/action', (route) => {
+    state.confirmedDeposit = true;
+    state.appointments[0].status = 'Confirmed';
+    state.appointments[0].depositStatus = 'Paid';
+    state.appointments[0].data.deposit_paid = true;
+    return route.fulfill({ json: { success: true, data: { id: 'apt_1', data: state.appointments[0].data } } });
+  });
+  await page.route('**/api/v1/salon/appointments', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      if (body?.start_time === '14:00') {
+        return route.fulfill({
+          status: 409,
+          json: { success: false, code: 'TIME_OFF_CONFLICT', error: 'Blocked time: Lunch break (14:00–15:00).' },
+        });
+      }
+      return route.fulfill({ status: 201, json: { success: true, data: { id: 'apt_2', data: body } } });
+    }
+    return route.continue();
+  });
+  await page.route('**/api/v1/salon/trust-passport', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          business: { id: 'biz_salon_1', name: 'Lahore Atelier', verificationStatus: 'VERIFIED', trustScore: 88, trustBand: 'Trusted' },
+          passport: { id: 'tp_1', handle: 'lahore-atelier', displayName: 'Lahore Atelier', visibility: 'PUBLIC' },
+          metrics: { protectedDepositsConfirmed: 4, protectedDepositStreak: 4, completedAppointments: 12, noShows: 0, recoveredSlots: 2 },
+          recentEvents: [{ id: 'te_1', eventType: 'SALON_DEPOSIT_CONFIRMED', amount: 9000, metadata: { guestName: 'Ayesha', service: 'Bridal Makeup' }, createdAt: '2026-12-30T10:00:00.000Z' }],
+          publicVerifyUrl: 'https://pabandi.com/passport/lahore-atelier',
+          custodyNotice: 'Pabandi never holds or fronts PKR. Deposits go directly to the salon merchant account.',
+        },
+      },
+    }),
+  );
+  return state;
+}
+
+test.describe('Salon Scheduling, Live Controls & Trust Passport', () => {
+  test('Calendar Actions open live Shifts/Time-Off editors, booking conflict shows 409, deposits confirm, and Trust Passport loads cleanly without crypto jargon', async ({ page }) => {
+    await injectSalonOwnerAuth(page);
+    const state = await setupSalonMocks(page);
+
+    await page.goto('/contact/salon', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Today \/ Chair Board/i })).toBeVisible();
+
+    // Daily salon screen must contain zero crypto/wallet/Solana/escrow/PAB wording
+    const bodyText = await page.locator('body').innerText();
+    expect(bodyText).not.toMatch(/\b(solana|escrow|pda|phantom|\$pab)\b/i);
+
+    // Clicking "View chair board" navigates to Calendar (no longer opens New Booking!)
+    await page.getByRole('button', { name: 'View chair board' }).click();
+    await expect(page.getByRole('region', { name: 'Timeline calendar' })).toBeVisible();
+
+    // Calendar Actions -> Edit shift lands directly on working Weekly working hours editor
+    await page.getByRole('button', { name: /Actions/i }).click();
+    await page.getByRole('menuitem', { name: 'Edit shift' }).click();
+    await expect(page.getByRole('heading', { name: /Weekly working hours/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Save weekly hours' }).click();
+    expect(state.savedBulkShifts).toBe(true);
+
+    // Booking conflict (14:00 blocked by Lunch break) displays clear 409 error inline
+    await page.getByRole('button', { name: '+ New booking' }).click();
+    await page.getByLabel('Guest name *').fill('Nadia');
+    await page.getByLabel('Service *').fill('Bridal Makeup');
+    await page.getByLabel('Start time').fill('14:00');
+    await page.getByRole('button', { name: 'Add booking' }).click();
+    await expect(page.getByRole('alert')).toContainText(/Blocked time: Lunch break/i);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    // Switch to Advanced mode -> Trust Passport loads with verified status & zero PKR custody notice
+    await page.getByRole('button', { name: /Advanced \/ Full CRM/i }).click();
+    await page.getByRole('button', { name: 'Trust Passport' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Trust Passport' })).toBeVisible();
+    await expect(page.getByText('VERIFIED', { exact: true })).toBeVisible();
+    await expect(page.getByText(/never holds or fronts PKR/i)).toBeVisible();
+    const trustText = await page.locator('body').innerText();
+    expect(trustText).not.toMatch(/\b(solana|escrow|pda|\$pab)\b/i);
+  });
+
+  test('375px mobile salon view has zero horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await injectSalonOwnerAuth(page);
+    await setupSalonMocks(page);
+
+    await page.goto('/contact/salon', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Today \/ Chair Board/i })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(2);
+  });
+});

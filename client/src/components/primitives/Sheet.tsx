@@ -37,7 +37,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, c
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4">
+        <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-center md:p-4">
           <motion.div
             className="absolute inset-0 bg-[#0a1118]/55 backdrop-blur-sm"
             initial={{ opacity: 0 }}

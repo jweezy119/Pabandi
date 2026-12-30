@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Button, Sheet } from '../primitives';
+import { useEffect, useState } from 'react';
+import { apiClient } from '../../services/api';
+import { Button, Input, Sheet } from '../primitives';
 
 type Appointment = any;
 
@@ -27,23 +28,70 @@ export default function SalonAppointmentSheet({
   appointment,
   onClose,
   onAction,
+  onRescheduled,
   onMessage,
   salonName = '',
 }: {
   appointment: Appointment | null;
   onClose: () => void;
   onAction: (action: string, appointment: Appointment) => void;
+  onRescheduled?: () => void;
   onMessage: (message: string) => void;
   salonName?: string;
 }) {
-  if (!appointment) return null;
   const [waPreview, setWaPreview] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState('');
+  const [rescheduling, setRescheduling] = useState(false);
+  const [rescheduleForm, setRescheduleForm] = useState({
+    start_at: '',
+    start_time: '',
+    end_time: '',
+    stylist: '',
+    chair: '',
+  });
+
+  useEffect(() => {
+    if (!appointment) return;
+    setRescheduleOpen(false);
+    setRescheduleError('');
+    setRescheduleForm({
+      start_at: appointment.dateKey || appointment.start_at || '',
+      start_time: appointment.start_time || '10:00',
+      end_time: appointment.end_time || '11:00',
+      stylist: appointment.data?.stylist || '',
+      chair: appointment.data?.chair || '',
+    });
+  }, [appointment]);
+
+  if (!appointment) return null;
   const data = appointment.data ?? {};
-  const waUrl = buildWaMeUrl(data.guest_phone ?? '', `Booking link: ${publicMagicUrl(appointment.id)}`);
+  const waMsg = `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'our salon'} is on ${appointment.dateKey || appointment.start_at || 'TBD'} at ${appointment.start_time || 'TBD'}. Protected deposit: ${formatPkr(appointment.depositAmount)} (Ref ${appointment.refCode || '—'}). Details: ${publicMagicUrl(appointment.id)}`;
+  const waUrl = buildWaMeUrl(data.guest_phone ?? '', waMsg);
   const canConfirm = appointment.status === 'Deposit Pending';
   const canArrive = appointment.status === 'Confirmed';
+  const canInChair = appointment.status === 'Checked In';
   const canComplete = appointment.status === 'Checked In' || appointment.status === 'In Chair';
+  const isOpen = appointment.status !== 'Cancelled' && appointment.status !== 'No-Show' && appointment.status !== 'Completed';
+  const auditLog = Array.isArray(data.audit_log) ? data.audit_log : [];
+
+  async function saveReschedule(e: React.FormEvent) {
+    e.preventDefault();
+    setRescheduling(true);
+    setRescheduleError('');
+    try {
+      await apiClient.put(`/salon/appointments/${encodeURIComponent(appointment.id)}`, rescheduleForm);
+      setRescheduleOpen(false);
+      onMessage('Appointment rescheduled.');
+      await onRescheduled?.();
+      onClose();
+    } catch (err: any) {
+      setRescheduleError(err?.response?.data?.error ?? 'Could not reschedule this appointment.');
+    } finally {
+      setRescheduling(false);
+    }
+  }
 
   return (
     <Sheet
@@ -54,18 +102,12 @@ export default function SalonAppointmentSheet({
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Close</Button>
-          <Button
-            variant="secondary"
-            onClick={() => setWaPreview(true)}
-          >
-            WhatsApp
-          </Button>
+          <Button variant="secondary" onClick={() => setWaPreview(true)}>WhatsApp</Button>
           {canConfirm ? <Button onClick={() => onAction('confirm_deposit', appointment)}>Confirm deposit</Button> : null}
           {canArrive ? <Button onClick={() => onAction('mark_arrived', appointment)}>Mark arrived</Button> : null}
+          {canInChair ? <Button onClick={() => onAction('in_chair', appointment)}>In chair</Button> : null}
           {canComplete ? <Button onClick={() => onAction('complete', appointment)}>Complete &amp; cash</Button> : null}
-          {appointment.status !== 'Cancelled' && appointment.status !== 'No-Show' ? (
-            <Button variant="danger" onClick={() => setCancelConfirm(true)}>Cancel &amp; recover slot</Button>
-          ) : null}
+          {isOpen ? <Button variant="danger" onClick={() => setCancelConfirm(true)}>Cancel &amp; recover slot</Button> : null}
         </>
       }
     >
@@ -109,6 +151,24 @@ export default function SalonAppointmentSheet({
           </div>
         </div>
 
+        {rescheduleOpen ? (
+          <form onSubmit={saveReschedule} className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4 space-y-3">
+            <p className="salon-eyebrow">Reschedule / move slot</p>
+            {rescheduleError ? <div className="salon-error">{rescheduleError}</div> : null}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="Date" type="date" value={rescheduleForm.start_at} onChange={(e) => setRescheduleForm((f) => ({ ...f, start_at: e.target.value }))} required />
+              <Input label="Start time" type="time" value={rescheduleForm.start_time} onChange={(e) => setRescheduleForm((f) => ({ ...f, start_time: e.target.value }))} required />
+              <Input label="End time" type="time" value={rescheduleForm.end_time} onChange={(e) => setRescheduleForm((f) => ({ ...f, end_time: e.target.value }))} required />
+              <Input label="Stylist" value={rescheduleForm.stylist} onChange={(e) => setRescheduleForm((f) => ({ ...f, stylist: e.target.value }))} />
+              <Input label="Chair / room" value={rescheduleForm.chair} onChange={(e) => setRescheduleForm((f) => ({ ...f, chair: e.target.value }))} />
+            </div>
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" disabled={rescheduling}>{rescheduling ? 'Checking…' : 'Save new time'}</Button>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setRescheduleOpen(false)}>Cancel</Button>
+            </div>
+          </form>
+        ) : null}
+
         <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4">
           <p className="salon-eyebrow">Protected deposit</p>
           <p className="mt-1 text-sm">
@@ -130,34 +190,83 @@ export default function SalonAppointmentSheet({
           </div>
         ) : null}
 
+        {auditLog.length > 0 ? (
+          <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4">
+            <p className="salon-eyebrow">Audit trail</p>
+            <ul className="mt-2 space-y-1 text-xs text-[var(--pbn-text-muted)]">
+              {auditLog.slice(-6).reverse().map((ev: any, idx: number) => (
+                <li key={idx}>
+                  <strong className="text-[var(--pbn-text)]">{ev.action}</strong> · {String(ev.at ?? '').slice(0, 16).replace('T', ' ')}
+                  {ev.to ? ` (${ev.to})` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => navigator.clipboard.writeText(publicMagicUrl(appointment.id)).then(() => onMessage('Magic link copied.')).catch(() => onMessage('Copy failed. Select the link manually.'))}>
+          {isOpen ? (
+            <Button variant="secondary" onClick={() => setRescheduleOpen((v) => !v)}>
+              Reschedule
+            </Button>
+          ) : null}
+          <Button
+            variant="secondary"
+            onClick={() =>
+              navigator.clipboard
+                .writeText(publicMagicUrl(appointment.id))
+                .then(() => onMessage('Magic link copied.'))
+                .catch(() => onMessage('Copy failed. Select the link manually.'))
+            }
+          >
             Copy magic link
           </Button>
-          <Button variant="secondary" onClick={() => onMessage(`Ref code: ${appointment.refCode || '—'}`)}>Copy ref code</Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              navigator.clipboard
+                .writeText(String(appointment.refCode || ''))
+                .then(() => onMessage(`Ref code copied: ${appointment.refCode || '—'}`))
+                .catch(() => onMessage(`Ref code: ${appointment.refCode || '—'}`))
+            }
+          >
+            Copy ref code
+          </Button>
+          {isOpen ? (
+            <Button variant="ghost" onClick={() => onAction('no_show', appointment)}>
+              Mark no-show
+            </Button>
+          ) : null}
         </div>
       </div>
 
-      <Sheet
-        isOpen={waPreview}
-        onClose={() => setWaPreview(false)}
-        title="WhatsApp message"
-        description="Preview before sending"
-      >
+      <Sheet isOpen={waPreview} onClose={() => setWaPreview(false)} title="WhatsApp message" description="Preview before sending">
         <div className="space-y-3">
           <p className="salon-eyebrow">Message preview</p>
-          <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4 text-sm">
-            <p>Hi {data.guest_name || 'guest'}, your {data.service || 'service'} at {salonName || 'your salon'} on {appointment.dateKey || appointment.start_at || 'your appointment'} at {appointment.start_time || 'a time to confirm'}. Deposit PKR {Number(appointment.depositAmount || 0).toLocaleString('en-PK')} ref {appointment.refCode || '—'}.</p>
-            <p>Protected deposit: {formatPkr(appointment.depositAmount)} · Ref {appointment.refCode || '—'}</p>
-            <p className="font-mono text-xs">{publicMagicUrl(appointment.id)}</p>
+          <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4 text-sm space-y-1">
+            <p>{waMsg}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => {
-              if (waUrl) window.open(waUrl, '_blank', 'noopener,noreferrer');
-              else onMessage('This guest has no WhatsApp phone yet.');
-              setWaPreview(false);
-            }}>
+            <Button
+              onClick={() => {
+                if (waUrl) window.open(waUrl, '_blank', 'noopener,noreferrer');
+                else onMessage('This guest has no WhatsApp phone yet.');
+                setWaPreview(false);
+              }}
+            >
               Send on WhatsApp
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                navigator.clipboard?.writeText(waMsg).then(
+                  () => onMessage('WhatsApp message copied.'),
+                  () => onMessage('Copy failed.'),
+                );
+                setWaPreview(false);
+              }}
+            >
+              Copy text
             </Button>
             <Button variant="secondary" onClick={() => setWaPreview(false)}>Close</Button>
           </div>
@@ -173,10 +282,13 @@ export default function SalonAppointmentSheet({
         <div className="space-y-3">
           <p className="text-sm">The guest keeps their booking record, and the salon can send a recovery message to the waitlist.</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="danger" onClick={() => {
-              setCancelConfirm(false);
-              onAction('cancel', appointment);
-            }}>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setCancelConfirm(false);
+                onAction('cancel', appointment);
+              }}
+            >
               Cancel &amp; release slot
             </Button>
             <Button variant="secondary" onClick={() => setCancelConfirm(false)}>Keep slot</Button>

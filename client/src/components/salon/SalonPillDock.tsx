@@ -10,10 +10,11 @@ export interface SalonDockItem {
   label: string;
   icon: string;
   view: SalonView;
+  subTab?: string;
   description?: string;
   module?: SalonModuleId;
   advanced?: boolean;
-  action?: 'toggle-simple' | 'toggle-dock' | 'toggle-theme' | 'add';
+  action?: 'toggle-simple' | 'toggle-dock' | 'toggle-theme' | 'add' | 'add-guest';
 }
 
 export interface SalonDockGroup {
@@ -28,7 +29,7 @@ interface SalonPillDockProps {
   advanced: boolean;
   modules: string[];
   activeView: SalonView;
-  onNavigate: (view: SalonView) => void;
+  onNavigate: (view: SalonView, subTab?: string) => void;
   onToggleSimple: () => void;
   onToggleDockMode: () => void;
   onToggleTheme: () => void;
@@ -43,15 +44,24 @@ const GROUPS: SalonDockGroup[] = [
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', view: 'dashboard' },
       { id: 'deposits', label: 'Deposits & Invoices', icon: 'receipt_long', view: 'monetization' },
+      { id: 'pending-deposits', label: 'Pending Deposits', icon: 'verified', view: 'deposits' },
+      { id: 'services', label: 'Service Menu', icon: 'content_cut', view: 'services' },
       { id: 'payouts', label: 'Payments / Payout', icon: 'account_balance', view: 'monetization' },
-      { id: 'top-services', label: 'Sold items / Top services', icon: 'star', view: 'dashboard' },
-      { id: 'monetization', label: 'Monetization', icon: 'sell', view: 'monetization' },
+      { id: 'monetization', label: 'Monetization', icon: 'sell', view: 'monetization', advanced: true },
       {
         id: 'billing',
         label: 'Pabandi Billing',
-        icon: 'billing',
+        icon: 'payments',
         view: 'monetization',
         module: 'pabandi-billing',
+        advanced: true,
+      },
+      {
+        id: 'trust-passport',
+        label: 'Trust Passport',
+        icon: 'verified_user',
+        view: 'trust',
+        advanced: true,
       },
     ],
   },
@@ -68,6 +78,7 @@ const GROUPS: SalonDockGroup[] = [
         icon: 'favorite',
         view: 'bridal',
         module: 'bridal-events',
+        advanced: true,
       },
       {
         id: 'waitlist',
@@ -75,6 +86,7 @@ const GROUPS: SalonDockGroup[] = [
         icon: 'pending',
         view: 'waitlist',
         module: 'waitlist-recovery',
+        advanced: true,
       },
     ],
   },
@@ -84,7 +96,7 @@ const GROUPS: SalonDockGroup[] = [
     icon: 'group',
     items: [
       { id: 'guests', label: 'Guests list', icon: 'person', view: 'guests' },
-      { id: 'add-guest', label: 'Add guest', icon: 'person_add', view: 'today', action: 'add' },
+      { id: 'add-guest', label: 'Add guest', icon: 'person_add', view: 'guests', action: 'add-guest' },
       { id: 'reminders', label: 'Rebook reminders', icon: 'notifications', view: 'reminders' },
     ],
   },
@@ -93,9 +105,10 @@ const GROUPS: SalonDockGroup[] = [
     label: 'Team',
     icon: 'groups',
     items: [
-      { id: 'team-members', label: 'Team members', icon: 'badge', view: 'team', module: 'team-access' },
-      { id: 'stylists', label: 'Stylists & Chairs', icon: 'content_cut', view: 'team' },
-      { id: 'shifts', label: 'Shifts / Hours', icon: 'schedule', view: 'settings' },
+      { id: 'team-members', label: 'Team members', icon: 'badge', view: 'team', subTab: 'members', module: 'team-access' },
+      { id: 'stylists', label: 'Chairs & Rooms', icon: 'chair', view: 'team', subTab: 'chairs' },
+      { id: 'shifts', label: 'Shifts & Hours', icon: 'schedule', view: 'team', subTab: 'shifts' },
+      { id: 'time-off', label: 'Time Off / Blocked', icon: 'event_busy', view: 'team', subTab: 'time-off' },
     ],
   },
   {
@@ -130,7 +143,6 @@ const GROUPS: SalonDockGroup[] = [
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-
 export default function SalonPillDock({
   mode,
   advanced,
@@ -153,9 +165,9 @@ export default function SalonPillDock({
       GROUPS.map((group) => ({
         ...group,
         items: group.items.filter((item) => {
-          if (item.action === 'add') return true;
+          if (item.action === 'add' || item.action === 'add-guest') return true;
           if (item.module && !isModuleEnabled(modules, item.module)) return false;
-          if (item.advanced && !(advanced && isModuleEnabled(modules, 'ai-concierge'))) return false;
+          if (item.advanced && !advanced) return false;
           return true;
         }),
       })).filter((group) => group.items.length > 0),
@@ -163,10 +175,10 @@ export default function SalonPillDock({
   );
 
   useEffect(() => {
-    if (!openGroup) return;
+    if (!openGroup || mode !== 'pill') return;
     const panel = panelRef.current;
     window.setTimeout(() => panel?.querySelector<HTMLElement>(FOCUSABLE)?.focus(), 0);
-  }, [openGroup]);
+  }, [openGroup, mode]);
 
   useEffect(() => {
     if (!openGroup && !mobileOpen) return;
@@ -178,7 +190,7 @@ export default function SalonPillDock({
         return;
       }
       if (event.key !== 'Tab') return;
-      const panel = (openGroup ? panelRef.current : null) ?? rootRef.current;
+      const panel = (openGroup && mode === 'pill' ? panelRef.current : null) ?? rootRef.current;
       if (!panel) return;
       const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) =>
         el.offsetParent !== null,
@@ -196,7 +208,7 @@ export default function SalonPillDock({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [mobileOpen, openGroup]);
+  }, [mobileOpen, openGroup, mode]);
 
   useEffect(() => {
     if (!openGroup && !mobileOpen) return;
@@ -215,10 +227,10 @@ export default function SalonPillDock({
     setMobileOpen(false);
   }
 
-  function navigate(view: SalonView) {
-    setOpenGroup(null);
+  function navigate(view: SalonView, subTab?: string) {
+    if (mode === 'pill') setOpenGroup(null);
     setMobileOpen(false);
-    onNavigate(view);
+    onNavigate(view, subTab);
   }
 
   function runItem(item: SalonDockItem) {
@@ -240,7 +252,11 @@ export default function SalonPillDock({
       onOpenAdd();
       return;
     }
-    navigate(item.view);
+    if (item.action === 'add-guest') {
+      navigate('guests', 'create');
+      return;
+    }
+    navigate(item.view, item.subTab);
   }
 
   return (
@@ -289,6 +305,23 @@ export default function SalonPillDock({
                           <span className="salon-flyout-title">{item.label}</span>
                           {item.description ? <span className="salon-flyout-desc">{item.description}</span> : null}
                         </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                {mode === 'sidebar' && expanded ? (
+                  <div className="mt-1 space-y-1 pl-3" role="menu" aria-label={group.label}>
+                    {group.items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitem"
+                        className={`salon-flyout-item w-full ${activeView === item.view ? 'is-active' : ''}`}
+                        onClick={() => runItem(item)}
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
+                        <span className="salon-flyout-title">{item.label}</span>
                       </button>
                     ))}
                   </div>

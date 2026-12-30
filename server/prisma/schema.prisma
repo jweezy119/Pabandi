@@ -3097,3 +3097,61 @@ model VerificationAudit {
   @@index([evidenceId, createdAt])
   @@map("VerificationAudit")
 }
+
+/// Salon & Beauty Chair / Room resource for chair-timeline scheduling.
+model SalonChair {
+  id                 String   @id @default(cuid())
+  businessId         String
+  name               String
+  type               String   @default("general")
+  capacity           Int      @default(1)
+  assignedStylistIds Json?
+  active             Boolean  @default(true)
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([businessId])
+  @@map("SalonChair")
+}
+
+/// Recurring weekday working hours or single-date schedule override for a stylist or chair.
+model SalonShift {
+  id           String   @id @default(cuid())
+  businessId   String
+  stylistId    String?
+  chairId      String?
+  dayOfWeek    Int?
+  overrideDate String?
+  startTime    String   @default("09:00")
+  endTime      String   @default("21:00")
+  breaks       Json?
+  isOff        Boolean  @default(false)
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([businessId, stylistId])
+  @@index([businessId, chairId])
+  @@map("SalonShift")
+}
+
+/// One-off or recurring blocked time / time off for a stylist, chair, or entire salon.
+model SalonTimeOff {
+  id         String   @id @default(cuid())
+  businessId String
+  stylistId  String?
+  chairId    String?
+  startAt    DateTime
+  endAt      DateTime
+  reason     String?
+  recurrence String?  @default("none")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([businessId, startAt, endAt])
+  @@map("SalonTimeOff")
+}
