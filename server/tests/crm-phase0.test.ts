@@ -124,10 +124,10 @@ describe('CRM data depth', () => {
     const app = readFileSync(resolve(__dirname, '../../client/src/App.tsx'), 'utf8');
     expect(app).toMatch(/path="contact\/companies"/);
     const nav = readFileSync(
-      resolve(__dirname, '../../client/src/components/DashboardLayout.tsx'),
+      resolve(__dirname, '../../client/src/config/contactNav.ts'),
       'utf8',
     );
-    expect(nav).toMatch(/path: '\/contact\/companies'/);
+    expect(nav).toMatch(/def\('\/contact\/companies'/);
   });
 });
 

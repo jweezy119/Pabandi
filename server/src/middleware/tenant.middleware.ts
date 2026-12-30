@@ -98,20 +98,19 @@ export async function resolveTenant(
     };
   }
 
-  if (businessId) {
-    return {
-      businessId,
-      serviceBusinessId: businessId,
-      ownerUserId: userId,
-      source: 'token',
-    };
-  }
-
+  // Prefer the resolved (active) business when the caller owns it; otherwise fall back
+  // to any owned workspace.
   const row = await prisma.business.findFirst({
-    where: { ownerId: userId },
+    where: businessId ? { id: businessId, ownerId: userId } : { ownerId: userId },
     orderBy: { createdAt: 'desc' },
     select: { id: true },
-  });
+  }) ?? (businessId
+    ? await prisma.business.findFirst({
+        where: { ownerId: userId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      })
+    : null);
   if (!row) {
     throw new CustomError(
       'No business workspace is associated with this account. Finish setting up your business first.',

@@ -1990,10 +1990,17 @@ export const completeOnboarding = async (
       },
     });
 
+    const ownedList: Array<{ id: string; name: string; category: any }> = Array.isArray(
+      (updatedUser as any).businesses,
+    )
+      ? (updatedUser as any).businesses
+      : (updatedUser as any).business
+        ? [(updatedUser as any).business]
+        : [];
     const selectedBiz =
       (updatedUser.activeBusinessId &&
-        updatedUser.businesses.find((b) => b.id === updatedUser.activeBusinessId)) ||
-      updatedUser.businesses[0] ||
+        ownedList.find((b) => b.id === updatedUser.activeBusinessId)) ||
+      ownedList[0] ||
       null;
     const activeBusinessId = selectedBiz?.id ?? null;
     const resolvedMode: 'business' | 'personal' =
@@ -2023,6 +2030,7 @@ export const completeOnboarding = async (
       data: {
         user: {
           ...updatedUser,
+          business: selectedBiz,
           businessId: activeBusinessId,
         },
         token,

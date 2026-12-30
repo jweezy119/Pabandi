@@ -44,7 +44,11 @@ export const resolveCrmBusiness = async (
       typeof req.headers?.['x-business-id'] === 'string' && req.headers['x-business-id'].trim()
         ? req.headers['x-business-id'].trim()
         : undefined;
-    const requested = headerBizId || req.body?.businessId || req.query?.businessId;
+    // An explicit body/query businessId is an owner-scoped selector: if the caller
+    // does not own it we refuse (403) rather than silently falling back to their own
+    // business. The X-Business-Id header is a UI hint and may fall back safely.
+    const explicitBizId = req.body?.businessId || req.query?.businessId;
+    const requested = explicitBizId || headerBizId;
 
     let biz: { id: string; ownerId: string | null } | null = null;
     if (requested) {
@@ -58,6 +62,10 @@ export const resolveCrmBusiness = async (
           select: { id: true, ownerId: true },
         });
       }
+    }
+
+    if (!biz && explicitBizId) {
+      return next(new CustomError('That business is not associated with your account', 403));
     }
 
     if (!biz) {

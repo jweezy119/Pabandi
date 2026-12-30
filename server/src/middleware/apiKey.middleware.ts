@@ -1,3 +1,4 @@
+import { getActiveBusinessId } from '../services/identity.service';
 import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { prisma } from '../utils/database';
@@ -70,7 +71,7 @@ export const apiKeyAuth = async (
     tier: key.scopes.includes('*') ? 'ENTERPRISE' : 'PRO',
     callsUsed: Math.round(key.spendUsedUsd * 100),
     callsLimit: key.spendLimitUsd != null ? Math.round(key.spendLimitUsd * 100) : 0,
-    businessId: (owner.businesses.find((b) => b.id === owner.activeBusinessId) ?? owner.businesses[0])?.id ?? null,
+    businessId: getActiveBusinessId(owner) ?? null,
     agentKeyId: key.id,
     agentId: key.agentId ?? null,
     scopes: key.scopes,

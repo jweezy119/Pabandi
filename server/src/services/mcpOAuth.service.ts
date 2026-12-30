@@ -1,3 +1,4 @@
+import { getActiveBusinessId } from './identity.service';
 import crypto from 'crypto';
 import { prisma } from '../utils/database';
 import { createAgentKey, revokeAgentKey } from './agentKeys.service';
@@ -475,7 +476,7 @@ export async function resolveOAuthAccessToken(rawToken: string) {
     firstName: owner.firstName,
     lastName: owner.lastName,
     phone: owner.phone ?? undefined,
-    businessId: (owner.businesses.find((b) => b.id === owner.activeBusinessId) ?? owner.businesses[0])?.id,
+    businessId: getActiveBusinessId(owner),
     agentKeyId: key.id,
     agentId: key.agentId ?? undefined,
     scopes: key.scopes,
