@@ -6,7 +6,7 @@
   "background_color": "#0a0f1a",
   "theme_color": "#0a0f1a",
   "orientation": "portrait-primary",
-  "description": "AI-powered booking and reliability platform for Pakistan and beyond. Earn rewards for reliability.",
+  "description": "Protected deposits, booking links, and CRM workspaces for salons, auto repair, and service businesses.",
   "icons": [
     {
       "src": "/logo-company.jpg",
@@ -20,5 +20,14 @@
       "type": "image/jpeg",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "share_target": {
+    "action": "/share-target",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

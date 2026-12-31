@@ -1,8 +1,9 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { ArrowRight, Gem, Scissors, Sparkles } from 'lucide-react';
 import { SalonNav } from '../../components/salon/SalonNav';
 import { SalonShowcase } from '../../components/salon/SalonShowcase';
+import SalonWhatsAppQrWidget from '../../components/salon/SalonWhatsAppQrWidget';
 import '../../components/salon/SalonShared.css';
 import './SalonLandingPage.css';
 
@@ -65,6 +66,11 @@ const PLANS = [
 ];
 
 export default function SalonLandingPage() {
+  const [searchParams] = useSearchParams();
+  const publicWaPhone = searchParams.get('wa') || '';
+  const publicSalonName = searchParams.get('salon') || 'Pabandi Salon';
+  const publicCountry = (searchParams.get('country') || 'PK').toUpperCase() === 'US' ? 'US' : 'PK';
+
   return (
     <div className="salon-landing">
       <a href="#main" className="salon-skip-link">Skip to content</a>
@@ -73,6 +79,19 @@ export default function SalonLandingPage() {
         <meta
           name="description"
           content="Chair schedules, WhatsApp booking links and protected deposits for busy salons. No client app required."
+        />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content="Salon & Beauty Booking · Protected Deposits | Pabandi" />
+        <meta
+          property="og:description"
+          content="Chair schedules, WhatsApp booking links and Protected Deposits for busy salons. No client app required."
+        />
+        <meta property="og:url" content="https://pabandi.com/salon" />
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content="Salon & Beauty Booking · Protected Deposits | Pabandi" />
+        <meta
+          name="twitter:description"
+          content="Chair schedules, WhatsApp booking links and Protected Deposits for busy salons."
         />
       </Helmet>
 
@@ -106,6 +125,17 @@ export default function SalonLandingPage() {
         <div className="salon-showcase-wrap">
           <SalonShowcase />
         </div>
+
+        <section className="salon-section">
+          <div className="mx-auto max-w-4xl px-4">
+            <SalonWhatsAppQrWidget
+              salonName={publicSalonName}
+              whatsappPhone={publicWaPhone}
+              country={publicCountry}
+              showFloatingButton={Boolean(publicWaPhone)}
+            />
+          </div>
+        </section>
 
         <section id="salon-types" className="salon-section">
           <div className="salon-section-head">

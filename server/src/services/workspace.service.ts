@@ -87,6 +87,105 @@ async function getBusinessAndProfile(businessId: string, vertical: VerticalWorks
   return { business, cf, profile, region, squareStatus };
 }
 
+export function isSmsConfigured(): boolean {
+  return Boolean(
+    process.env.TWILIO_ACCOUNT_SID &&
+    process.env.TWILIO_AUTH_TOKEN &&
+    (process.env.TWILIO_PHONE_NUMBER || process.env.TWILIO_MESSAGING_SERVICE_SID),
+  );
+}
+
+export interface WhatsAppShareEvent {
+  id: string;
+  vertical: VerticalWorkspaceId;
+  appointmentId?: string | null;
+  guestId?: string | null;
+  templateKey: string;
+  shareMethod: 'wa_link' | 'wa_share' | 'copy' | 'web_share';
+  sharedBy: string;
+  sharedViaWhatsAppAt: string;
+  linkClickedAt?: string | null;
+}
+
+export async function trackWhatsAppShare(
+  businessId: string,
+  rawVertical: string,
+  actorId: string,
+  payload: {
+    appointmentId?: string;
+    guestId?: string;
+    templateKey?: string;
+    shareMethod?: string;
+  },
+): Promise<WhatsAppShareEvent> {
+  const vertical = normalizeVerticalId(rawVertical);
+  const now = new Date().toISOString();
+  const methodRaw = String(payload.shareMethod || 'wa_link');
+  const shareMethod: WhatsAppShareEvent['shareMethod'] =
+    methodRaw === 'wa_share' || methodRaw === 'copy' || methodRaw === 'web_share' ? methodRaw : 'wa_link';
+
+  const event: WhatsAppShareEvent = {
+    id: `wa_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    vertical,
+    appointmentId: payload.appointmentId || null,
+    guestId: payload.guestId || null,
+    templateKey: String(payload.templateKey || 'booking_confirmation'),
+    shareMethod,
+    sharedBy: actorId,
+    sharedViaWhatsAppAt: now,
+    linkClickedAt: null,
+  };
+
+  const existing = await prisma.businessSettings.findUnique({
+    where: { businessId },
+    select: { customFields: true },
+  });
+  const cf = ((existing?.customFields ?? {}) as Record<string, any>) || {};
+  const prevLog = Array.isArray(cf.whatsappShareLog) ? cf.whatsappShareLog : [];
+  const nextLog = [event, ...prevLog].slice(0, 100);
+
+  await prisma.businessSettings.upsert({
+    where: { businessId },
+    create: { businessId, customFields: { ...cf, whatsappShareLog: nextLog } },
+    update: { customFields: { ...cf, whatsappShareLog: nextLog } },
+  });
+
+  // Best-effort stamp on appointment custom record if present
+  if (payload.appointmentId) {
+    try {
+      const rec = await prisma.crmCustomRecord.findFirst({
+        where: { id: payload.appointmentId, object: { OR: [{ businessId }, { serviceBusinessId: businessId }] } },
+      });
+      if (rec) {
+        const data = { ...((rec.data ?? {}) as Record<string, any>) };
+        data.shared_via_whatsapp_at = now;
+        data.shared_by = actorId;
+        data.last_wa_template = event.templateKey;
+        await prisma.crmCustomRecord.update({ where: { id: rec.id }, data: { data } });
+      }
+    } catch {
+      /* non-blocking */
+    }
+  }
+
+  return event;
+}
+
+export async function listWhatsAppShares(businessId: string, rawVertical?: string) {
+  const vertical = rawVertical ? normalizeVerticalId(rawVertical) : null;
+  const existing = await prisma.businessSettings.findUnique({
+    where: { businessId },
+    select: { customFields: true },
+  });
+  const cf = ((existing?.customFields ?? {}) as Record<string, any>) || {};
+  const log: WhatsAppShareEvent[] = Array.isArray(cf.whatsappShareLog) ? cf.whatsappShareLog : [];
+  const items = vertical ? log.filter((e) => e.vertical === vertical) : log;
+  return {
+    smsConfigured: isSmsConfigured(),
+    shares: items.slice(0, 50),
+  };
+}
+
 export async function getWorkspaceProfile(businessId: string, rawVertical: string) {
   const vertical = normalizeVerticalId(rawVertical);
   const { profile, region, squareStatus } = await getBusinessAndProfile(businessId, vertical);
@@ -94,6 +193,7 @@ export async function getWorkspaceProfile(businessId: string, rawVertical: strin
     vertical,
     country: region.country,
     currency: region.currency,
+    smsConfigured: isSmsConfigured(),
     profile: {
       ...profile,
       country: profile.country || region.country,

@@ -177,6 +177,7 @@ const SalonStudioPage = lazy(() => import('./pages/contact/SalonStudioPage'));
 const SalonLoginPage = lazy(() => import('./pages/contact/SalonLoginPage'));
 const SalonClaimPage = lazy(() => import('./pages/contact/SalonClaimPage'));
 const SalonCrudPage = lazy(() => import('./pages/contact/SalonCrudPage'));
+const ShareTargetPage = lazy(() => import('./pages/public/ShareTargetPage'));
 const ContactJobDetailPage = lazy(() => import('./pages/crm/ContactJobDetailPage').then((m) => ({ default: m.ContactJobDetailPage })));
 const ContactInvoiceDetailPage = lazy(() => import('./pages/crm/ContactInvoiceDetailPage'));
 const ContactMoneyFlowPage = lazy(() => import('./pages/contact/ContactMoneyFlowPage'));
@@ -630,6 +631,7 @@ function AnimatedAppRoutes() {
             <Route path="tenant-workflow" element={<PlaceholderPage />} />
             <Route path="ai/assistant" element={<PlaceholderPage />} />
             <Route path="property/:id" element={<PlaceholderPage />} />
+            <Route path="share-target" element={<ShareTargetPage />} />
             <Route path="p/:slug" element={<PlaceholderPage />} />
             <Route path="tenant" element={<PlaceholderPage />} />
             <Route path="tenant-portal" element={<PlaceholderPage />} />

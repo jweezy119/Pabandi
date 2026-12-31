@@ -2,8 +2,31 @@ import { useEffect, useState } from 'react';
 import { apiClient } from '../../services/api';
 import { Button, Input, Sheet } from '../primitives';
 import { formatSalonMoney, type SalonCurrency } from '../../utils/salonCurrency';
+import {
+  appendWaAttribution,
+  buildWaMeUrl,
+  buildWaShareUrl,
+  interpolateWaTemplate,
+  shareViaWhatsAppOrWebShare,
+} from '../../lib/whatsapp';
 
 type Appointment = any;
+type WaPresetKey =
+  | 'booking_confirmation'
+  | 'deposit_reminder'
+  | 'day_before'
+  | 'waitlist_opening'
+  | 'post_visit_review'
+  | 'receipt_summary';
+
+const WA_PRESET_LABELS: Record<WaPresetKey, string> = {
+  booking_confirmation: 'Booking confirmation + Deposit link',
+  deposit_reminder: 'Deposit reminder',
+  day_before: 'Day-before reminder',
+  waitlist_opening: 'Waitlist slot opening',
+  post_visit_review: 'Post-visit review + rebook',
+  receipt_summary: 'Receipt / confirmation summary',
+};
 
 const statusClass = (status: string) => {
   if (['Completed', 'Confirmed', 'Paid', 'Confirmed Deposit'].includes(status)) {
@@ -16,11 +39,6 @@ const statusClass = (status: string) => {
   return 'border-slate-200 bg-slate-50 text-slate-700';
 };
 
-const buildWaMeUrl = (phone: string, message: string) => {
-  const number = String(phone ?? '').replace(/\D/g, '');
-  return number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : '';
-};
-
 const publicMagicUrl = (id: string) => `${window.location.origin}/b/${id}`;
 
 export default function SalonAppointmentSheet({
@@ -31,6 +49,7 @@ export default function SalonAppointmentSheet({
   onMessage,
   salonName = '',
   currency = 'PKR',
+  smsConfigured = false,
 }: {
   appointment: Appointment | null;
   onClose: () => void;
@@ -39,10 +58,13 @@ export default function SalonAppointmentSheet({
   onMessage: (message: string) => void;
   salonName?: string;
   currency?: SalonCurrency;
+  smsConfigured?: boolean;
 }) {
   const isUS = currency === 'USD';
+  const defaultCountry = isUS ? 'US' : 'PK';
   const formatAmount = (value: number) => formatSalonMoney(value, currency);
   const [waPreview, setWaPreview] = useState(false);
+  const [waTemplateKey, setWaTemplateKey] = useState<WaPresetKey>('booking_confirmation');
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rescheduleError, setRescheduleError] = useState('');
@@ -70,13 +92,46 @@ export default function SalonAppointmentSheet({
 
   if (!appointment) return null;
   const data = appointment.data ?? {};
-  const waMsg = isUS
-    ? `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'our salon'} is on ${appointment.dateKey || appointment.start_at || 'TBD'} at ${appointment.start_time || 'TBD'}. Protected deposit ${formatAmount(appointment.depositAmount)} (Ref ${appointment.refCode || '—'}). Pay & confirm: ${publicMagicUrl(appointment.id)}`
-    : `Hi ${data.guest_name || 'guest'}, your ${data.service || 'service'} at ${salonName || 'your salon'} on ${appointment.dateKey || appointment.start_at || 'your appointment'} at ${appointment.start_time || 'a time to confirm'}. Deposit PKR ${Number(appointment.depositAmount || 0).toLocaleString('en-PK')} ref ${appointment.refCode || '—'}. ${publicMagicUrl(appointment.id)}`;
-  const smsUrl = data.guest_phone
-    ? `sms:${String(data.guest_phone).replace(/[^\d+]/g, '')}?body=${encodeURIComponent(waMsg)}`
-    : '';
-  const waUrl = buildWaMeUrl(data.guest_phone ?? '', waMsg);
+  const magicLink = appendWaAttribution(publicMagicUrl(appointment.id));
+  const dateTimeLabel = `${appointment.dateKey || appointment.start_at || 'TBD'} at ${appointment.start_time || 'TBD'}`;
+  const amountText = formatAmount(appointment.depositAmount);
+  const templateBodies: Record<WaPresetKey, string> = {
+    booking_confirmation:
+      'Hi {guestName}, your {service} at {salonName} is on {dateTime}. Protected Deposit: {depositAmount} (Ref {refCode}). Confirm here: {magicLink}',
+    deposit_reminder:
+      'Hi {guestName}, friendly reminder: your {depositAmount} Protected Deposit for {service} on {dateTime} is still pending. Complete it here: {magicLink} (Ref {refCode}).',
+    day_before:
+      'Hi {guestName}, looking forward to seeing you tomorrow for {service} with {stylist} at {salonName} ({dateTime}). Ref {refCode}.',
+    waitlist_opening:
+      'Hi {guestName}, a slot just opened for {service} at {salonName} on {dateTime}. Claim it here: {magicLink} (Ref {refCode}).',
+    post_visit_review:
+      'Hi {guestName}, thank you for visiting {salonName} for {service}! We would love your feedback or next booking here: {magicLink}',
+    receipt_summary:
+      'Hi {guestName}, thank you! Your {service} at {salonName} on {dateTime} is confirmed (Protected Deposit {depositAmount}, Ref {refCode}). Summary: {magicLink}',
+  };
+  const waMsg = interpolateWaTemplate(templateBodies[waTemplateKey], {
+    guestName: data.guest_name || 'Guest',
+    salonName: salonName || 'our salon',
+    service: data.service || 'service',
+    stylist: data.stylist || 'our team',
+    dateTime: dateTimeLabel,
+    depositAmount: amountText,
+    currency,
+    refCode: appointment.refCode || '—',
+    magicLink,
+  });
+  const waDirectUrl = buildWaMeUrl(data.guest_phone ?? '', waMsg, defaultCountry);
+  const waUrl = waDirectUrl || buildWaShareUrl(waMsg);
+
+  function trackWaClick(shareMethod: 'wa_link' | 'wa_share' | 'copy' | 'web_share') {
+    apiClient
+      .post('/workspace/salon_beauty/whatsapp/track', {
+        appointmentId: appointment.id,
+        templateKey: waTemplateKey,
+        shareMethod,
+      })
+      .catch(() => {});
+  }
   const canConfirm = appointment.status === 'Deposit Pending';
   const canArrive = appointment.status === 'Confirmed';
   const canInChair = appointment.status === 'Checked In';
@@ -222,32 +277,52 @@ export default function SalonAppointmentSheet({
           </div>
         ) : null}
 
+        {!smsConfigured ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span>SMS not enabled — Copy link / Open WhatsApp</span>
+            <div className="flex items-center gap-1.5">
+              <Button size="sm" variant="secondary" onClick={() => setWaPreview(true)}>Open WhatsApp</Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  navigator.clipboard?.writeText(magicLink).catch(() => {});
+                  trackWaClick('copy');
+                  onMessage('Magic link copied.');
+                }}
+              >
+                Copy link
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap gap-2">
           {isOpen ? (
             <Button variant="secondary" onClick={() => setRescheduleOpen((v) => !v)}>
               Reschedule
             </Button>
           ) : null}
-          {isUS ? (
+          {appointment.status === 'Completed' ? (
             <Button
               variant="secondary"
               onClick={() => {
-                if (smsUrl) window.open(smsUrl, '_blank', 'noopener,noreferrer');
-                else {
-                  navigator.clipboard?.writeText(publicMagicUrl(appointment.id)).catch(() => {});
-                  onMessage('SMS not configured — booking link copied so you can text it manually.');
-                }
+                setWaTemplateKey('post_visit_review');
+                setWaPreview(true);
               }}
             >
-              Send SMS link
+              Send review / rebook on WhatsApp
             </Button>
           ) : null}
           <Button
             variant="secondary"
             onClick={() =>
               navigator.clipboard
-                .writeText(publicMagicUrl(appointment.id))
-                .then(() => onMessage('Magic link copied.'))
+                .writeText(magicLink)
+                .then(() => {
+                  trackWaClick('copy');
+                  onMessage('Magic link copied.');
+                })
                 .catch(() => onMessage('Copy failed. Select the link manually.'))
             }
           >
@@ -272,27 +347,66 @@ export default function SalonAppointmentSheet({
         </div>
       </div>
 
-      <Sheet isOpen={waPreview} onClose={() => setWaPreview(false)} title="WhatsApp message" description="Preview before sending">
+      <Sheet isOpen={waPreview} onClose={() => setWaPreview(false)} title="Send on WhatsApp" description="Level 0 click-to-chat — choose a template and preview before opening WhatsApp">
         <div className="space-y-3">
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(WA_PRESET_LABELS) as WaPresetKey[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setWaTemplateKey(key)}
+                className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold ${
+                  waTemplateKey === key
+                    ? 'border-[var(--salon-teal,#0f766e)] bg-[var(--salon-teal,#0f766e)] text-white'
+                    : 'border-[var(--pbn-border)] text-[var(--pbn-text)]'
+                }`}
+              >
+                {WA_PRESET_LABELS[key]}
+              </button>
+            ))}
+          </div>
           <p className="salon-eyebrow">Message preview</p>
           <div className="rounded-2xl border border-[var(--pbn-border)] bg-[var(--pbn-glass-base)] p-4 text-sm space-y-1">
             <p>{waMsg}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               onClick={() => {
-                if (waUrl) window.open(waUrl, '_blank', 'noopener,noreferrer');
-                else onMessage('This guest has no WhatsApp phone yet.');
+                trackWaClick(waDirectUrl ? 'wa_link' : 'wa_share');
+                setWaPreview(false);
+              }}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              Send on WhatsApp
+            </a>
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                const res = await shareViaWhatsAppOrWebShare({
+                  title: `${data.service || 'Appointment'} · ${salonName || 'Pabandi'}`,
+                  text: waMsg,
+                  phone: data.guest_phone,
+                  url: magicLink,
+                  defaultCountry,
+                  preferWebShare: true,
+                });
+                trackWaClick(res.method);
                 setWaPreview(false);
               }}
             >
-              Send on WhatsApp
+              Share
             </Button>
             <Button
               variant="secondary"
               onClick={() => {
                 navigator.clipboard?.writeText(waMsg).then(
-                  () => onMessage('WhatsApp message copied.'),
+                  () => {
+                    trackWaClick('copy');
+                    onMessage('WhatsApp message copied.');
+                  },
                   () => onMessage('Copy failed.'),
                 );
                 setWaPreview(false);

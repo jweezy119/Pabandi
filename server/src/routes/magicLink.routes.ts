@@ -398,6 +398,16 @@ router.get('/:id', async (req: Request, res: Response) => {
         const isPaid = ['CONFIRMED', 'PAID', 'Paid', 'Confirmed'].includes(depositStatus) || Boolean(data.deposit_paid);
         const isDepositPending = ['DEPOSIT_PENDING', 'Pending'].includes(depositStatus) || (!isPaid && !['NONE', 'None', 'CASH_AT_SALON', 'Cash at Salon'].includes(depositStatus));
 
+        // Best-effort non-blocking click attribution when opened from WhatsApp (?src=wa or ?wa=1)
+        const fromWa = String(req.query.src || '').toLowerCase() === 'wa' || String(req.query.wa || '') === '1';
+        if (fromWa && !data.link_clicked_at) {
+          const clickedAt = new Date().toISOString();
+          prisma.crmCustomRecord
+            .update({ where: { id: salonRecord.id }, data: { data: { ...data, link_clicked_at: clickedAt } } })
+            .catch(() => {});
+        }
+        const businessWhatsApp = salonProfile.whatsappPhone || salonProfile.phone || merchantDeposit.raastId || null;
+
         return res.json({
           success: true,
           data: {
@@ -448,6 +458,7 @@ router.get('/:id', async (req: Request, res: Response) => {
               name: bizName,
               logoUrl: business?.logoUrl ?? null,
               slug: business?.slug ?? null,
+              whatsappPhone: businessWhatsApp,
               trustScore: business?.trustScore ?? 70,
               isVerified: Boolean(business?.isVerified),
             },

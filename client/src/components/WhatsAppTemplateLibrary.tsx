@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from './primitives';
+import { buildWaShareUrl } from '../lib/whatsapp';
 import {
   DEFAULT_TEMPLATES,
   renderWaTemplate,
@@ -146,11 +147,37 @@ export function WhatsAppTemplateLibrary({ templates, onDraftChange, onSave, savi
                     ))}
                   </div>
 
-                  <div className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-700">
-                    <p className="font-semibold">Preview</p>
-                    <p className="mt-1 whitespace-pre-wrap">{preview.text}</p>
+                  <div className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-700 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold">Preview</p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(preview.text).catch(() => {});
+                          }}
+                        >
+                          Copy quick reply
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                          onClick={() => {
+                            const def = DEFAULT_TEMPLATES.find((t) => t.key === key && t.locale === locale);
+                            if (def) updateTemplate(key, locale, { body: def.body, name: def.name });
+                          }}
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    </div>
+                    <p className="whitespace-pre-wrap">{preview.text}</p>
+                    <p className="truncate font-mono text-[10px] text-emerald-700" title={buildWaShareUrl(preview.text)}>
+                      wa.me preview: {buildWaShareUrl(preview.text)}
+                    </p>
                     {preview.unknown.length > 0 ? (
-                      <p className="mt-1 text-rose-700">Unknown variables: {preview.unknown.map((name) => `{{${name}}}`).join(', ')}</p>
+                      <p className="text-rose-700">Unknown variables: {preview.unknown.map((name) => `{{${name}}}`).join(', ')}</p>
                     ) : null}
                   </div>
 

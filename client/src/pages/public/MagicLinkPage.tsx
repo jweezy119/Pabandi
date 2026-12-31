@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { useParams, Link } from 'react-router-dom';
+import { Helmet } from 'react-helmet-async';
+import { appendWaAttribution, buildWaMeUrl, buildWaShareUrl } from '../../lib/whatsapp';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -1150,9 +1152,34 @@ function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefr
   ].filter((item): item is { label: string; value: string } => Boolean(item));
 
   const category = categoryForService(data.title ?? '');
+  const salonWaPhone = (data.business as any)?.whatsappPhone || '';
+  const magicHref = typeof window !== 'undefined' ? appendWaAttribution(`${window.location.origin}/b/${data.id}`) : `https://pabandi.com/b/${data.id}?src=wa`;
+  const shareOnWaHref = buildWaShareUrl(
+    `${data.business.name} — ${data.title || 'Booking'} · Protected Deposit confirmation: ${magicHref}`,
+  );
+  const messageSalonHref = salonWaPhone
+    ? buildWaMeUrl(
+        salonWaPhone,
+        `Hi ${data.business.name}, I have a question about my ${data.title || 'appointment'} (Ref ${data.refCode || '—'}).`,
+        isUS ? 'US' : 'PK',
+      )
+    : '';
+  const ogTitle = `${data.business.name} · ${data.title || 'Appointment'} — Protected Deposit`;
+  const ogDescription = `Protected Deposit confirmation for ${data.title || 'your appointment'} at ${data.business.name}. No app required.`;
 
   return (
     <div className="salon-magic-page">
+      <Helmet>
+        <title>{ogTitle}</title>
+        <meta name="description" content={ogDescription} />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={ogTitle} />
+        <meta property="og:description" content={ogDescription} />
+        <meta property="og:url" content={`https://pabandi.com/b/${data.id}`} />
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content={ogTitle} />
+        <meta name="twitter:description" content={ogDescription} />
+      </Helmet>
       <div className="salon-magic-shell">
         <div className="salon-magic-top">
           <Link to="/" className="salon-magic-logo">
@@ -1382,7 +1409,28 @@ function SalonAppointmentPage({ data, onRefresh }: { data: MagicLinkData; onRefr
             <Smartphone size={14} />
             <span>Need to change the appointment? Contact the salon directly.</span>
           </div>
-          <a href={isUS && data.smsShareUrl ? data.smsShareUrl : data.whatsappShareUrl} target="_blank" rel="noreferrer" className="salon-magic-share">Share</a>
+          <div className="flex flex-wrap items-center gap-2">
+            {messageSalonHref ? (
+              <a
+                href={messageSalonHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="magic-message-salon-wa"
+                className="salon-magic-share"
+              >
+                Message salon on WhatsApp
+              </a>
+            ) : null}
+            <a
+              href={shareOnWaHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="magic-share-wa"
+              className="salon-magic-share"
+            >
+              Share on WhatsApp
+            </a>
+          </div>
         </div>
       </div>
     </div>
