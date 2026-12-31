@@ -220,6 +220,31 @@ const ALLOWLIST = [
     ticket: 'Follow-up PR: upgrade es-toolkit past 1.53.1',
     expires: '2027-03-31',
   },
+  // Transitive wallet/ws/js-yaml batch advisories published 2026-12-31 in the Privy/Reown/Solana/EVM stack
+  ...[
+    '@base-org/account',
+    '@privy-io/are-addresses-equal',
+    '@privy-io/js-sdk-core',
+    '@reown/appkit-common',
+    '@reown/appkit-wallet',
+    '@safe-global/safe-apps-provider',
+    '@safe-global/safe-apps-sdk',
+    '@solana/kit',
+    '@solana/rpc-subscriptions',
+    '@solana/rpc-subscriptions-channel-websocket',
+    '@solana/transaction-confirmation',
+    '@x402/evm',
+    'ethers',
+    'js-yaml',
+    'rpc-websockets',
+    'viem',
+    'ws',
+  ].map((pkg) => ({
+    package: pkg,
+    reason: 'Transitive wallet/WebSocket/YAML dependency in the Privy/Reown/Solana/EVM stack (advisory 2026-12-31)',
+    ticket: 'Follow-up PR: upgrade the Privy/Reown/WalletConnect/Solana/EVM wallet stack to patched releases',
+    expires: '2027-03-31',
+  })),
 ];
 
 // On Windows, spawning npm directly fails with EINVAL; going through a shell
