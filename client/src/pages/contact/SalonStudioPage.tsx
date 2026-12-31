@@ -4,9 +4,8 @@ import { useTheme } from '../../hooks/useTheme';
 import { useBusinessSettings } from '../../hooks/useBusinessSettings';
 import { apiClient } from '../../services/api';
 import { Button, ClaySelect, EmptyState, Sheet, Input } from '../../components/primitives';
-import { BusinessSwitcher } from '../../components/BusinessSwitcher';
-import InstallPrompt from '../../components/InstallPrompt';
-import SalonPillDock from '../../components/salon/SalonPillDock';
+import { WorkspaceShell } from '../../components/workspace';
+import { VERTICAL_WORKSPACES } from '../../config/verticalWorkspaces';
 import SalonDashboard from '../../components/salon/SalonDashboard';
 import SalonCalendar, { type CalendarViewMode } from '../../components/salon/SalonCalendar';
 import SalonAddOnsPage from '../../components/salon/SalonAddOnsPage';
@@ -22,6 +21,7 @@ import { getWaTemplates, type WaTemplate } from './whatsappTemplates';
 import { formatSalonMoney, resolveSalonRegion } from '../../utils/salonCurrency';
 import '../../components/salon/SalonStudio.css';
 import {
+  isModuleEnabled,
   salonModulesFromCustomFields,
   withSalonModules,
   type SalonModuleId,
@@ -866,68 +866,47 @@ export default function SalonStudioPage() {
   }
 
   return (
-    <div className={`salon-studio ${isLight ? 'is-light' : ''}`}>
-      <div className="salon-ambient" aria-hidden="true" />
-      <SalonPillDock
-        mode={dockMode}
-        advanced={advanced}
-        modules={modules}
-        activeView={view}
-        onNavigate={navigateView}
-        onToggleSimple={toggleSimpleMode}
-        onToggleDockMode={toggleDockMode}
-        onToggleTheme={toggleTheme}
-        onOpenAdd={() => openCreate()}
-      />
-
-      <header className={`salon-studio__chrome ${dockMode === 'sidebar' ? 'salon-studio__chrome--sidebar' : ''}`}>
-        <div className="salon-studio__brand">
-          <span className="salon-studio__mark" aria-hidden="true">💇</span>
-          <div>
-            <p className="salon-eyebrow">Contact OS · Salon &amp; Beauty</p>
-            <p className="salon-studio__title">Salon studio</p>
-          </div>
-        </div>
-        <div className="salon-studio__tools">
-          <BusinessSwitcher />
-          <span className="salon-pill salon-pill--neutral">{date}</span>
-          <Button variant="secondary" onClick={toggleSimpleMode} aria-label={advanced ? 'Simple mode' : 'Advanced / Full CRM'}>
-            {advanced ? 'Simple mode' : 'Advanced / Full CRM'}
-          </Button>
-          <Button variant="ghost" onClick={toggleDockMode}>{dockMode === 'pill' ? 'Pill dock' : 'Expanded sidebar'}</Button>
-          <Button variant="ghost" onClick={toggleTheme}>{isLight ? 'Dark theme' : 'Light theme'}</Button>
-          {advanced ? <Button variant="ghost" onClick={() => navigateView('monetization')}>Monetization</Button> : null}
-          {advanced ? <Button variant="ghost" onClick={() => navigateView('trust')}>Trust Passport</Button> : null}
-          <Button onClick={() => openCreate()}>+ New booking</Button>
-        </div>
-      </header>
-
-      <main className={`salon-studio__main ${dockMode === 'sidebar' ? 'salon-studio__main--sidebar' : ''}`}>
-        {message ? (
-          <div className="salon-toast" role="status">
-            <span>{message}</span>
-            <button type="button" onClick={() => setMessage('')} aria-label="Dismiss message">
-              <span className="material-symbols-outlined" aria-hidden="true">close</span>
-            </button>
-          </div>
-        ) : null}
-        {renderView()}
-      </main>
-
-      <Sheet
-        isOpen={applyOpen}
-        onClose={() => setApplyOpen(false)}
-        title="Apply Salon & Beauty suite"
-        description="This creates seven idempotent objects. Re-applying reuses them and will not duplicate records."
-      >
-        <div className="space-y-3 text-sm text-[var(--pbn-text-muted)]">
-          <p>Guests, Service Menu, Appointments, Stylists &amp; Chairs, Bridal &amp; Events, Waitlist and Reminders.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="pbn" onClick={applySuite}>Apply suite</Button>
-            <Button variant="secondary" onClick={() => setApplyOpen(false)}>Cancel</Button>
-          </div>
-        </div>
-      </Sheet>
+    <WorkspaceShell
+      config={VERTICAL_WORKSPACES.salon_beauty}
+      dockMode={dockMode}
+      advanced={advanced}
+      isLight={isLight}
+      activeView={view}
+      dateLabel={date}
+      modules={modules}
+      isModuleEnabledFn={(mods, id) => isModuleEnabled(mods, id as SalonModuleId)}
+      message={message}
+      onDismissMessage={() => setMessage('')}
+      onNavigate={(nextView, subTab) => navigateView(nextView as SalonView, subTab)}
+      onToggleSimple={toggleSimpleMode}
+      onToggleDockMode={toggleDockMode}
+      onToggleTheme={toggleTheme}
+      onPrimaryCta={() => openCreate()}
+      onAddClient={() => navigateView('guests', 'create')}
+      extraHeaderTools={
+        advanced ? (
+          <>
+            <Button variant="ghost" onClick={() => navigateView('monetization')}>Monetization</Button>
+            <Button variant="ghost" onClick={() => navigateView('trust')}>Trust Passport</Button>
+          </>
+        ) : null
+      }
+      overlays={
+        <>
+          <Sheet
+            isOpen={applyOpen}
+            onClose={() => setApplyOpen(false)}
+            title="Apply Salon & Beauty suite"
+            description="This creates seven idempotent objects. Re-applying reuses them and will not duplicate records."
+          >
+            <div className="space-y-3 text-sm text-[var(--pbn-text-muted)]">
+              <p>Guests, Service Menu, Appointments, Stylists &amp; Chairs, Bridal &amp; Events, Waitlist and Reminders.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="pbn" onClick={applySuite}>Apply suite</Button>
+                <Button variant="secondary" onClick={() => setApplyOpen(false)}>Cancel</Button>
+              </div>
+            </div>
+          </Sheet>
 
       <Sheet
         isOpen={createOpen}
@@ -1108,17 +1087,19 @@ export default function SalonStudioPage() {
         </form>
       </Sheet>
 
-      <SalonAppointmentSheet
-        appointment={detailsOpen}
-        onClose={() => setDetailsOpen(null)}
-        onAction={runAction}
-        onRescheduled={load}
-        onMessage={setMessage}
-        currency={currency}
-        salonName={profileForm.legalName || profileForm.accountTitle || profileForm.merchantDeposit?.accountTitle || profileForm.salon_name || ''}
-      />
-
-      <InstallPrompt />
-    </div>
+          <SalonAppointmentSheet
+            appointment={detailsOpen}
+            onClose={() => setDetailsOpen(null)}
+            onAction={runAction}
+            onRescheduled={load}
+            onMessage={setMessage}
+            currency={currency}
+            salonName={profileForm.legalName || profileForm.accountTitle || profileForm.merchantDeposit?.accountTitle || profileForm.salon_name || ''}
+          />
+        </>
+      }
+    >
+      {renderView()}
+    </WorkspaceShell>
   );
 }

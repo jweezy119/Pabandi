@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, type FormEvent } from 'react';
 import {
   Wrench,
   Car,
@@ -18,18 +18,22 @@ import {
   LayoutGrid,
   List,
 } from 'lucide-react';
-import DashboardLayout, { type NavItem } from '../../components/DashboardLayout';
-import { Breadcrumbs } from '../../components/Breadcrumbs';
-import { autoRepairService } from '../../services/api';
-
-const AUTO_REPAIR_NAV: NavItem[] = [
-  { path: '/contact', label: 'Dashboard', icon: 'dashboard' },
-  { path: '/auto-repair', label: 'Repair Bays', icon: 'directions_car', end: true },
-  { path: '/coordinator', label: 'Coordinator', icon: 'precision_manufacturing' },
-  { path: '/contact/clients', label: 'Vehicle Owners', icon: 'verified_user' },
-  { path: '/contact/invoices', label: 'Payments & Deposits', icon: 'lock' },
-  { path: '/contact/team', label: 'Technicians', icon: 'groups' },
-];
+import { useLocation } from 'react-router-dom';
+import {
+  WorkspaceKpiGrid,
+  WorkspacePendingQueue,
+  WorkspaceRegionSettings,
+  WorkspaceShell,
+  type WorkspacePendingItem,
+} from '../../components/workspace';
+import SalonTrustPassportPanel from '../../components/salon/SalonTrustPassportPanel';
+import { Button } from '../../components/primitives';
+import {
+  resolveWorkspaceRegion,
+  VERTICAL_WORKSPACES,
+} from '../../config/verticalWorkspaces';
+import { useTheme } from '../../hooks/useTheme';
+import { apiClient, autoRepairService } from '../../services/api';
 
 const STATUS_OPTIONS = [
   { key: 'all', label: 'All Bays' },
@@ -99,6 +103,24 @@ interface EstimateRow {
 }
 
 export default function AutoRepairDashboardPage() {
+  const cfg = VERTICAL_WORKSPACES.auto_repair;
+  const location = useLocation();
+  const { theme, toggleTheme } = useTheme();
+  const isLight = theme === 'light';
+  const initialTab = new URLSearchParams(location.search).get('tab');
+
+  const [wsView, setWsView] = useState<string>(initialTab === 'dvi' ? 'dvi' : initialTab === 'vehicles' ? 'vehicles' : 'bays');
+  const [simpleMode, setSimpleMode] = useState(() => {
+    try { return window.localStorage.getItem('pbn-autorepair-simple') !== 'false'; } catch { return true; }
+  });
+  const [dockMode, setDockMode] = useState<'pill' | 'sidebar'>(() => {
+    try { return window.localStorage.getItem('pbn-autorepair-dock') === 'sidebar' ? 'sidebar' : 'pill'; } catch { return 'pill'; }
+  });
+  const advanced = !simpleMode;
+  const [profileForm, setProfileForm] = useState<Record<string, any>>({ country: 'US', currency: 'USD' });
+  const [squareStatus, setSquareStatus] = useState<any>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -218,14 +240,75 @@ export default function AutoRepairDashboardPage() {
   const loadOrders = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await autoRepairService.getOrders();
+      const [res, profileRes] = await Promise.all([
+        autoRepairService.getOrders(),
+        apiClient.get('/workspace/auto_repair/profile').catch(() => null),
+      ]);
       setOrders(res.data?.data || []);
+      if (profileRes?.data?.data?.profile) {
+        setProfileForm(profileRes.data.data.profile);
+        setSquareStatus(profileRes.data.data.squareStatus || null);
+      }
     } catch {
       setOrders([]);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const region = useMemo(() => resolveWorkspaceRegion(profileForm, 'US'), [profileForm]);
+  const { currency } = region;
+
+  const toggleSimpleMode = () => {
+    setSimpleMode((curr) => {
+      const next = !curr;
+      try { window.localStorage.setItem('pbn-autorepair-simple', next ? 'true' : 'false'); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const toggleDockMode = () => {
+    setDockMode((curr) => {
+      const next = curr === 'pill' ? 'sidebar' : 'pill';
+      try { window.localStorage.setItem('pbn-autorepair-dock', next); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const handleSaveSettings = async (event: FormEvent) => {
+    event.preventDefault();
+    setSavingSettings(true);
+    try {
+      const res = await apiClient.put('/workspace/auto_repair/profile', { profile: profileForm });
+      if (res.data?.data?.profile) setProfileForm(res.data.data.profile);
+      if (res.data?.data?.squareStatus) setSquareStatus(res.data.data.squareStatus);
+      showToast('Shop settings saved.');
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Could not save settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleConfirmDeposit = async (item: WorkspacePendingItem) => {
+    try {
+      await apiClient.post(`/workspace/auto_repair/deposits/${item.id}/confirm`, {});
+      showToast(`Deposit confirmed for ${item.title}`);
+      await loadOrders();
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Could not confirm deposit');
+    }
+  };
+
+  const handleRejectDeposit = async (item: WorkspacePendingItem) => {
+    try {
+      await apiClient.post(`/workspace/auto_repair/deposits/${item.id}/reject`, {});
+      showToast(`Marked ${item.title} as needs approval`);
+      await loadOrders();
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Could not update deposit');
+    }
+  };
 
   useEffect(() => {
     void loadOrders();
@@ -494,18 +577,91 @@ export default function AutoRepairDashboardPage() {
     );
   };
 
+  const vehiclesInBayCount = orders.filter((o) => !o.finalPaid && o.status !== 'READY').length;
+  const pendingApprovalsCount = orders.filter((o) => ['NEEDS_APPROVAL', 'PENDING_MANUAL_REVIEW'].includes(o.status)).length;
+  const protectedDepositsSum = orders.filter((o) => o.depositPaid).reduce((sum, o) => sum + Number(o.depositAmount || 0), 0);
+  const readyForPickupCount = orders.filter((o) => o.status === 'READY' && !o.finalPaid).length;
+  const dviCompletionPct = orders.length > 0 ? Math.round((dviStartedCount / orders.length) * 100) : 0;
+
+  const pendingAutoItems: WorkspacePendingItem[] = orders
+    .filter((o) => ['NEEDS_APPROVAL', 'PENDING_MANUAL_REVIEW', 'READY'].includes(o.status) && (!o.depositPaid || !o.finalPaid))
+    .map((o) => ({
+      id: o.id,
+      title: o.vehicle ? `${o.vehicle.year || ''} ${o.vehicle.make || ''} ${o.vehicle.model || ''}`.trim() : `Order #${o.id.slice(-6)}`,
+      subtitle: o.serviceType || o.status,
+      clientName: o.clientName || 'Vehicle Owner',
+      amount: o.depositPaid ? Math.max(0, Number(o.totalAmount || 0) - Number(o.depositAmount || 0)) : Number(o.depositAmount || o.totalAmount || 0),
+      currency,
+      status: o.status,
+      paymentRail: region.isUS ? 'Square' : 'Raast',
+      magicLinkPath: `/b/${o.id}`,
+    }));
+
   return (
-    <DashboardLayout osName="Auto Repair OS" osIcon="directions_car" osColor="clay" navItems={AUTO_REPAIR_NAV}>
-      <Breadcrumbs items={[{ label: 'Auto Repair Bays', path: '/auto-repair' }]} />
-
-      <div className="px-2 sm:px-6 py-3 sm:py-6 space-y-5">
-        {toast && (
-          <div className="fixed top-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-50 px-4 py-3 rounded-xl bg-[#0c1020]/95 backdrop-blur-xl text-white text-xs font-bold shadow-xl border border-[var(--clay)]/60 flex items-center gap-2">
-            <Sparkles size={14} className="text-[var(--clay)] shrink-0" />
-            <span>{toast}</span>
-          </div>
-        )}
-
+    <WorkspaceShell
+      config={cfg}
+      dockMode={dockMode}
+      advanced={advanced}
+      isLight={isLight}
+      activeView={wsView}
+      message={toast}
+      onDismissMessage={() => setToast(null)}
+      onNavigate={(nextView) => setWsView(nextView)}
+      onToggleSimple={toggleSimpleMode}
+      onToggleDockMode={toggleDockMode}
+      onToggleTheme={toggleTheme}
+      onPrimaryCta={() => setShowIntake(true)}
+      extraHeaderTools={
+        advanced ? (
+          <Button variant="ghost" onClick={() => setWsView('trust')}>Trust Passport</Button>
+        ) : null
+      }
+    >
+      <div className="space-y-5">
+        {wsView === 'deposits' ? (
+          <WorkspacePendingQueue
+            heading="Pending Approvals & Protected Deposits"
+            items={pendingAutoItems}
+            currency={currency}
+            onConfirm={handleConfirmDeposit}
+            onReject={handleRejectDeposit}
+            onCopyMagicLink={(item) => {
+              const url = `${window.location.origin}/b/${item.id}`;
+              navigator.clipboard?.writeText(url).catch(() => {});
+              showToast(`Magic Link copied: ${url}`);
+            }}
+            onOpenItem={(item) => {
+              const order = orders.find((o) => o.id === item.id);
+              if (order) openEstimateBuilder(order, 'estimate');
+            }}
+          />
+        ) : wsView === 'trust' ? (
+          <SalonTrustPassportPanel onMessage={showToast} />
+        ) : wsView === 'settings' ? (
+          <WorkspaceRegionSettings
+            verticalLabel={cfg.label}
+            cashModeLabel={cfg.labels.cashModeLabel}
+            fallbackCountry="US"
+            profileForm={profileForm}
+            squareStatus={squareStatus}
+            saving={savingSettings}
+            simpleMode={simpleMode}
+            dockMode={dockMode}
+            isLight={isLight}
+            onChangeProfile={(patch) => setProfileForm((curr) => ({ ...curr, ...patch }))}
+            onSave={handleSaveSettings}
+            onToggleSimple={toggleSimpleMode}
+            onToggleDockMode={toggleDockMode}
+            onToggleTheme={toggleTheme}
+            onOpenTrustPassport={() => setWsView('trust')}
+            hasTestTarget={orders.length > 0}
+            onTestSquareCheckout={() => {
+              if (orders[0]) window.open(`/b/${orders[0].id}`, '_blank', 'noopener,noreferrer');
+              else setShowIntake(true);
+            }}
+          />
+        ) : (
+        <>
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -521,39 +677,42 @@ export default function AutoRepairDashboardPage() {
               NHTSA VIN intake, AI Fair-Price Guardrail, US Change Orders, DVI Vision Proof-of-Work &amp; 1-tap SMS Magic Links
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowIntake(true)}
-            className="pg-btn pg-btn-primary"
-          >
-            <Plus size={16} />
-            <span>Check In Vehicle (VIN)</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {pendingAutoItems.length > 0 ? (
+              <Button variant="secondary" onClick={() => setWsView('deposits')}>
+                Pending Approvals ({pendingAutoItems.length})
+              </Button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setShowIntake(true)}
+              className="pg-btn pg-btn-primary"
+            >
+              <Plus size={16} />
+              <span>Check In Vehicle (VIN)</span>
+            </button>
+          </div>
         </div>
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="pg-glass p-4">
-            <p className="text-[11px] font-mono uppercase text-[var(--soft-stone)]">Active Repair Orders</p>
-            <p className="text-2xl font-black text-[var(--warm-ink)] mt-1">{orders.length}</p>
-            <p className="text-[11px] text-[var(--soft-stone)] mt-0.5">Live bays tracked</p>
-          </div>
-          <div className="pg-glass p-4">
-            <p className="text-[11px] font-mono uppercase text-[#5ee39a]">FairPriceVerified</p>
-            <p className="text-2xl font-black text-[#5ee39a] mt-1">{fairPriceCount}</p>
-            <p className="text-[11px] text-[var(--soft-stone)] mt-0.5">Within 20% US avg labor</p>
-          </div>
-          <div className="pg-glass p-4">
-            <p className="text-[11px] font-mono uppercase text-[#c4cbff]">Booked by AI Agents</p>
-            <p className="text-2xl font-black text-[#c4cbff] mt-1">{agentBookedCount}</p>
-            <p className="text-[11px] text-[var(--soft-stone)] mt-0.5">Via MCP server</p>
-          </div>
-          <div className="pg-glass p-4">
-            <p className="text-[11px] font-mono uppercase text-[#f0b46a]">Manual Review Queue</p>
-            <p className="text-2xl font-black text-[#f0b46a] mt-1">{reviewCount}</p>
-            <p className="text-[11px] text-[var(--soft-stone)] mt-0.5">&gt;20% labor variance alerts</p>
-          </div>
-        </div>
+        {/* Standardized 4-Card KPI Grid */}
+        <WorkspaceKpiGrid
+          defs={cfg.kpis}
+          values={{
+            vehiclesInBay: vehiclesInBayCount,
+            pendingApprovals: pendingApprovalsCount,
+            protectedDepositsTotal: protectedDepositsSum,
+            readyForPickup: readyForPickupCount,
+            dviCompletionRate: dviCompletionPct,
+          }}
+          notes={{
+            activeOrdersNote: `${orders.length} total repair orders`,
+            manualReviewNote: reviewCount > 0 ? `${reviewCount} manual review holds` : `${fairPriceCount} FairPriceVerified`,
+            depositsPaidNote: `${orders.filter((o) => o.depositPaid).length} deposits paid`,
+            pickedUpNote: `${orders.filter((o) => o.finalPaid).length} picked up`,
+          }}
+          currency={currency}
+          advanced={advanced}
+        />
 
         {/* Reputation / gamification — reputation only, no prizes or lottery mechanics */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1406,7 +1565,9 @@ export default function AutoRepairDashboardPage() {
             </div>
           </div>
         )}
+        </>
+        )}
       </div>
-    </DashboardLayout>
+    </WorkspaceShell>
   );
 }

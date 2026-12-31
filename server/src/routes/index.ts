@@ -181,6 +181,7 @@ const domainRoutes: [string, string][] = [
 
   ['/salon', './salon.routes'],
   ['/salon-claim', './salonClaim.routes'],
+  ['/workspace', './workspace.routes'],
 
   // 11. Agentic Auto Repair vertical (NHTSA VIN decoder + RepairOrders + Trust Guardrails)
   ['/vehicles', './vehicles.routes'],

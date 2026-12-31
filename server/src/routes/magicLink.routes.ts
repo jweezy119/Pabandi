@@ -79,25 +79,30 @@ router.post('/:id/salon-deposit', async (req: Request, res: Response) => {
     const isSalonAppointment = salonRecord?.object?.pluralName === 'Appointments'
       && Boolean(data.guest_name)
       && Boolean(data.start_at);
-    if (!isSalonAppointment) return res.status(404).json({ success: false, error: 'Salon appointment not found' });
+    const isHomeServiceJob = Boolean(salonRecord)
+      && (`${salonRecord?.object?.name ?? ''}|${salonRecord?.object?.pluralName ?? ''}`).toLowerCase().includes('home service');
+    if (!salonRecord || (!isSalonAppointment && !isHomeServiceJob)) {
+      return res.status(404).json({ success: false, error: 'Record not found' });
+    }
 
     const mode = String(req.body?.mode ?? '').toLowerCase();
-    if (mode === 'cash_at_salon') {
-      if (['Completed', 'Cancelled', 'No-Show'].includes(String(data.status ?? ''))) {
-        return res.status(409).json({ success: false, error: 'This appointment is no longer open' });
+    if (mode === 'cash_at_salon' || mode === 'cash_at_property' || mode === 'cash_offline') {
+      if (['Completed', 'Complete', 'Cancelled', 'No-Show'].includes(String(data.status ?? ''))) {
+        return res.status(409).json({ success: false, error: 'This record is no longer open' });
       }
       if (data.deposit_status === 'CONFIRMED' && data.deposit_paid === true) {
         return res.json({ success: true, idempotent: true, data: { depositStatus: 'CONFIRMED', paymentMode: data.payment_mode } });
       }
-      data.deposit_status = 'CASH_AT_SALON';
-      data.payment_mode = 'Cash at Salon';
+      const cashLabel = isHomeServiceJob ? 'Cash at Property' : 'Cash at Salon';
+      data.deposit_status = isHomeServiceJob ? 'CASH_AT_PROPERTY' : 'CASH_AT_SALON';
+      data.payment_mode = cashLabel;
       data.deposit_paid = false;
       data.audit_log = [
         ...(Array.isArray(data.audit_log) ? data.audit_log : []),
-        { at: new Date().toISOString(), action: 'guest_selected_cash_at_salon' },
+        { at: new Date().toISOString(), action: isHomeServiceJob ? 'client_selected_cash_at_property' : 'guest_selected_cash_at_salon' },
       ];
-      await prisma.crmCustomRecord.update({ where: { id: salonRecord.id }, data: { data } });
-      return res.json({ success: true, data: { depositStatus: 'CASH_AT_SALON', paymentMode: 'Cash at Salon' } });
+      await prisma.crmCustomRecord.update({ where: { id: salonRecord!.id }, data: { data } });
+      return res.json({ success: true, data: { depositStatus: data.deposit_status, paymentMode: cashLabel } });
     }
 
     const refCode = String(req.body?.refCode ?? data.ref_code ?? '').trim();
@@ -178,8 +183,8 @@ router.get('/:id', async (req: Request, res: Response) => {
         repairOrder.status === 'READY' && !repairOrder.finalPaid && remainingBalanceUsd > 0
           ? remainingBalanceUsd
           : depositDueNowUsd > 0
-          ? depositDueNowUsd
-          : depositUsd;
+            ? depositDueNowUsd
+            : depositUsd;
       const pkrAmount = Math.round(activeDueUsd * GUARANTEED_RATE);
       const clientName = repairOrder.clientName || 'Vehicle Owner';
       const bizName = repairOrder.business?.name || 'Pabandi Verified Auto Shop';
@@ -232,13 +237,13 @@ router.get('/:id', async (req: Request, res: Response) => {
           visionProofReport: repairOrder.visionProofReport ?? null,
           vehicle: repairOrder.vehicle
             ? {
-                id: repairOrder.vehicle.id,
-                vin: repairOrder.vehicle.vin,
-                year: repairOrder.vehicle.year,
-                make: repairOrder.vehicle.make,
-                model: repairOrder.vehicle.model,
-                licensePlate: repairOrder.vehicle.licensePlate,
-              }
+              id: repairOrder.vehicle.id,
+              vin: repairOrder.vehicle.vin,
+              year: repairOrder.vehicle.year,
+              make: repairOrder.vehicle.make,
+              model: repairOrder.vehicle.model,
+              licensePlate: repairOrder.vehicle.licensePlate,
+            }
             : null,
           business: {
             id: repairOrder.business?.id,
@@ -270,9 +275,9 @@ router.get('/:id', async (req: Request, res: Response) => {
     if (invoice) {
       const business = invoice.businessId
         ? await prisma.business.findUnique({
-            where: { id: invoice.businessId },
-            select: { id: true, name: true, logoUrl: true, currency: true, trustScore: true, isVerified: true },
-          })
+          where: { id: invoice.businessId },
+          select: { id: true, name: true, logoUrl: true, currency: true, trustScore: true, isVerified: true },
+        })
         : null;
 
       let metadata: Record<string, any> = {};
@@ -340,19 +345,19 @@ router.get('/:id', async (req: Request, res: Response) => {
         const [business, settings] = await Promise.all([
           businessId
             ? prisma.business.findUnique({
-                where: { id: businessId },
-                select: {
-                  id: true,
-                  name: true,
-                  logoUrl: true,
-                  slug: true,
-                  country: true,
-                  currency: true,
-                  timezone: true,
-                  trustScore: true,
-                  isVerified: true,
-                },
-              })
+              where: { id: businessId },
+              select: {
+                id: true,
+                name: true,
+                logoUrl: true,
+                slug: true,
+                country: true,
+                currency: true,
+                timezone: true,
+                trustScore: true,
+                isVerified: true,
+              },
+            })
             : null,
           businessId
             ? prisma.businessSettings.findUnique({ where: { businessId } })
@@ -455,6 +460,100 @@ router.get('/:id', async (req: Request, res: Response) => {
           },
         });
       }
+    }
+
+    // 1c. Check Home Services & Trades project (custom CRM record)
+    if (
+      salonRecord &&
+      (`${salonRecord.object?.name ?? ''}|${salonRecord.object?.pluralName ?? ''}`).toLowerCase().includes('home service')
+    ) {
+      const data = (salonRecord.data ?? {}) as Record<string, any>;
+      const businessId = salonRecord.businessId || salonRecord.serviceBusinessId;
+      const [business, settings] = await Promise.all([
+        businessId
+          ? prisma.business.findUnique({
+            where: { id: businessId },
+            select: { id: true, name: true, logoUrl: true, slug: true, country: true, currency: true, trustScore: true, isVerified: true },
+          })
+          : null,
+        businessId ? prisma.businessSettings.findUnique({ where: { businessId } }) : null,
+      ]);
+      const custom = (settings?.customFields ?? {}) as Record<string, any>;
+      const wsProfile = (custom.workspaceProfile_home_services || custom.workspaceProfile || {}) as Record<string, any>;
+      const rawCountry = String(wsProfile.country ?? business?.country ?? 'US').trim().toUpperCase();
+      const isUS = rawCountry === 'US' || rawCountry === 'USA' || String(wsProfile.currency ?? '').toUpperCase() === 'USD';
+      const country = isUS ? 'US' : 'PK';
+      const currency = isUS ? 'USD' : 'PKR';
+      const squareCreds = isUS && businessId ? await resolveSquareCredentials(businessId).catch(() => null) : null;
+      const squareConfigured = Boolean(squareCreds?.accessToken && squareCreds?.locationId);
+      const depositAmount = Number(data.deposit_amount ?? 0);
+      const totalAmount = Number(data.estimate_total ?? data.total_amount ?? depositAmount);
+      const depositStatus = String(data.deposit_status ?? (data.deposit_paid ? 'CONFIRMED' : 'DEPOSIT_PENDING'));
+      const isPaid = ['CONFIRMED', 'PAID', 'Paid', 'Confirmed'].includes(depositStatus) || Boolean(data.deposit_paid);
+      const refCode = String(data.ref_code ?? `HS${salonRecord.id.slice(-6).toUpperCase()}`);
+      const address = String(data.property_address ?? 'Property Project');
+      const clientName = String(data.customer_client ?? 'Homeowner');
+      const systemType = String(data.system_type ?? 'Home Service');
+      const crew = String(data.job_crew ?? 'Crew TBD');
+      const arrivalWindow = String(data.arrival_window ?? 'Window to confirm');
+      const bizName = wsProfile.legalName || business?.name || 'Home Services Provider';
+      const amountLabel = isUS ? `$${depositAmount.toFixed(2)}` : `PKR ${Math.round(depositAmount)}`;
+      const shareText = `Hi ${clientName}, your ${systemType} estimate for ${address} (${arrivalWindow}) is ready. Protected deposit: ${amountLabel}. Review & confirm: https://pabandi.com/b/${salonRecord.id}`;
+
+      return res.json({
+        success: true,
+        data: {
+          type: 'salon_appointment',
+          workspaceVertical: 'home_services',
+          id: salonRecord.id,
+          title: `${systemType} — ${address}`,
+          description: `${clientName} · Crew: ${crew} · Arrival: ${arrivalWindow}`,
+          amount: depositAmount,
+          totalAmount,
+          country,
+          currency,
+          usdAmount: isUS ? depositAmount : undefined,
+          pkrAmount: isUS ? Math.round(depositAmount * GUARANTEED_RATE) : depositAmount,
+          status: isPaid ? String(data.status || 'Scheduled') : 'Deposit Pending',
+          isPaid,
+          depositStatus,
+          paymentMode: String(data.payment_mode || (isUS ? 'Square' : 'Raast')),
+          depositAmount,
+          squareConfigured,
+          squareEnv: squareEnvironment(),
+          squareNote: salonAppointmentNote(salonRecord.id, refCode),
+          squarePaymentId: data.square_payment_id ?? null,
+          squareReceiptUrl: data.square_receipt_url ?? null,
+          cashAtSalonEnabled: wsProfile.cashAtLocationEnabled !== false,
+          cashModeLabel: 'Cash at Property',
+          guest: { name: clientName, phone: data.customer_phone ?? null },
+          stylist: crew,
+          chair: data.inspection_status ? `Inspection: ${data.inspection_status}` : '',
+          when: arrivalWindow,
+          protectedDeposit: true,
+          pabandiHoldsFunds: false,
+          merchantDeposit: {
+            raastId: wsProfile.raastId ?? null,
+            iban: wsProfile.iban ?? null,
+            jazzCash: wsProfile.jazzCash ?? null,
+            easyPaisa: wsProfile.easyPaisa ?? null,
+            accountTitle: wsProfile.accountTitle ?? null,
+          },
+          refCode,
+          whatsappShareText: shareText,
+          whatsappShareUrl: `https://wa.me/?text=${encodeURIComponent(shareText)}`,
+          smsShareUrl: data.customer_phone ? `sms:${String(data.customer_phone).replace(/[^\d+]/g, '')}?body=${encodeURIComponent(shareText)}` : null,
+          business: {
+            id: business?.id ?? null,
+            name: bizName,
+            logoUrl: business?.logoUrl ?? null,
+            slug: business?.slug ?? null,
+            trustScore: business?.trustScore ?? 75,
+            isVerified: Boolean(business?.isVerified),
+          },
+          client: { id: null, name: clientName, email: null, phone: data.customer_phone ?? null },
+        },
+      });
     }
 
     // 2. Check Booking
