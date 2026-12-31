@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { apiClient } from '../../services/api';
 import { Button, EmptyState, Input, Sheet } from '../primitives';
 import { formatSalonMoney, type SalonCurrency } from '../../utils/salonCurrency';
+import { appendWaAttribution, buildWaMeUrl, buildWaShareUrl, interpolateWaTemplate } from '../../lib/whatsapp';
 
 export default function SalonDepositsPanel({
   appointments,
@@ -114,6 +115,52 @@ export default function SalonDepositsPanel({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {(() => {
+                    const link = appendWaAttribution(`${window.location.origin}/b/${appt.id}`);
+                    const reminderMsg = interpolateWaTemplate(
+                      'Hi {guestName}, your {depositAmount} Protected Deposit for {service} on {dateTime} is still pending. Complete it here: {magicLink} (Ref {refCode}).',
+                      {
+                        guestName: d.guest_name || 'Guest',
+                        service: d.service || 'Service',
+                        dateTime: `${appt.dateKey || ''} ${appt.start_time || ''}`.trim() || 'TBD',
+                        depositAmount: formatAmount(appt.depositAmount),
+                        refCode: d.receipt_ref || appt.refCode || '—',
+                        magicLink: link,
+                      },
+                    );
+                    const href = buildWaMeUrl(d.guest_phone, reminderMsg, isUS ? 'US' : 'PK') || buildWaShareUrl(reminderMsg);
+                    return (
+                      <>
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            apiClient
+                              .post('/workspace/salon_beauty/whatsapp/track', {
+                                appointmentId: appt.id,
+                                templateKey: 'deposit_reminder',
+                                shareMethod: d.guest_phone ? 'wa_link' : 'wa_share',
+                              })
+                              .catch(() => {});
+                          }}
+                          className="inline-flex min-h-[36px] items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          Ask on WhatsApp
+                        </a>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(reminderMsg).catch(() => {});
+                            onMessage('Deposit reminder copied.');
+                          }}
+                        >
+                          Copy text
+                        </Button>
+                      </>
+                    );
+                  })()}
                   <Button size="sm" disabled={busyId === appt.id} onClick={() => confirmDeposit(appt)}>
                     {busyId === appt.id ? 'Confirming…' : 'Confirm deposit received'}
                   </Button>

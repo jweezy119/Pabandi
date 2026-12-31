@@ -4,7 +4,9 @@ import {
   confirmWorkspaceDeposit,
   getWorkspaceMetrics,
   getWorkspaceProfile,
+  listWhatsAppShares,
   saveWorkspaceProfile,
+  trackWhatsAppShare,
 } from '../services/workspace.service';
 
 const router = Router();
@@ -95,6 +97,36 @@ router.post('/:vertical/deposits/:id/reject', async (req: AuthRequest, res: Resp
     return res.json({ success: true, data });
   } catch (err: any) {
     return res.status(400).json({ success: false, error: err?.message || 'Could not reject deposit' });
+  }
+});
+
+router.post('/:vertical/whatsapp/track', async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = resolveBusinessId(req);
+    if (!businessId) return res.status(400).json({ success: false, error: 'Business context required' });
+    const data = await trackWhatsAppShare(businessId, req.params.vertical, req.user?.id || 'user', {
+      appointmentId: req.body?.appointmentId ? String(req.body.appointmentId) : undefined,
+      guestId: req.body?.guestId ? String(req.body.guestId) : undefined,
+      templateKey: req.body?.templateKey ? String(req.body.templateKey) : undefined,
+      shareMethod: req.body?.shareMethod ? String(req.body.shareMethod) : undefined,
+    });
+    return res.status(201).json({ success: true, data });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err?.message || 'Could not record WhatsApp share' });
+  }
+});
+
+router.get('/:vertical/whatsapp/shares', async (req: AuthRequest, res: Response) => {
+  try {
+    const businessId = resolveBusinessId(req);
+    if (!businessId) return res.status(400).json({ success: false, error: 'Business context required' });
+    if (!canManageDeposits(req)) {
+      return res.status(403).json({ success: false, error: 'Only owners or coordinators can view WhatsApp share logs' });
+    }
+    const data = await listWhatsAppShares(businessId, req.params.vertical);
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Could not load WhatsApp shares' });
   }
 });
 

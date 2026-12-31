@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import compression from 'compression';
+import fs from 'fs';
 import path from 'path';
 import session from 'express-session';
 import { createSessionStore } from './lib/redisSessionStore';
@@ -755,6 +756,34 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
   if (p === '/sw.js' || p === '/service-worker.js') {
     return res.status(404).type('text/plain').send('Not found');
+  }
+  // Inject PII-free Open Graph / Twitter link preview tags for WhatsApp crawlers on /b/:id and /salon
+  if ((p.startsWith('/b/') || p === '/salon') && fs.existsSync(SPA_INDEX)) {
+    try {
+      const html = fs.readFileSync(SPA_INDEX, 'utf8');
+      const isSalonPublic = p === '/salon';
+      const ogTitle = isSalonPublic
+        ? 'Salon & Beauty Booking · Protected Deposits | Pabandi'
+        : 'Protected Deposit & Booking Confirmation | Pabandi';
+      const ogDesc = isSalonPublic
+        ? 'Chair schedules, WhatsApp booking links, and Protected Deposits for busy salons. No client app required.'
+        : 'Review your appointment details and complete your Protected Deposit securely with Pabandi.';
+      const ogUrl = `https://pabandi.com${p.replace(/["<>]/g, '')}`;
+      const metaTags = [
+        `<meta property="og:type" content="website" />`,
+        `<meta property="og:title" content="${ogTitle}" />`,
+        `<meta property="og:description" content="${ogDesc}" />`,
+        `<meta property="og:url" content="${ogUrl}" />`,
+        `<meta name="twitter:card" content="summary" />`,
+        `<meta name="twitter:title" content="${ogTitle}" />`,
+        `<meta name="twitter:description" content="${ogDesc}" />`,
+      ].join('\n    ');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('html').send(html.replace('</head>', `    ${metaTags}\n  </head>`));
+      return;
+    } catch {
+      // Fall through to standard sendFile
+    }
   }
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(SPA_INDEX, (err: any) => {
