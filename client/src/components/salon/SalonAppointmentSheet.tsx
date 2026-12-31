@@ -96,8 +96,9 @@ export default function SalonAppointmentSheet({
   const dateTimeLabel = `${appointment.dateKey || appointment.start_at || 'TBD'} at ${appointment.start_time || 'TBD'}`;
   const amountText = formatAmount(appointment.depositAmount);
   const templateBodies: Record<WaPresetKey, string> = {
-    booking_confirmation:
-      'Hi {guestName}, your {service} at {salonName} is on {dateTime}. Protected Deposit: {depositAmount} (Ref {refCode}). Confirm here: {magicLink}',
+    booking_confirmation: isUS
+      ? 'Hi {guestName}, your {service} at {salonName} is on {dateTime}. Protected Deposit: {depositAmount} (Ref {refCode}). Confirm here: {magicLink}'
+      : 'Hi {guestName}, your {service} at {salonName} on {dateTime}. Deposit {depositAmount} ref {refCode}. {magicLink}',
     deposit_reminder:
       'Hi {guestName}, friendly reminder: your {depositAmount} Protected Deposit for {service} on {dateTime} is still pending. Complete it here: {magicLink} (Ref {refCode}).',
     day_before:
@@ -281,7 +282,7 @@ export default function SalonAppointmentSheet({
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
             <span>SMS not enabled — Copy link / Open WhatsApp</span>
             <div className="flex items-center gap-1.5">
-              <Button size="sm" variant="secondary" onClick={() => setWaPreview(true)}>Open WhatsApp</Button>
+              <Button size="sm" variant="secondary" onClick={() => setWaPreview(true)}>Open chat</Button>
               <Button
                 size="sm"
                 variant="ghost"
@@ -347,7 +348,7 @@ export default function SalonAppointmentSheet({
         </div>
       </div>
 
-      <Sheet isOpen={waPreview} onClose={() => setWaPreview(false)} title="Send on WhatsApp" description="Level 0 click-to-chat — choose a template and preview before opening WhatsApp">
+      <Sheet isOpen={waPreview} onClose={() => setWaPreview(false)} title="WhatsApp message" description="Level 0 click-to-chat — choose a template and preview before opening WhatsApp">
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {(Object.keys(WA_PRESET_LABELS) as WaPresetKey[]).map((key) => (
