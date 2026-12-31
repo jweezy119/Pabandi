@@ -546,7 +546,9 @@ export default function HomeServicesWorkspacePage() {
                   const address = readFieldValue(row.data, fieldByName('property_address', 'Property address'));
                   const system = readFieldValue(row.data, fieldByName('system_type', 'System type'));
                   const windowText = readFieldValue(row.data, fieldByName('arrival_window', 'Arrival window'));
+                  const insp = readFieldValue(row.data, fieldByName('inspection_status', 'Inspection status'), '');
                   const status = readFieldValue(row.data, fieldByName('status', 'Status'), 'Lead');
+                  const badge = INSPECTION_BADGES[insp];
                   return (
                     <button
                       key={row.id}
@@ -558,7 +560,14 @@ export default function HomeServicesWorkspacePage() {
                         <p className="font-semibold text-sm text-[var(--salon-ink)] truncate">{address}</p>
                         <p className="text-xs text-[var(--salon-muted)]">{system} · Arrival: {windowText}</p>
                       </div>
-                      <span className="salon-pill salon-pill--neutral shrink-0">{status}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {badge ? (
+                          <span className="salon-category-pill text-[11px]" style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}>
+                            {badge.label}
+                          </span>
+                        ) : null}
+                        <span className="salon-pill salon-pill--neutral">{status}</span>
+                      </div>
                     </button>
                   );
                 })}

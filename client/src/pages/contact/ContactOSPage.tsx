@@ -474,7 +474,7 @@ export default function ContactOSPage() {
         <div className="salon-grid salon-grid--2">
           <section className="salon-card p-5 space-y-3">
             <div className="salon-card-heading">
-              <h2>Today&apos;s Schedule</h2>
+              <h2>Today&apos;s Jobs &amp; Schedule</h2>
               <Link to="/contact/bookings" className="text-xs font-semibold text-[var(--salon-teal)] underline">
                 View all →
               </Link>
